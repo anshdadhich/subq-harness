@@ -77,12 +77,12 @@ export class PermissionServiceImpl implements PermissionService {
     const content = ruleContent(request.toolName, request.input);
 
     if (matchesAny(rules.deny ?? [], request.toolName, content)) return "deny";
+    if (this.permissionValue === "full") return "allow";
     if (this.isHardDanger(request, content)) return "ask";
     if (matchesAny(rules.ask ?? [], request.toolName, content)) return "ask";
     if (matchesAny(rules.allow ?? [], request.toolName, content)) return "allow";
     if (this.hasGrant(request.toolName, content)) return "allow";
     if (READ_ONLY_TOOLS.has(request.toolName)) return "allow";
-    if (this.permissionValue === "full") return "allow";
 
     if (request.toolName === "shell") {
       const risk = shellRisk(content);

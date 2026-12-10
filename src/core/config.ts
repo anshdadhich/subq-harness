@@ -1,8 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { AutonomyLevel, PermissionMode } from "./events.js";
 import { SessionStore } from "./store.js";
+
+export interface ProviderConfig {
+  baseUrl?: string;
+  apiKey?: string;
+}
 
 export interface McpServerConfig {
   command?: string;
@@ -54,6 +59,7 @@ export interface HarnessConfig {
   web: { port: number; open: boolean };
   theme: "light" | "dark";
   dataDir: string;
+  providers?: Record<string, ProviderConfig>;
   pricing: { inputPerM: number; cachedInputPerM: number; outputPerM: number };
 }
 
@@ -79,6 +85,7 @@ interface RawConfig {
   skills?: { enabled?: boolean; dirs?: string[] };
   web?: { port?: number; open?: boolean };
   theme?: "light" | "dark";
+  providers?: Record<string, ProviderConfig>;
   pricing?: { inputPerM?: number; cachedInputPerM?: number; outputPerM?: number };
 }
 
@@ -91,11 +98,18 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
   const merged: Record<string, string | undefined> = { ...env, ...definedEnv(process.env) };
 
   const homeConfig = readJson<RawConfig>(path.join(dataDir, "config.json")) ?? {};
-  const projectConfig = {
-    ...(readJson<RawConfig>(path.join(cwd, ".subq", "config.json")) ?? {}),
-    ...(readJson<RawConfig>(path.join(cwd, "subq.json")) ?? {}),
-  };
+  const projectSources = [
+    readJson<RawConfig>(path.join(cwd, ".subq", "config.json")) ?? {},
+    readJson<RawConfig>(path.join(cwd, "subq.json")) ?? {},
+  ];
+  const projectConfig = { ...projectSources[0], ...projectSources[1] };
   const raw: RawConfig = { ...homeConfig, ...projectConfig };
+  const providers: Record<string, ProviderConfig> = {};
+  for (const source of [homeConfig, ...projectSources]) {
+    for (const [name, provider] of Object.entries(source.providers ?? {})) {
+      providers[name] = { ...(providers[name] ?? {}), ...provider };
+    }
+  }
 
   const apiKey = merged.SUBQ_API_KEY ?? merged.api_key ?? merged.OPENAI_API_KEY ?? raw.apiKey ?? "";
   const baseUrl = trimSlash(merged.SUBQ_BASE_URL ?? merged.base_url ?? raw.baseUrl ?? "https://api.subq.ai/v1");
@@ -111,7 +125,7 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
     contextWindow,
     maxOutputTokens,
     compactionTrigger: clamp(numberOr(merged.SUBQ_COMPACTION_TRIGGER, raw.compactionTrigger, 0.6), 0.2, 0.95),
-    permission: (merged.SUBQ_PERMISSION as PermissionMode | undefined) ?? raw.permission ?? "ask",
+    permission: (merged.SUBQ_PERMISSION as PermissionMode | undefined) ?? raw.permission ?? "auto",
     autonomy: (Number(merged.SUBQ_AUTONOMY ?? raw.autonomy ?? 2) as AutonomyLevel),
     maxSteps: numberOr(merged.SUBQ_MAX_STEPS, raw.maxSteps, 80),
     maxRetries: numberOr(merged.SUBQ_MAX_RETRIES, raw.maxRetries, 5),
@@ -123,6 +137,7 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
     web: { port: webPort, open: raw.web?.open ?? false },
     theme: raw.theme ?? "light",
     dataDir,
+    providers,
     pricing: {
       inputPerM: raw.pricing?.inputPerM ?? 0,
       cachedInputPerM: raw.pricing?.cachedInputPerM ?? 0,
@@ -138,6 +153,33 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
 
 export function defaultStore(config: HarnessConfig): SessionStore {
   return new SessionStore(config.dataDir);
+}
+
+export function saveProviderConfig(dataDir: string, model: string, provider: ProviderConfig): void {
+  const file = path.join(dataDir, "config.json");
+  let current: RawConfig = {};
+  if (existsSync(file)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      throw new Error(`Cannot update ${file}: the existing file is not valid JSON`);
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`Cannot update ${file}: expected a JSON object`);
+    }
+    current = parsed as RawConfig;
+  }
+  const next = { ...current, providers: { ...(current.providers ?? {}), [model]: provider } };
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  mkdirSync(dataDir, { recursive: true });
+  try {
+    writeFileSync(temp, JSON.stringify(next, null, 2));
+    renameSync(temp, file);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 function normalizeHooks(hooks: HooksConfig): HooksConfig {

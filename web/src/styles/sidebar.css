@@ -5,11 +5,6 @@
   min-width: 0;
 }
 
-.brand-mark {
-  display: block;
-  color: var(--ink);
-}
-
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -69,13 +64,13 @@
 }
 
 .sidebar__head-actions .btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
 }
 
 .sidebar__head-actions .icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .ws-menu {

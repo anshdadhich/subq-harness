@@ -58,6 +58,7 @@ export interface HarnessApi {
   addMemory(text: string): MemoryEntry;
   removeMemory(id: string): boolean;
   listModels(): Promise<string[]>;
+  addModel(input: { model: string; baseUrl: string; apiKey: string }): Promise<{ model: string; effortSupported: boolean }>;
   listTools(): ToolInfo[];
   subscribe(listener: (event: { sessionId: string; event: SessionEvent }) => void): () => void;
   subscribeLive(listener: (frame: LiveFrame) => void): () => void;

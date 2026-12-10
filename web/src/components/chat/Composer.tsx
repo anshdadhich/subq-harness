@@ -3,7 +3,7 @@ import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } fr
 import { createPortal } from "react-dom";
 import type { Attachment, MemoryEntry } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
-import { listModels } from "../../lib/api";
+import { addModel, listModels } from "../../lib/api";
 import "../../styles/composer.css";
 
 const MAX_ATTACHMENTS = 5;
@@ -12,9 +12,15 @@ const MAX_INPUT_HEIGHT = 9 * 22 + 14;
 const MEMORY_PREVIEW_LINES = 40;
 
 const EFFORT_LEVELS = [
-  { id: "low", label: "Low", caption: "Instant routing and crisp edits" },
-  { id: "medium", label: "Medium", caption: "Balanced speed and reasoning" },
-  { id: "high", label: "High", caption: "Multi-step verification and edge cases" },
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+] as const;
+
+const ACCESS_LEVELS = [
+  { id: "ask", icon: "i-alert", label: "Ask first", description: "Ask before every edit and risky command" },
+  { id: "auto", icon: "i-pencil", label: "Accept edits", description: "Edits files and runs tests automatically" },
+  { id: "full", icon: "i-zap", label: "Full access", description: "Runs everything without asking" },
 ] as const;
 
 const DEFAULT_EFFORT_INDEX = 1;
@@ -46,18 +52,23 @@ interface MemoryGroup {
 export function Composer({ view, actions, draft, onDraftChange, focusToken }: ComposerProps) {
   const [internalDraft, setInternalDraft] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [panel, setPanel] = useState<"memory" | "model" | null>(null);
+  const [panel, setPanel] = useState<"memory" | "model" | "access" | null>(null);
   const [expandedMemory, setExpandedMemory] = useState<string | null>(null);
-  const [sendMode, setSendMode] = useState<"steer" | "queue">("steer");
   const [effortIndex, setEffortIndex] = useState(() => effortToIndex(view.projection?.effort));
   const [modelQuery, setModelQuery] = useState("");
   const [modelTab, setModelTab] = useState<"all" | "savant" | "snap">("all");
   const [remoteModels, setRemoteModels] = useState<string[]>([]);
   const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
+  const [addingModel, setAddingModel] = useState(false);
+  const [newModel, setNewModel] = useState({ model: "", baseUrl: "", apiKey: "" });
+  const [addBusy, setAddBusy] = useState(false);
+  const [addError, setAddError] = useState<string | undefined>(undefined);
+  const [addEffort, setAddEffort] = useState<boolean | undefined>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const memoryButtonRef = useRef<HTMLButtonElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
+  const accessButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const modelPopRef = useRef<HTMLDivElement>(null);
   const effortTrackRef = useRef<HTMLDivElement>(null);
@@ -68,6 +79,8 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const readOnly = view.readOnly;
   const locked = loading || readOnly;
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
+  const permission = view.projection?.permission ?? view.workspace?.config.permission ?? "ask";
+  const accessLevel = ACCESS_LEVELS.find((level) => level.id === permission) ?? ACCESS_LEVELS[0];
   const currentModel = view.projection?.model || view.workspace?.config.model || "Model";
   const models = useMemo(
     () =>
@@ -100,13 +113,16 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
   const effortLevel = EFFORT_LEVELS[effortIndex] ?? EFFORT_LEVELS[DEFAULT_EFFORT_INDEX];
   const effortPct = (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
+  const canAddModel =
+    newModel.model.trim().length > 0 &&
+    newModel.baseUrl.trim().length > 0 &&
+    newModel.apiKey.trim().length > 0 &&
+    !addBusy;
   const placeholder = readOnly
     ? "Read-only session - open its folder to continue."
-    : !running
-      ? "Describe a task…"
-      : sendMode === "steer"
-        ? "Steer the run…"
-        : "Queue a message…";
+    : running
+      ? "Queue a message…"
+      : "Describe a task…";
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -142,13 +158,15 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       const target = event.target as Node;
       if (panelRef.current?.contains(target)) return;
       if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
+      if (accessButtonRef.current?.contains(target)) return;
       if (modelPopRef.current?.contains(target)) return;
       closePanel();
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       closePanel();
-      (panel === "memory" ? memoryButtonRef.current : modelButtonRef.current)?.focus();
+      const target = panel === "memory" ? memoryButtonRef : panel === "model" ? modelButtonRef : accessButtonRef;
+      target.current?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -158,7 +176,15 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     };
   }, [panel, closePanel]);
 
-  const togglePanel = (next: "memory" | "model") => {
+  const resetAddModel = () => {
+    setAddingModel(false);
+    setNewModel({ model: "", baseUrl: "", apiKey: "" });
+    setAddBusy(false);
+    setAddError(undefined);
+    setAddEffort(undefined);
+  };
+
+  const togglePanel = (next: "memory" | "model" | "access") => {
     if (panel === next) {
       setPanel(null);
       return;
@@ -166,6 +192,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     setPanel(next);
     setExpandedMemory(null);
     if (next !== "model") return;
+    resetAddModel();
     setEffortIndex(effortToIndex(view.projection?.effort));
     setModelQuery("");
     const rect = modelButtonRef.current?.getBoundingClientRect();
@@ -226,15 +253,37 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const submit = () => {
     const text = draftValue.trim();
     if (locked || (!text && attachments.length === 0)) return;
-    const outgoingMode = running ? sendMode : undefined;
     actions.send({
       text,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...(outgoingMode ? { mode: outgoingMode } : {}),
+      ...(running ? { mode: "queue" as const } : {}),
     });
     updateDraft("");
     setAttachments([]);
     setPanel(null);
+  };
+
+  const submitModel = async () => {
+    if (!canAddModel) return;
+    const model = newModel.model.trim();
+    setAddBusy(true);
+    setAddError(undefined);
+    setAddEffort(undefined);
+    const result = await addModel({
+      model,
+      baseUrl: newModel.baseUrl.trim(),
+      apiKey: newModel.apiKey.trim(),
+    });
+    setAddBusy(false);
+    if (!result.ok) {
+      setAddError(result.error ?? "Could not add model");
+      return;
+    }
+    actions.toast(`Added ${model}`);
+    setRemoteModels((current) => (current.includes(model) ? current : [...current, model]));
+    setNewModel({ model: "", baseUrl: "", apiKey: "" });
+    setAddEffort(readEffortSupported(result.data));
+    setAddingModel(false);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -315,6 +364,43 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         />
 
         <div className="composer__panels" ref={panelRef}>
+          <div id="composer-access-panel" className={`composer__panel${panel === "access" ? " is-open" : ""}`}>
+            <div className="composer__panel-clip">
+              <div className="composer__panel-inner" role="group" aria-label="Access level">
+                <div className="composer__access-list">
+                  {ACCESS_LEVELS.map((level) => {
+                    const selected = level.id === accessLevel.id;
+                    return (
+                      <button
+                        key={level.id}
+                        type="button"
+                        className={`composer__access-option${selected ? " is-selected" : ""}`}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          if (!selected) actions.updateSession({ permission: level.id });
+                          setPanel(null);
+                        }}
+                      >
+                        <svg className="icon icon--sm" aria-hidden="true">
+                          <use href={`#${level.icon}`} />
+                        </svg>
+                        <span className="composer__access-text">
+                          <span className="composer__access-title">{level.label}</span>
+                          <span className="composer__access-desc">{level.description}</span>
+                        </span>
+                        {selected && (
+                          <svg className="icon icon--sm composer__access-check" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div id="composer-memory-panel" className={`composer__panel${panel === "memory" ? " is-open" : ""}`}>
             <div className="composer__panel-clip">
               <div className="composer__panel-inner" role="region" aria-label="Project memory">
@@ -426,6 +512,25 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             ))}
           </div>
 
+          <button
+            ref={accessButtonRef}
+            type="button"
+            className={`ctl composer__access${panel === "access" ? " is-active" : ""}`}
+            aria-expanded={panel === "access"}
+            aria-controls="composer-access-panel"
+            title={`Access: ${accessLevel.label}`}
+            disabled={locked}
+            onClick={() => togglePanel("access")}
+          >
+            <svg className="icon icon--sm" aria-hidden="true">
+              <use href={`#${accessLevel.icon}`} />
+            </svg>
+            <span className="truncate">{accessLevel.label}</span>
+            <svg className="icon icon--sm composer__access-chevron" aria-hidden="true">
+              <use href="#i-down" />
+            </svg>
+          </button>
+
           <span className="grow" />
 
           <button
@@ -445,27 +550,10 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             </svg>
           </button>
 
-          {running && (
-            <div className="seg composer__send-mode" role="group" aria-label="Delivery mode">
-              {(["steer", "queue"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={sendMode === value ? "is-active" : ""}
-                  aria-pressed={sendMode === value}
-                  disabled={locked}
-                  onClick={() => setSendMode(value)}
-                >
-                  {value === "steer" ? "Steer" : "Queue"}
-                </button>
-              ))}
-            </div>
-          )}
-
           <button
             type="button"
             className="send composer__send"
-            aria-label={running ? (sendMode === "steer" ? "Steer the run" : "Queue message") : "Send message"}
+            aria-label={running ? "Queue message" : "Send message"}
             disabled={!canSend}
             onClick={submit}
           >
@@ -555,16 +643,99 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                   )}
                 </div>
 
+                <div className="mpop__add">
+                  <button
+                    type="button"
+                    className="mpop__add-row"
+                    aria-expanded={addingModel}
+                    aria-controls={addingModel ? "mpop-add-form" : undefined}
+                    onClick={() => {
+                      setAddingModel((open) => !open);
+                      setAddError(undefined);
+                    }}
+                  >
+                    <svg className="icon icon--sm" aria-hidden="true">
+                      <use href="#i-plus" />
+                    </svg>
+                    <span>Add model</span>
+                  </button>
+                  {addingModel && (
+                    <form
+                      id="mpop-add-form"
+                      className="mpop__add-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void submitModel();
+                      }}
+                    >
+                      <label className="mpop__add-field">
+                        <span>Model ID</span>
+                        <input
+                          className="input input--sm input--well"
+                          value={newModel.model}
+                          placeholder="savant-1.4"
+                          autoFocus
+                          disabled={addBusy}
+                          onChange={(event) => setNewModel((current) => ({ ...current, model: event.target.value }))}
+                        />
+                      </label>
+                      <label className="mpop__add-field">
+                        <span>Base URL</span>
+                        <input
+                          className="input input--sm input--well"
+                          type="url"
+                          value={newModel.baseUrl}
+                          placeholder="https://api.example.com/v1"
+                          disabled={addBusy}
+                          onChange={(event) => setNewModel((current) => ({ ...current, baseUrl: event.target.value }))}
+                        />
+                      </label>
+                      <label className="mpop__add-field">
+                        <span>API key</span>
+                        <input
+                          className="input input--sm input--well"
+                          type="password"
+                          value={newModel.apiKey}
+                          placeholder="sk-…"
+                          autoComplete="off"
+                          disabled={addBusy}
+                          onChange={(event) => setNewModel((current) => ({ ...current, apiKey: event.target.value }))}
+                        />
+                      </label>
+                      {addError && (
+                        <p className="mpop__add-error" role="alert">
+                          {addError}
+                        </p>
+                      )}
+                      <div className="mpop__add-actions">
+                        <button type="button" className="btn btn--ghost btn--sm" disabled={addBusy} onClick={resetAddModel}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="btn btn--primary btn--sm" disabled={!canAddModel}>
+                          {addBusy ? "Adding…" : "Add"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                  {addEffort !== undefined && (
+                    <p className="mpop__add-note" role="status">
+                      <svg className="icon icon--sm" aria-hidden="true">
+                        <use href={addEffort ? "#i-spark" : "#i-alert"} />
+                      </svg>
+                      {addEffort ? "This provider supports reasoning effort" : "Effort is ignored by this provider"}
+                    </p>
+                  )}
+                </div>
+
                 <div className="mpop__effort">
                   <div className="eff-head">
                     <span className="eff-title">
                       <svg className="icon icon--sm" aria-hidden="true">
                         <use href="#i-spark" />
                       </svg>
-                      Reasoning Effort
+                      Effort
                       <span className={`eff-pill is-${effortLevel.id}`}>{effortLevel.label}</span>
                     </span>
-                    <span className="eff-budget">{effortLevel.caption}</span>
                   </div>
                   <div
                     ref={effortTrackRef}
@@ -662,4 +833,10 @@ function formatWindow(tokens: number): string {
   }
   if (tokens >= 1000) return `${Math.round(tokens / 1000)}k`;
   return String(tokens);
+}
+
+function readEffortSupported(data: unknown): boolean | undefined {
+  if (!data || typeof data !== "object" || !("effortSupported" in data)) return undefined;
+  const value = (data as { effortSupported?: unknown }).effortSupported;
+  return typeof value === "boolean" ? value : undefined;
 }

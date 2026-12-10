@@ -65,7 +65,17 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
+export function CopyButton({
+  text,
+  label = "Copy",
+  className,
+  iconOnly = false,
+}: {
+  text: string;
+  label?: string;
+  className?: string;
+  iconOnly?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -81,7 +91,7 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      <span>{copied ? "Copied" : label}</span>
+      {!iconOnly && <span>{copied ? "Copied" : label}</span>}
     </button>
   );
 }
@@ -134,9 +144,10 @@ export function ToolCard({ call }: { call: UiToolCall }) {
 export function ToolBody({ call }: { call: UiToolCall }) {
   const output = call.output ?? "";
   const kind = toolKind(call.name);
+  const showBar = kind !== "shell" && (call.status !== "done" || Boolean(output));
   return (
     <div className={`tool-body${call.status === "error" ? " is-error" : ""}`}>
-      {(call.status !== "done" || output) && (
+      {showBar && (
         <div className="tool-body__bar">
           {call.status !== "done" && (
             <span className={`badge ${call.status === "error" ? "badge--danger" : "badge--live"}`}>{call.status}</span>
@@ -259,11 +270,15 @@ function ShellOutput({ text }: { text: string }) {
   const body = exitLine ? lines.filter((line) => line !== exitLine) : lines;
   return (
     <div className="tool-shell">
-      {exitCode !== undefined && (
-        <div className="tool-shell__meta">
+      <div className="tool-shell__meta">
+        {exitCode !== undefined ? (
           <span className={`badge ${exitCode === 0 ? "badge--ok" : "badge--danger"}`}>exit {exitCode}</span>
-        </div>
-      )}
+        ) : (
+          <span className="tool-shell__label">Output</span>
+        )}
+        <span className="grow" />
+        <CopyButton text={body.join("\n")} label="Copy output" iconOnly className="tool-shell__copy" />
+      </div>
       <Clamp
         text={body.join("\n")}
         className="tool-out--shell"

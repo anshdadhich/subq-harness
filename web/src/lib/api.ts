@@ -74,6 +74,14 @@ export async function listModels(): Promise<ApiResult<string[]>> {
   return mapResult(await request<{ models: string[] }>("/api/models"), (data) => data.models);
 }
 
+export async function addModel(input: {
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+}): Promise<ApiResult<{ model: string; effortSupported: boolean }>> {
+  return request<{ model: string; effortSupported: boolean }>("/api/models", jsonInit("POST", input));
+}
+
 export async function listSessions(): Promise<ApiResult<SessionSummary[]>> {
   return mapResult(await request<{ sessions: SessionSummary[] }>("/api/sessions"), (data) => data.sessions);
 }

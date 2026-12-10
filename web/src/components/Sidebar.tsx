@@ -246,9 +246,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                 }}
               >
                 <span className="ws-btn__mark" aria-hidden="true">
-                  <svg className="brand-mark" viewBox="0 0 20 20" width={20} height={20}>
-                    <use href="#i-subq-logo" />
-                  </svg>
+                  <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={20} height={20} />
                 </span>
                 <span className="ws-btn__name truncate">{workspace?.name ?? "subq"}</span>
                 <svg className="icon icon--sm" aria-hidden="true">

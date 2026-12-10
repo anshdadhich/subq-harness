@@ -121,6 +121,21 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.post("/api/models", async (ctx) => {
+      const body = await ctx.body<{ model?: string; baseUrl?: string; apiKey?: string }>();
+      const model = body.model?.trim();
+      const baseUrl = body.baseUrl?.trim();
+      if (!model) throw new HttpError(400, "model is required");
+      if (!baseUrl) throw new HttpError(400, "baseUrl is required");
+      try {
+        const result = await api.addModel({ model, baseUrl, apiKey: body.apiKey?.trim() ?? "" });
+        sendJson(ctx.res, 201, result);
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : "Failed to add model", "MODEL_ADD_FAILED");
+      }
+      return true;
+    });
+
     this.router.get("/api/sessions", (ctx) => {
       sendJson(ctx.res, 200, { sessions: api.listSessions() });
       return true;

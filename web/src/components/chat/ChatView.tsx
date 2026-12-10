@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { UiMessage, UiToolCall } from "@harness/core/projection";
 import type { ViewProps, QueuedMessage } from "../../lib/contracts";
 import { removeQueuedMessage, moveQueuedMessage, steerQueuedMessage } from "../../lib/api";
 import { ApprovalCard } from "./ApprovalCard";
-import { AgentAvatar, Markdown, Message, Reasoning } from "./Message";
+import { AgentAvatar, Markdown, Message } from "./Message";
 import { prefillComposer } from "./Composer";
-import { Dots, Spinner } from "./ToolCard";
+import { Dots, Spinner, toolTarget, toolTitle } from "./ToolCard";
 import "../../styles/chat.css";
 
 const SUGGESTIONS = [
@@ -43,6 +44,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const streamingText = view.streaming.text;
   const running = streamingActive || view.projection?.status === "running";
   const empty = messages.length === 0 && !streamingActive && !running;
+  const activity = runningActivity(messages) ?? (streamingActive ? "Reasoning" : "Waiting for the model");
 
   const steerMessage = (messageId: string) => {
     const sessionId = view.activeSessionId;
@@ -101,7 +103,6 @@ export function ChatView({ view, actions }: ViewProps) {
     lastMessage,
     streamingText,
     streamingActive,
-    view.streaming.reasoning,
     queue.length,
     approval?.approvalId,
     running,
@@ -144,13 +145,12 @@ export function ChatView({ view, actions }: ViewProps) {
               <div className="message message--agent chat__streaming" aria-live="polite">
                 <AgentAvatar />
                 <div className="message__body">
-                  {view.streaming.reasoning && <Reasoning text={view.streaming.reasoning} live />}
                   {streamingText ? (
                     <Markdown text={streamingText} />
                   ) : (
                     <div className="chat__thinking">
                       <Spinner />
-                      <span>Thinking</span>
+                      <span>{activity}</span>
                       <Dots />
                     </div>
                   )}
@@ -161,7 +161,7 @@ export function ChatView({ view, actions }: ViewProps) {
             {running && !streamingActive && (
               <div className="chat__working" aria-live="polite">
                 <Spinner />
-                <span>Working…</span>
+                <span>{activity}</span>
               </div>
             )}
 
@@ -264,6 +264,42 @@ export function ChatView({ view, actions }: ViewProps) {
       </div>
     </div>
   );
+}
+
+function runningActivity(messages: UiMessage[]): string | undefined {
+  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
+  if (!lastAssistant) return undefined;
+  const running = [...lastAssistant.toolCalls].reverse().find((call) => call.status === "running");
+  return running ? describeCall(running) : undefined;
+}
+
+function describeCall(call: UiToolCall): string {
+  const target = toolTarget(call);
+  switch (call.name) {
+    case "read":
+      return target ? `Reading ${target}` : "Reading";
+    case "glob":
+    case "grep":
+      return target ? `Searching ${target}` : "Searching";
+    case "edit":
+    case "write":
+    case "multi_edit":
+      return target ? `Editing ${target}` : "Editing";
+    case "shell":
+      return target ? `Running ${target}` : "Running a command";
+    case "task":
+      return "Delegating";
+    case "web_fetch":
+    case "web_search":
+      return target ? `Fetching ${target}` : "Fetching";
+    case "todo_write":
+      return "Updating the plan";
+    case "mcp_invoke":
+      return `Calling ${target || "tool"}`;
+    default:
+      if (call.name.startsWith("mcp__")) return `Calling ${call.name.slice(5)}`;
+      return target ? `${toolTitle(call.name)}: ${target}` : toolTitle(call.name);
+  }
 }
 
 function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {

@@ -169,7 +169,9 @@ export default function App() {
       actions={actions}
       onPage={onWorkspacePage}
       onOpenPalette={() => setPaletteOpen(true)}
-      onClose={() => setSidebarOpen(false)}
+      onClose={() => {
+        if (compact) setSidebarOpen(false);
+      }}
     />
   );
 
@@ -198,7 +200,7 @@ export default function App() {
           className="left-slot"
           initial={false}
           animate={{ width: sidebarOpen ? left.size : 0, opacity: sidebarOpen ? 1 : 0 }}
-          transition={{ duration: 0.2, ease: EASE }}
+          transition={{ type: "spring", stiffness: 700, damping: 45, mass: 0.6 }}
         >
           <div className="left-slot__inner" style={{ width: left.size }}>
             {sidebar}
@@ -242,31 +244,45 @@ export default function App() {
                   </svg>
                 </button>
               ) : null}
-              <div className="sheet__title">
-                <span className="sheet__title-text truncate">{sessionTitle}</span>
-                <span className={`status-pill status-pill--${status}`}>
-                  <i aria-hidden="true" />
-                  {status}
-                </span>
-              </div>
+              {!sidebarOpen ? (
+                <div className="sheet__title">
+                  <span className="sheet__title-text truncate">{sessionTitle}</span>
+                  {status !== "idle" ? (
+                    <span className={`status-pill status-pill--${status}`}>
+                      <i aria-hidden="true" />
+                      {status}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
-            <div className="seg" role="tablist" aria-label="Workspace views">
-              {TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={showSheet && section === tab.id}
-                  className={showSheet && section === tab.id ? "is-active" : undefined}
-                  onClick={() => onSection(tab.id)}
-                >
-                  {tab.label}
-                  {tab.id === "tasks" && taskCount > 0 ? <span className="count">{taskCount}</span> : null}
-                  {tab.id === "artifacts" && fileCount > 0 ? <span className="count">{fileCount}</span> : null}
-                  {tab.id === "chat" && pendingCount > 0 ? <span className="count">{pendingCount}</span> : null}
-                </button>
-              ))}
+            <div className="seg seg--sliding" role="tablist" aria-label="Workspace views">
+              {TABS.map((tab) => {
+                const active = showSheet && section === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={active ? "is-active" : undefined}
+                    onClick={() => onSection(tab.id)}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="sheet-tab-thumb"
+                        className="seg__thumb"
+                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
+                      />
+                    ) : null}
+                    <span className="seg__label">{tab.label}</span>
+                    {tab.id === "tasks" && taskCount > 0 ? <span className="count">{taskCount}</span> : null}
+                    {tab.id === "artifacts" && fileCount > 0 ? <span className="count">{fileCount}</span> : null}
+                    {tab.id === "chat" && pendingCount > 0 ? <span className="count">{pendingCount}</span> : null}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="sheet__actions">
@@ -418,7 +434,7 @@ export default function App() {
               className="right-slot"
               initial={false}
               animate={{ width: inspectorOpen ? right.size : 0, opacity: inspectorOpen ? 1 : 0 }}
-              transition={{ duration: 0.2, ease: EASE }}
+              transition={{ type: "spring", stiffness: 700, damping: 45, mass: 0.6 }}
             >
               <div className="right-slot__inner" style={{ width: right.size }}>
                 {inspector}

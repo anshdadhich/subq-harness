@@ -2,7 +2,7 @@ import path from "node:path";
 import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
 import type { HarnessConfig } from "./core/config.js";
-import { loadConfig } from "./core/config.js";
+import { loadConfig, saveProviderConfig } from "./core/config.js";
 import { SessionStore } from "./core/store.js";
 import type { Session } from "./core/session.js";
 import { SessionHub } from "./core/hub.js";
@@ -11,7 +11,8 @@ import type { MemoryEntry, McpServerStatus, SkillSummary, ToolServices } from ".
 import { projectSession } from "./core/projection.js";
 import { unifiedDiff } from "./shared/diff.js";
 import { OpenAiCompatibleProvider } from "./llm/openai.js";
-import type { LlmProvider } from "./llm/types.js";
+import { RoutingProvider, normalizeBaseUrl } from "./llm/routing.js";
+import type { ChatRequest, LlmProvider } from "./llm/types.js";
 import { ToolRegistry } from "./tools/types.js";
 import { fsTools } from "./tools/fs.js";
 import { globTool, grepTool } from "./tools/search.js";
@@ -76,6 +77,7 @@ export class HarnessRuntime implements HarnessApi {
   readonly plugins: PluginHost;
 
   private readonly sessions = new Map<string, Session>();
+  private readonly routing: RoutingProvider;
   private readonly liveListeners = new Set<(frame: LiveFrame) => void>();
   private readonly queueListeners = new Set<(sessionId: string, queue: QueuedMessage[]) => void>();
   private readonly mcpDisposers: (() => void)[] = [];
@@ -87,10 +89,12 @@ export class HarnessRuntime implements HarnessApi {
     this.store = new SessionStore(this.config.dataDir);
     this.hub = new SessionHub();
 
-    this.llm = new OpenAiCompatibleProvider({
+    this.routing = new RoutingProvider({
       baseUrl: this.config.baseUrl,
       apiKey: this.config.apiKey,
+      providers: this.config.providers,
     });
+    this.llm = this.routing;
 
     this.permissions = new PermissionServiceImpl({ config: this.config });
     this.plugins = new PluginHost({ cwd: this.cwd, dataDir: this.config.dataDir });
@@ -483,6 +487,24 @@ export class HarnessRuntime implements HarnessApi {
     }
   }
 
+  async addModel(input: { model: string; baseUrl: string; apiKey: string }): Promise<{ model: string; effortSupported: boolean }> {
+    const model = input.model.trim();
+    if (!model) throw new Error("Model name is required");
+    const baseUrl = normalizeBaseUrl(input.baseUrl);
+    const apiKey = input.apiKey.trim();
+    const provider = new OpenAiCompatibleProvider({ baseUrl, apiKey });
+    try {
+      await provider.listModels();
+    } catch (error) {
+      throw new Error(`Could not validate credentials for ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const effortSupported = await probeEffortSupport(provider, model);
+    saveProviderConfig(this.config.dataDir, model, { baseUrl, apiKey });
+    this.routing.setModelProvider(model, { baseUrl, apiKey });
+    this.config.providers = { ...(this.config.providers ?? {}), [model]: { baseUrl, apiKey } };
+    return { model, effortSupported };
+  }
+
   listTools(): ToolInfo[] {
     const disabled = new Set(this.config.tools.disabled ?? []);
     return this.tools.list().map((tool) => ({
@@ -623,6 +645,23 @@ export class HarnessRuntime implements HarnessApi {
 
 function ruleContentOf(toolName: string, input: unknown): string {
   return ruleContent(toolName, input);
+}
+
+async function probeEffortSupport(provider: LlmProvider, model: string): Promise<boolean> {
+  const request: ChatRequest = {
+    model,
+    messages: [{ role: "user", content: "ping" }],
+    maxTokens: 1,
+    reasoningEffort: "high",
+  };
+  for await (const event of provider.stream(request)) {
+    if (event.type === "error") {
+      if (event.status === 400 && /reasoning|effort|unsupported/i.test(event.message)) return false;
+      throw new Error(`Model probe failed: ${event.message}`);
+    }
+    if (event.type === "done") return true;
+  }
+  return true;
 }
 
 function isSamePath(a: string, b: string): boolean {

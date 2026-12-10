@@ -14,11 +14,11 @@ export function Message({ message }: { message: UiMessage }) {
   }
 
   const tools = message.toolCalls;
+  const speed = generationSpeed(message);
   return (
     <article className="message message--agent">
       <AgentAvatar />
       <div className="message__body">
-        {message.reasoning && <Reasoning text={message.reasoning} durationMs={message.durationMs} />}
         {message.text && <Markdown text={message.text} />}
         {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
         {(message.model || message.durationMs !== undefined) && (
@@ -27,9 +27,10 @@ export function Message({ message }: { message: UiMessage }) {
             {message.durationMs !== undefined && <span>{formatDuration(message.durationMs)}</span>}
           </footer>
         )}
-        {message.text && (
+        {(message.text || speed !== undefined) && (
           <div className="message__actions">
-            <ResponseCopy text={message.text} />
+            {message.text && <ResponseCopy text={message.text} />}
+            {speed !== undefined && <span className="message__speed">{formatSpeed(speed)} tok/s</span>}
           </div>
         )}
       </div>
@@ -73,6 +74,18 @@ function ResponseCopy({ text }: { text: string }) {
   );
 }
 
+function generationSpeed(message: UiMessage): number | undefined {
+  const tokens = message.usage?.outputTokens;
+  if (tokens === undefined || message.durationMs === undefined || message.durationMs <= 0) return undefined;
+  return tokens / (message.durationMs / 1000);
+}
+
+function formatSpeed(value: number): string {
+  if (value >= 10) return String(Math.round(value));
+  if (value >= 1) return value.toFixed(1);
+  return value.toFixed(2);
+}
+
 export function AgentAvatar() {
   return (
     <span className="tile tile--lg message__avatar" aria-hidden="true">
@@ -81,37 +94,6 @@ export function AgentAvatar() {
         <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
       </svg>
     </span>
-  );
-}
-
-export function Reasoning({ text, durationMs, live = false }: { text: string; durationMs?: number; live?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const opaque = /^rt\d+\./.test(text.trim());
-  const label = durationMs !== undefined ? `Thought for ${formatDuration(durationMs)}` : live ? "Thinking" : "Reasoning";
-  return (
-    <div className={`think-card${opaque ? " is-opaque" : ""}${open ? " is-open" : ""}${live ? " is-live" : ""}`}>
-      {opaque ? (
-        <div className="think-head think-head--static">
-          <span className="think-pulse" aria-hidden="true" />
-          <span>{label}</span>
-        </div>
-      ) : (
-        <>
-          <button type="button" className="think-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            <span className="think-pulse" aria-hidden="true" />
-            <span>{label}</span>
-            <svg className="icon icon--sm think-chev" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4.5 6.5 8 10l3.5-3.5" />
-            </svg>
-          </button>
-          <div className="think-body-wrap">
-            <div className="think-body">
-              <div className="think-text">{text}</div>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
   );
 }
 

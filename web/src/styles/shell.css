@@ -37,6 +37,47 @@
   padding: 8px 8px 8px 0;
 }
 
+.seg--sliding {
+  position: relative;
+}
+
+.seg--sliding button {
+  position: relative;
+}
+
+.seg__thumb {
+  position: absolute;
+  inset: 2px;
+  z-index: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+}
+
+.seg--sliding .seg__label,
+.seg--sliding .count {
+  position: relative;
+  z-index: 1;
+}
+
+.resizer::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: radial-gradient(circle, var(--text-3) 1px, transparent 1.5px) center / 3px 8px repeat-y;
+  opacity: 0.35;
+  transition: opacity var(--dur-fast);
+}
+
+.resizer:hover::before {
+  opacity: 0.9;
+}
+
 .right-slot {
   min-height: 0;
   overflow: hidden;
