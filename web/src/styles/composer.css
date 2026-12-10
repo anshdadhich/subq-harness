@@ -190,6 +190,10 @@
   border-top: 1px solid var(--line-faint);
 }
 
+#composer-model-panel .composer__panel-inner {
+  max-width: 320px;
+}
+
 .composer__pop-empty {
   padding: 8px 10px 10px;
   color: var(--text-3);
@@ -198,8 +202,8 @@
 
 .composer__model-list {
   display: grid;
-  gap: 2px;
-  max-height: 168px;
+  gap: 1px;
+  max-height: 104px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -210,7 +214,7 @@
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 9px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
@@ -237,9 +241,9 @@
 
 .composer__effort {
   display: grid;
-  gap: 4px;
-  margin-top: 6px;
-  padding: 8px 9px 9px;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 6px 8px 7px;
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   box-shadow: inset 0 0 0 1px var(--line-faint);

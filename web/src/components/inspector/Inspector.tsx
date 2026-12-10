@@ -271,6 +271,33 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
             <ContextBlock context={projection.context} workspaceMax={view.workspace?.config.contextWindow} />
 
+            <div className="inspector-label">Outputs</div>
+            <div className="run-rows">
+              <button className="inspector-row" onClick={scrollToChanges}>
+                <FileIcon />
+                <span>Files</span>
+                <span className="inspector-row__value">
+                  <span>{files.length} changed</span>
+                </span>
+              </button>
+              <button className="inspector-row" onClick={copyTranscript}>
+                <DownloadIcon />
+                <span>Transcript</span>
+                <span className="inspector-row__value">
+                  <span>{messages.length} messages</span>
+                </span>
+              </button>
+              <div className="inspector-row">
+                <AgentsIcon />
+                <span>Tasks</span>
+                <span className="inspector-row__value">
+                  <span>
+                    {subagents.length} subagents · {jobs.length} jobs
+                  </span>
+                </span>
+              </div>
+            </div>
+
             <section className="inspector-section changes" ref={changesRef} aria-label="Changes">
               <div className="inspector-label">
                 Changes{" "}
@@ -369,33 +396,6 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
             )}
 
             <Timeline view={view} actions={actions} onOpenFile={openFile} />
-
-            <div className="inspector-label">Outputs</div>
-            <div className="run-rows">
-              <button className="inspector-row" onClick={scrollToChanges}>
-                <FileIcon />
-                <span>Files</span>
-                <span className="inspector-row__value">
-                  <span>{files.length} changed</span>
-                </span>
-              </button>
-              <button className="inspector-row" onClick={copyTranscript}>
-                <DownloadIcon />
-                <span>Transcript</span>
-                <span className="inspector-row__value">
-                  <span>{messages.length} messages</span>
-                </span>
-              </button>
-              <div className="inspector-row">
-                <AgentsIcon />
-                <span>Tasks</span>
-                <span className="inspector-row__value">
-                  <span>
-                    {subagents.length} subagents · {jobs.length} jobs
-                  </span>
-                </span>
-              </div>
-            </div>
           </div>
         ) : (
           <div className="empty">

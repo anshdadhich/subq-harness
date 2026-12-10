@@ -381,14 +381,6 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
             ) : null}
             {folders.length === 0 ? <div className="sidebar__empty">No sessions yet</div> : null}
           </div>
-
-          <footer className="sidebar__foot">
-            <span className="sandbox">
-              <span className="dot dot--ok" aria-hidden="true" />
-              local
-            </span>
-            <span className="sidebar__path truncate" title={workspace?.path ?? ""}>{shortPath(workspace?.path ?? "")}</span>
-          </footer>
         </div>
       </motion.aside>
 
@@ -447,10 +439,4 @@ function Icon({ name }: { name: string }) {
 function folderName(cwd: string): string {
   const parts = cwd.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? cwd;
-}
-
-function shortPath(value: string): string {
-  if (!value) return "";
-  const parts = value.split(/[\\/]/).filter(Boolean);
-  return parts.length <= 2 ? value : `…/${parts.slice(-2).join("/")}`;
 }
