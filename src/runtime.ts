@@ -366,6 +366,8 @@ export class HarnessRuntime implements HarnessApi {
       });
       if (patch.permission) this.config.permission = patch.permission;
       if (patch.autonomy !== undefined) this.config.autonomy = patch.autonomy as HarnessConfig["autonomy"];
+      this.permissions.setPermission(patch.permission ?? current.permission);
+      this.permissions.setAutonomy(patch.autonomy ?? current.autonomy);
     }
   }
 

@@ -123,8 +123,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
           return;
         }
         actions.toast("Session deleted");
-        if (view.activeSessionId === confirm.id) actions.newSession();
-        else await actions.refresh();
+        const wasActive = view.activeSessionId === confirm.id;
+        await actions.refresh();
+        if (wasActive) actions.newSession();
       } else {
         const result = await api.deleteWorkspace(confirm.cwd);
         if (!result.ok) {
@@ -133,8 +134,8 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
         }
         actions.toast(`Workspace deleted (${result.data?.deleted ?? 0} sessions)`);
         const activeInWorkspace = view.sessions.find((session) => session.id === view.activeSessionId)?.cwd === confirm.cwd;
+        await actions.refresh();
         if (activeInWorkspace) actions.newSession();
-        else await actions.refresh();
       }
       setConfirm(undefined);
     } finally {

@@ -44,6 +44,7 @@ export class PermissionServiceImpl implements PermissionService {
   private readonly approvalTimeoutMs: number;
   private readonly grants = new Map<string, "session" | "always">();
   private readonly pending = new Map<string, Deferred<PermissionDecision>>();
+  private readonly pendingRequests = new Map<string, PermissionRequest>();
   private readonly listeners = new Set<(request: PermissionRequest) => void>();
   private autonomyValue: number;
   private permissionValue: HarnessConfig["permission"];
@@ -62,10 +63,23 @@ export class PermissionServiceImpl implements PermissionService {
 
   setAutonomy(value: number): void {
     this.autonomyValue = Math.max(0, Math.min(4, value));
+    this.settlePending();
   }
 
   setPermission(mode: HarnessConfig["permission"]): void {
     this.permissionValue = mode;
+    this.settlePending();
+  }
+
+  private settlePending(): void {
+    for (const [approvalId, handle] of this.pending) {
+      if (handle.settled) continue;
+      const request = this.pendingRequests.get(approvalId);
+      if (!request) continue;
+      const verdict = this.authorize(request);
+      if (verdict === "allow") handle.resolve({ outcome: "approved", scope: "once" });
+      else if (verdict === "deny") handle.resolve({ outcome: "denied", reason: "Denied by permission rules." });
+    }
   }
 
   setApprovalAvailable(available: boolean): void {
@@ -106,6 +120,7 @@ export class PermissionServiceImpl implements PermissionService {
     }
     const handle = deferred<PermissionDecision>();
     this.pending.set(request.approvalId, handle);
+    this.pendingRequests.set(request.approvalId, request);
     const timer = setTimeout(() => {
       handle.resolve({ outcome: "denied", reason: "Approval request expired." });
     }, this.approvalTimeoutMs);
@@ -118,6 +133,7 @@ export class PermissionServiceImpl implements PermissionService {
     return handle.promise.finally(() => {
       clearTimeout(timer);
       this.pending.delete(request.approvalId);
+      this.pendingRequests.delete(request.approvalId);
     });
   }
 
