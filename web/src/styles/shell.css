@@ -45,6 +45,11 @@
   position: relative;
 }
 
+.seg--sliding button.is-active {
+  background: none;
+  box-shadow: none;
+}
+
 .seg__thumb {
   position: absolute;
   inset: 2px;

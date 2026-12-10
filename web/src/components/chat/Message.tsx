@@ -89,10 +89,7 @@ function formatSpeed(value: number): string {
 export function AgentAvatar() {
   return (
     <span className="tile tile--lg message__avatar" aria-hidden="true">
-      <svg className="icon" viewBox="0 0 16 16">
-        <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
-        <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
-      </svg>
+      <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={16} height={16} />
     </span>
   );
 }

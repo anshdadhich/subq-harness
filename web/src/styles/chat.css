@@ -1064,3 +1064,24 @@
     order: 1;
   }
 }
+
+.message--agent {
+  transition: background var(--dur-fast);
+  border-radius: var(--radius-md);
+}
+
+.message--agent:hover {
+  background: color-mix(in srgb, var(--well) 40%, transparent);
+}
+
+.message--agent:hover .message__avatar {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--running) 18%, transparent);
+}
+
+.step__row {
+  transition: background var(--dur-fast);
+}
+
+.step__row:hover {
+  background: var(--well);
+}
