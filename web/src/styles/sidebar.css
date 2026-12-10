@@ -411,3 +411,16 @@
   color: var(--text-3);
   font-size: 12px;
 }
+
+.row-action--add {
+  right: 27px;
+}
+
+.project-row-wrap:hover .row-action--add {
+  color: var(--text-2);
+}
+
+.project-row-wrap:hover .row-action--add:hover {
+  background: var(--well-hover);
+  color: var(--text);
+}

@@ -327,6 +327,18 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                       </button>
                       <button
                         type="button"
+                        className="row-action row-action--add"
+                        aria-label={`New session in ${folder.name}`}
+                        title="New session"
+                        onClick={() => {
+                          if (folder.cwd === workspace?.path) actions.newSession();
+                          else actions.toast("Open that folder in subq to start a session there");
+                        }}
+                      >
+                        <Icon name="i-plus" />
+                      </button>
+                      <button
+                        type="button"
                         className="row-action"
                         aria-label={`Delete workspace ${folder.name}`}
                         title="Delete workspace"
