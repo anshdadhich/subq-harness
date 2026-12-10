@@ -52,8 +52,9 @@
     gap: .42em;
     font-size: clamp(44px, 8vw, 96px);
     opacity: 0;
+    transform-origin: 50% 50%;
   }
-  .lockup__symbol { width: .92em; height: .92em; overflow: visible; }
+  .lockup__symbol { width: .92em; height: .92em; overflow: visible; transform-origin: 50% 50%; }
   .lockup__symbol rect { transition: fill .12s linear; }
   .lockup__wm {
     font-variation-settings: "opsz" 72;
@@ -131,6 +132,10 @@ function makeCells(seed) {
   return out;
 }
 
+function eachSquare(symbol, fn) {
+  Array.from(symbol.querySelectorAll('rect')).forEach(fn);
+}
+
 function runIntro() {
   const reveal = document.querySelector('[data-sq-reveal]');
   const lockup = document.querySelector('[data-lockup]');
@@ -178,20 +183,39 @@ function runIntro() {
   });
 
   const settle = (last + 0.1) * 1000;
-  setTimeout(() => reveal.classList.add('is-done'), settle);
+  window.setTimeout(() => reveal.classList.add('is-done'), settle);
 
   const ease = 'cubic-bezier(.25,1,.5,1)';
+  const spring = 'cubic-bezier(.34,1.56,.64,1)';
+  const start = (last + TIMING.after) * 1000;
+
+  eachSquare(symbol, (rect, i) => {
+    rect.animate(
+      [
+        { opacity: 0, transform: 'scale(.2) translate(60%, 60%)' },
+        { opacity: 1, transform: 'scale(1.08) translate(0, 0)', offset: .7 },
+        { opacity: 1, transform: 'scale(1) translate(0, 0)' },
+      ],
+      { duration: 850, delay: (start - 350) + i * 110, easing: spring, fill: 'backwards' }
+    );
+  });
+
   lockup.animate(
     [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 600, delay: (last + TIMING.after) * 1000, easing: ease, fill: 'backwards' }
+    { duration: 600, delay: start, easing: ease, fill: 'backwards' }
   ).finished.then(() => { lockup.style.opacity = 1; });
+  symbol.animate(
+    [{ transform: 'rotate(-90deg) scale(.5)' }, { transform: 'rotate(0deg) scale(1)' }],
+    { duration: 900, delay: start, easing: spring, fill: 'backwards' }
+  );
   tagline.animate(
     [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 700, delay: (last + TIMING.after + 0.25) * 1000, easing: ease, fill: 'backwards' }
+    { duration: 700, delay: start + 250, easing: ease, fill: 'backwards' }
   ).finished.then(() => { tagline.style.opacity = 1; });
 
-  setTimeout(() => document.body.classList.add('started'), (last + TIMING.after + 0.8) * 1000);
-
+  window.setTimeout(() => document.body.classList.add('started'), (last + TIMING.after + 0.8) * 1000);
+  const clearTimeout = window.clearTimeout.bind(window);
+  const clearInterval = window.clearInterval.bind(window);
   clearTimeout(shuffleTimeout);
   clearInterval(shuffleInterval);
   const corners = Array.from(symbol.querySelectorAll('[data-corner]'));
@@ -204,8 +228,8 @@ function runIntro() {
     corners[a].style.fill = fills[a];
     corners[b].style.fill = fills[b];
   };
-  shuffleTimeout = setTimeout(() => {
-    shuffleInterval = setInterval(shuffle, 220);
+  shuffleTimeout = window.setTimeout(() => {
+    shuffleInterval = window.setInterval(shuffle, 220);
   }, 2600);
 }
 

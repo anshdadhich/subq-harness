@@ -1158,3 +1158,19 @@
   width: 11px;
   height: 11px;
 }
+.tool-card__head {
+  min-height: 34px;
+  padding: 4px 10px;
+}
+
+.tool-card__head .tool-badge {
+  height: 20px;
+}
+
+.tool-card__meta {
+  line-height: 1;
+}
+
+.tool-card + .tool-card {
+  margin-top: 6px;
+}
