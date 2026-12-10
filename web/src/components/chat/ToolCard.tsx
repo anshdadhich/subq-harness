@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
+import { DiffBlock } from "../DiffBlock";
 
 const TOOL_TITLES: Record<string, string> = {
   read: "Read file",
@@ -298,7 +299,7 @@ function EditOutput({ text }: { text: string }) {
   return (
     <div className="tool-edit">
       {summary && <div className="tool-summary">{summary}</div>}
-      {diff.length > 0 ? <DiffView lines={diff} /> : <Clamp text={text} maxLines={24} />}
+      {diff.length > 0 ? <DiffBlock diff={diff.join("\n")} maxLines={60} /> : <Clamp text={text} maxLines={24} />}
     </div>
   );
 }
@@ -317,33 +318,6 @@ function splitDiff(text: string): { summary: string; diff: string[] } {
   }
   if (start < 0) return { summary: text.trim(), diff: [] };
   return { summary: lines.slice(0, start).join("\n").trim(), diff: lines.slice(start) };
-}
-
-function DiffView({ lines }: { lines: string[] }) {
-  return (
-    <div className="diff tool-diff">
-      <div className="diff__code">
-        {lines.map((line, index) => {
-          const kind = line.startsWith("@@")
-            ? "is-hunk"
-            : line.startsWith("+") && !line.startsWith("+++")
-              ? "is-add"
-              : line.startsWith("-") && !line.startsWith("---")
-                ? "is-del"
-                : "is-ctx";
-          const sign = kind === "is-add" ? "+" : kind === "is-del" ? "−" : "";
-          const content = kind === "is-add" || kind === "is-del" ? line.slice(1) : line;
-          return (
-            <div className={`diff__line ${kind}`} key={index}>
-              <span className="diff__ln" />
-              <span className="diff__sign">{sign}</span>
-              <span>{content}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 function TaskOutput({ call }: { call: UiToolCall }) {

@@ -1,0 +1,135 @@
+.udiff {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-control);
+  background: var(--surface-subtle);
+}
+
+.udiff__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.udiff__file {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.udiff__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.udiff__stats {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.udiff__add {
+  color: var(--ok-ink);
+}
+
+.udiff__del {
+  color: var(--danger-ink);
+}
+
+.udiff__copy {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--text-3);
+}
+
+.udiff__copy:hover {
+  background: var(--well-hover);
+  color: var(--text);
+}
+
+.udiff__code {
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 19px;
+  padding: 6px 0;
+}
+
+.udiff__line {
+  display: grid;
+  grid-template-columns: 40px 20px minmax(0, 1fr);
+  padding: 0 12px;
+  white-space: pre;
+}
+
+.udiff__ln {
+  color: var(--text-3);
+  user-select: none;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.udiff__sg {
+  user-select: none;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.udiff__text {
+  min-width: 0;
+}
+
+.udiff__line.is-add {
+  background: color-mix(in srgb, var(--ok) 11%, transparent);
+  color: var(--ok-ink);
+}
+
+.udiff__line.is-add .udiff__sg {
+  color: var(--ok);
+}
+
+.udiff__line.is-del {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  color: var(--danger-ink);
+}
+
+.udiff__line.is-del .udiff__sg {
+  color: var(--danger);
+}
+
+.udiff__line.is-hunk {
+  background: var(--running-soft);
+  color: var(--text-2);
+}
+
+.udiff__line.is-hunk .udiff__sg {
+  color: var(--running);
+}
+
+.udiff__more {
+  display: block;
+  width: 100%;
+  height: 26px;
+  border-top: 1px solid var(--line-faint);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.udiff__more:hover {
+  background: var(--well);
+  color: var(--text-2);
+}

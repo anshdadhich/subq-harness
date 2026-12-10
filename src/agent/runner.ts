@@ -233,6 +233,18 @@ export class SessionRunner {
           this.trimSettled(state);
           this.persist(state, session);
           this.notify(session.id, state);
+          if (item.status === "completed" || item.status === "failed") {
+            const timer = setTimeout(() => {
+              const current = this.states.get(session.id);
+              if (!current) return;
+              const settled = current.queue.find((entry) => entry.id === item.id);
+              if (!settled || (settled.status !== "completed" && settled.status !== "failed")) return;
+              current.queue = current.queue.filter((entry) => entry.id !== item.id);
+              this.persist(current, session);
+              this.notify(session.id, current);
+            }, 4000);
+            timer.unref();
+          }
         }
       }
     } finally {

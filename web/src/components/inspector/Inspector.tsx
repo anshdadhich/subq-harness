@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ContextSnapshotView, FileSummary } from "@harness/core/projection";
 import type { FileView, ViewProps } from "../../lib/contracts";
+import { DiffBlock } from "../DiffBlock";
 import AutonomySlider from "./AutonomySlider";
 import Timeline from "./Timeline";
 import "../../styles/inspector.css";
@@ -27,52 +28,11 @@ const STATUS_TONES = {
 const KIND_LETTERS: Record<FileSummary["kind"], string> = { add: "A", modify: "M", delete: "D" };
 const KIND_LABELS: Record<FileSummary["kind"], string> = { add: "Added", modify: "Modified", delete: "Deleted" };
 
-interface DiffRow {
-  kind: "hunk" | "add" | "del" | "ctx" | "meta";
-  oldNo?: number;
-  newNo?: number;
-  text: string;
-}
-
 interface LoadedFile {
   status: "loading" | "ready" | "error";
   touches: number;
   file?: FileView;
   error?: string;
-}
-
-function parseDiff(diff: string): DiffRow[] {
-  const rows: DiffRow[] = [];
-  let oldNo = 0;
-  let newNo = 0;
-  let inHunk = false;
-  const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
-  for (const raw of lines) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
-    if (hunk) {
-      oldNo = Number(hunk[1] ?? 0);
-      newNo = Number(hunk[2] ?? 0);
-      inHunk = true;
-      rows.push({ kind: "hunk", text: raw });
-      continue;
-    }
-    if (!inHunk || raw.startsWith("\\")) {
-      rows.push({ kind: "meta", text: raw });
-      continue;
-    }
-    if (raw.startsWith("+")) {
-      rows.push({ kind: "add", newNo, text: raw.slice(1) });
-      newNo += 1;
-    } else if (raw.startsWith("-")) {
-      rows.push({ kind: "del", oldNo, text: raw.slice(1) });
-      oldNo += 1;
-    } else {
-      rows.push({ kind: "ctx", oldNo, newNo, text: raw.startsWith(" ") ? raw.slice(1) : raw });
-      oldNo += 1;
-      newNo += 1;
-    }
-  }
-  return rows;
 }
 
 function prefersReducedMotion(): boolean {
@@ -412,39 +372,26 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 }
 
 function ChangePreview({ file, onCopy }: { file: FileView; onCopy(file: FileView): void }) {
-  const rows = file.diff ? parseDiff(file.diff) : [];
   return (
     <div className="changes__preview">
-      <div className="changes__preview-head">
-        <span className="changes__preview-path truncate">{file.path}</span>
-        <button
-          type="button"
-          className="btn btn--ghost btn--icon btn--sm"
-          onClick={() => onCopy(file)}
-          aria-label="Copy patch"
-          title="Copy patch"
-        >
-          <CopyIcon />
-        </button>
-      </div>
       {file.diff ? (
-        <div className="diff changes__diff">
-          <div className="diff__code">
-            {rows.map((row, index) => (
-              <div key={index} className={`diff__line${row.kind === "meta" ? " is-meta" : ` is-${row.kind}`}`}>
-                <span className="diff__ln">
-                  {row.kind === "add" ? row.newNo : row.kind === "del" ? row.oldNo : row.kind === "ctx" ? row.newNo : ""}
-                </span>
-                <span className="diff__sign">
-                  {row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "ctx" ? " " : ""}
-                </span>
-                <span className="diff__text">{row.text || " "}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <DiffBlock diff={file.diff} path={file.path} onCopy={() => onCopy(file)} maxLines={120} />
       ) : (
-        <pre className="changes__raw">{file.content || "(empty file)"}</pre>
+        <>
+          <div className="changes__preview-head">
+            <span className="changes__preview-path truncate">{file.path}</span>
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon btn--sm"
+              onClick={() => onCopy(file)}
+              aria-label="Copy patch"
+              title="Copy patch"
+            >
+              <CopyIcon />
+            </button>
+          </div>
+          <pre className="changes__raw">{file.content || "(empty file)"}</pre>
+        </>
       )}
     </div>
   );

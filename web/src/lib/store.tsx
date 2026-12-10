@@ -349,6 +349,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const selectSession = useCallback(
     (id: string): void => {
       if (id === activeIdRef.current) return;
+      setWorkspacePage("agents");
+      setSection("chat");
       void loadSession(id);
     },
     [loadSession],
