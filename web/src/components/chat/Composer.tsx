@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, CSSProperties, KeyboardEvent } from "react";
+import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import type { Attachment, MemoryEntry } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
+import { listModels } from "../../lib/api";
 import "../../styles/composer.css";
 
 const MAX_ATTACHMENTS = 5;
@@ -10,9 +12,9 @@ const MAX_INPUT_HEIGHT = 9 * 22 + 14;
 const MEMORY_PREVIEW_LINES = 40;
 
 const EFFORT_LEVELS = [
-  { id: "low", label: "Low", caption: "Fast" },
-  { id: "medium", label: "Medium", caption: "Balanced" },
-  { id: "high", label: "High", caption: "Deep reasoning" },
+  { id: "low", label: "Low", caption: "Instant routing and crisp edits" },
+  { id: "medium", label: "Medium", caption: "Balanced speed and reasoning" },
+  { id: "high", label: "High", caption: "Multi-step verification and edge cases" },
 ] as const;
 
 const DEFAULT_EFFORT_INDEX = 1;
@@ -48,11 +50,18 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [expandedMemory, setExpandedMemory] = useState<string | null>(null);
   const [sendMode, setSendMode] = useState<"steer" | "queue">("steer");
   const [effortIndex, setEffortIndex] = useState(() => effortToIndex(view.projection?.effort));
+  const [modelQuery, setModelQuery] = useState("");
+  const [modelTab, setModelTab] = useState<"all" | "savant" | "snap">("all");
+  const [remoteModels, setRemoteModels] = useState<string[]>([]);
+  const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const memoryButtonRef = useRef<HTMLButtonElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const modelPopRef = useRef<HTMLDivElement>(null);
+  const effortTrackRef = useRef<HTMLDivElement>(null);
+  const effortDragging = useRef(false);
 
   const running = view.streaming.active || view.projection?.status === "running";
   const loading = view.loading;
@@ -60,11 +69,29 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const locked = loading || readOnly;
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
   const currentModel = view.projection?.model || view.workspace?.config.model || "Model";
-  const models = Array.from(
-    new Set(
-      [view.projection?.model, view.workspace?.config.model].filter((value): value is string => Boolean(value)),
-    ),
+  const models = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [
+            view.projection?.model,
+            view.workspace?.config.model,
+            ...remoteModels,
+          ].filter((value): value is string => Boolean(value)),
+        ),
+      ),
+    [remoteModels, view.projection?.model, view.workspace?.config.model],
   );
+  const contextWindow = view.workspace?.config.contextWindow ?? 4_194_304;
+  const filteredModels = useMemo(() => {
+    const query = modelQuery.trim().toLowerCase();
+    return models.filter((model) => {
+      const family = modelFamily(model);
+      if (modelTab !== "all" && family !== modelTab) return false;
+      if (query && !model.includes(query)) return false;
+      return true;
+    });
+  }, [models, modelQuery, modelTab]);
   const memory = view.workspace?.memory;
   const memoryGroups = useMemo(() => groupMemory(memory ?? []), [memory]);
   const cwd = view.detail?.summary.cwd ?? view.workspace?.workspace.path ?? "";
@@ -72,8 +99,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const updateDraft = onDraftChange ?? setInternalDraft;
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
   const effortLevel = EFFORT_LEVELS[effortIndex] ?? EFFORT_LEVELS[DEFAULT_EFFORT_INDEX];
-  const effortFill = `${(effortIndex / (EFFORT_LEVELS.length - 1)) * 100}%`;
-  const effortStyle = { "--effort-fill": effortFill } as CSSProperties;
+  const effortPct = (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
   const placeholder = readOnly
     ? "Read-only session - open its folder to continue."
     : !running
@@ -116,6 +142,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       const target = event.target as Node;
       if (panelRef.current?.contains(target)) return;
       if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
+      if (modelPopRef.current?.contains(target)) return;
       closePanel();
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -134,18 +161,66 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const togglePanel = (next: "memory" | "model") => {
     if (panel === next) {
       setPanel(null);
-    } else {
-      setPanel(next);
-      if (next === "model") setEffortIndex(effortToIndex(view.projection?.effort));
+      return;
     }
+    setPanel(next);
     setExpandedMemory(null);
+    if (next !== "model") return;
+    setEffortIndex(effortToIndex(view.projection?.effort));
+    setModelQuery("");
+    const rect = modelButtonRef.current?.getBoundingClientRect();
+    if (rect) {
+      const width = Math.min(386, window.innerWidth - 20);
+      setModelPop({
+        left: Math.max(10, Math.min(rect.left, window.innerWidth - width - 10)),
+        bottom: window.innerHeight - rect.top + 8,
+        width,
+      });
+    }
+    void listModels().then((result) => {
+      if (result.ok && result.data) setRemoteModels(result.data);
+    });
   };
 
-  const onEffortChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const next = Math.max(0, Math.min(EFFORT_LEVELS.length - 1, Number(event.target.value)));
+  const setEffort = (index: number): void => {
+    const next = Math.max(0, Math.min(EFFORT_LEVELS.length - 1, index));
     setEffortIndex(next);
     const level = EFFORT_LEVELS[next];
     if (level && level.id !== view.projection?.effort) actions.updateSession({ effort: level.id });
+  };
+
+  const effortFromClientX = (clientX: number): number => {
+    const rect = effortTrackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return effortIndex;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return Math.round(ratio * (EFFORT_LEVELS.length - 1));
+  };
+
+  const onEffortPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    effortDragging.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setEffort(effortFromClientX(event.clientX));
+  };
+
+  const onEffortPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (effortDragging.current) setEffort(effortFromClientX(event.clientX));
+  };
+
+  const onEffortPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    effortDragging.current = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const onEffortKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    let next: number | undefined;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") next = effortIndex + 1;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = effortIndex - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = EFFORT_LEVELS.length - 1;
+    if (next === undefined) return;
+    event.preventDefault();
+    setEffort(next);
   };
 
   const submit = () => {
@@ -240,70 +315,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         />
 
         <div className="composer__panels" ref={panelRef}>
-          <div id="composer-model-panel" className={`composer__panel${panel === "model" ? " is-open" : ""}`}>
-            <div className="composer__panel-clip">
-              <div className="composer__panel-inner" role="region" aria-label="Model and reasoning effort">
-                <div className="menu__label">Model</div>
-                {models.length === 0 ? (
-                  <p className="composer__pop-empty">No model configured.</p>
-                ) : (
-                  <div className="composer__model-list">
-                    {models.map((model) => (
-                      <button
-                        key={model}
-                        type="button"
-                        className={`composer__model-option${model === currentModel ? " is-selected" : ""}`}
-                        aria-pressed={model === currentModel}
-                        onClick={() => {
-                          if (model !== currentModel) actions.updateSession({ model });
-                        }}
-                      >
-                        <span className="truncate">{model}</span>
-                        {model === currentModel && (
-                          <svg className="icon icon--sm" aria-hidden="true">
-                            <use href="#i-check" />
-                          </svg>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="composer__effort">
-                  <div className="composer__effort-head">
-                    <label className="composer__effort-label" htmlFor="composer-effort">
-                      Effort
-                    </label>
-                    <span className="composer__effort-value">{effortLevel.label}</span>
-                  </div>
-                  <input
-                    id="composer-effort"
-                    className="composer__effort-range"
-                    type="range"
-                    min={0}
-                    max={EFFORT_LEVELS.length - 1}
-                    step={1}
-                    value={effortIndex}
-                    style={effortStyle}
-                    aria-valuetext={effortLevel.label}
-                    aria-describedby="composer-effort-caption"
-                    onChange={onEffortChange}
-                  />
-                  <div className="composer__effort-scale" aria-hidden="true">
-                    {EFFORT_LEVELS.map((level, index) => (
-                      <span key={level.id} className={index === effortIndex ? "is-active" : undefined}>
-                        {level.label}
-                      </span>
-                    ))}
-                  </div>
-                  <p id="composer-effort-caption" className="composer__effort-caption">
-                    {effortLevel.caption}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div id="composer-memory-panel" className={`composer__panel${panel === "memory" ? " is-open" : ""}`}>
             <div className="composer__panel-clip">
               <div className="composer__panel-inner" role="region" aria-label="Project memory">
@@ -422,12 +433,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             type="button"
             className={`ctl composer__model${panel === "model" ? " is-active" : ""}`}
             aria-expanded={panel === "model"}
-            aria-controls="composer-model-panel"
+            aria-controls="composer-model-pop"
             title={currentModel}
             disabled={locked}
             onClick={() => togglePanel("model")}
           >
             <span className="truncate">{currentModel}</span>
+            <span className={`composer__effort-tag is-${effortLevel.id}`}>{effortLevel.label}</span>
             <svg className="icon icon--sm" aria-hidden="true">
               <use href="#i-down" />
             </svg>
@@ -463,6 +475,144 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           </button>
         </div>
       </div>
+
+      {panel === "model" && modelPop
+        ? createPortal(
+            <div
+              id="composer-model-pop"
+              ref={modelPopRef}
+              className="mpop"
+              role="dialog"
+              aria-label="Select model and reasoning effort"
+              style={{ left: modelPop.left, bottom: modelPop.bottom, width: modelPop.width }}
+            >
+              <div className="mpop__card">
+                <div className="mpop__top">
+                  <label className="mpop__search">
+                    <svg className="icon icon--sm" aria-hidden="true">
+                      <use href="#i-search" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={modelQuery}
+                      placeholder="Filter models…"
+                      onChange={(event) => setModelQuery(event.target.value)}
+                    />
+                  </label>
+                  <div className="mpop__tabs" role="tablist" aria-label="Model family">
+                    {MODEL_TABS.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={modelTab === tab.id}
+                        className={modelTab === tab.id ? "is-active" : ""}
+                        onClick={() => setModelTab(tab.id)}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mpop__list" role="listbox" aria-label="Models">
+                  {filteredModels.length === 0 ? (
+                    <div className="mpop__empty">No matching models</div>
+                  ) : (
+                    filteredModels.map((model) => {
+                      const family = modelFamily(model);
+                      const selected = model === currentModel;
+                      return (
+                        <button
+                          key={model}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          className={`m-item${selected ? " is-selected" : ""}`}
+                          onClick={() => {
+                            if (!selected) actions.updateSession({ model });
+                          }}
+                        >
+                          <i className={`m-dot m-dot--${family}`} aria-hidden="true" />
+                          <span className="m-info">
+                            <span className="m-name-row">
+                              <span className="m-name">{model}</span>
+                              <span className="m-tag">{family === "other" ? "model" : family}</span>
+                            </span>
+                            <span className="m-desc">Served by api.subq.ai</span>
+                          </span>
+                          <span className="m-specs">
+                            <span className="m-ctx">{formatWindow(contextWindow)} ctx</span>
+                          </span>
+                          {selected ? (
+                            <svg className="icon icon--sm" aria-hidden="true">
+                              <use href="#i-check" />
+                            </svg>
+                          ) : null}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="mpop__effort">
+                  <div className="eff-head">
+                    <span className="eff-title">
+                      <svg className="icon icon--sm" aria-hidden="true">
+                        <use href="#i-spark" />
+                      </svg>
+                      Reasoning Effort
+                      <span className={`eff-pill is-${effortLevel.id}`}>{effortLevel.label}</span>
+                    </span>
+                    <span className="eff-budget">{effortLevel.caption}</span>
+                  </div>
+                  <div
+                    ref={effortTrackRef}
+                    className="eff-track"
+                    role="slider"
+                    tabIndex={0}
+                    aria-label="Reasoning effort"
+                    aria-valuemin={1}
+                    aria-valuemax={EFFORT_LEVELS.length}
+                    aria-valuenow={effortIndex + 1}
+                    aria-valuetext={effortLevel.label}
+                    onPointerDown={onEffortPointerDown}
+                    onPointerMove={onEffortPointerMove}
+                    onPointerUp={onEffortPointerUp}
+                    onPointerCancel={onEffortPointerUp}
+                    onKeyDown={onEffortKeyDown}
+                  >
+                    <div className={`eff-fill is-${effortLevel.id}`} style={{ width: `${effortPct}%` }} />
+                    <div className="eff-detents" aria-hidden="true">
+                      {EFFORT_LEVELS.map((level) => (
+                        <i key={level.id} />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="eff-labels">
+                    {EFFORT_LEVELS.map((level, index) => (
+                      <button
+                        key={level.id}
+                        type="button"
+                        className={`eff-lbl${index === effortIndex ? " is-active" : ""}`}
+                        onClick={() => setEffort(index)}
+                      >
+                        {level.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="mpop__foot">
+                <span>{currentModel}</span>
+                <span>
+                  {formatWindow(contextWindow)} context · effort {effortLevel.label.toLowerCase()}
+                </span>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -491,4 +641,25 @@ function memoryPreview(entries: MemoryEntry[]): string {
     .split(/\r?\n/)
     .slice(0, MEMORY_PREVIEW_LINES)
     .join("\n");
+}
+
+const MODEL_TABS: { id: "all" | "savant" | "snap"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "savant", label: "Savant" },
+  { id: "snap", label: "Snap" },
+];
+
+function modelFamily(model: string): "savant" | "snap" | "other" {
+  if (model.includes("savant")) return "savant";
+  if (model.includes("snap")) return "snap";
+  return "other";
+}
+
+function formatWindow(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    const millions = tokens / 1_000_000;
+    return `${millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)}M`;
+  }
+  if (tokens >= 1000) return `${Math.round(tokens / 1000)}k`;
+  return String(tokens);
 }
