@@ -461,3 +461,41 @@
     transform: translateY(-2px);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 740px) {
+  .message--agent {
+    grid-template-columns: 20px minmax(0, 1fr);
+    column-gap: 9px;
+  }
+
+  .message__avatar {
+    width: 20px;
+    height: 20px;
+  }
+
+  .step__note {
+    display: none;
+  }
+}
+
+@media (min-width: 1700px) {
+  .col,
+  .composer {
+    width: min(740px, 100%);
+  }
+
+  .view-pane {
+    padding-top: 26px;
+  }
+}

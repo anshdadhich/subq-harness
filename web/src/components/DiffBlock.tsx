@@ -21,7 +21,7 @@ export function parseUnifiedDiff(diff: string): DiffRow[] {
       const match = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
       oldLine = match?.[1] ? Number(match[1]) : oldLine;
       newLine = match?.[2] ? Number(match[2]) : newLine;
-      rows.push({ kind: "hunk", sign: "@@", text: raw.replace(/^@@[^@]*@@\s?/, "") || raw });
+      rows.push({ kind: "hunk", sign: "@@", text: raw });
       continue;
     }
     if (raw.startsWith("+")) {

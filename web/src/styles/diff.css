@@ -133,3 +133,15 @@
   background: var(--well);
   color: var(--text-2);
 }
+
+.udiff__line.is-add {
+  color: #134e32;
+}
+
+.udiff__line.is-del {
+  color: #7a221c;
+}
+
+.udiff__line.is-hunk {
+  background: rgba(47, 107, 240, 0.06);
+}
