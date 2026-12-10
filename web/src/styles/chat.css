@@ -153,7 +153,7 @@
   gap: var(--space-2);
   margin-top: auto;
   padding-top: 18px;
-  background: linear-gradient(180deg, transparent, var(--surface) 22px);
+  background: none;
 }
 
 .chat__dock .chat__queue {
