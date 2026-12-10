@@ -158,16 +158,17 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
-            {(queue.length > 0 || approval || !atBottom) && (
+            {!atBottom && (
+              <button type="button" className="chat__jump" onClick={jumpToLatest}>
+                <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 6.5 8 10l3.5-3.5" />
+                </svg>
+                <span>Jump to latest</span>
+              </button>
+            )}
+
+            {(queue.length > 0 || approval) && (
               <div className="chat__dock">
-                {!atBottom && (
-                  <button type="button" className="chat__jump" onClick={jumpToLatest}>
-                    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M4.5 6.5 8 10l3.5-3.5" />
-                    </svg>
-                    <span>Jump to latest</span>
-                  </button>
-                )}
                 {queue.length > 0 && (
                   <div className="chat__queue" aria-label="Message queue">
                     {queue.filter((item) => item.status === "queued").map((item) => {
