@@ -109,6 +109,8 @@
 <script>
 const COLORS = ['#fee235', '#ea5324', '#2f499e', '#3f7d3c', '#888888', '#111111', '#F4F1EC'];
 const TIMING = { hold: .12, spread: .6, jitter: .18, after: 1 };
+let shuffleTimeout = 0;
+let shuffleInterval = 0;
 
 function makeCells(seed) {
   let t = seed;

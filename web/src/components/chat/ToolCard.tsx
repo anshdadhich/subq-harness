@@ -133,11 +133,11 @@ export function ToolCard({ call }: { call: UiToolCall }) {
         </span>
         <ChevronIcon open={open} />
       </button>
-      {open && (
+      <div className={`tool-card__drawer${open ? " is-open" : ""}`}>
         <div className="tool-card__body">
           <ToolBody call={call} />
         </div>
-      )}
+      </div>
     </div>
   );
 }

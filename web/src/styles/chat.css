@@ -1093,3 +1093,32 @@
   width: 15px;
   height: 15px;
 }
+.tool-card {
+  border: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+}
+
+.tool-card:hover {
+  box-shadow: 0 0 0 1px var(--line), 0 2px 6px rgba(22, 24, 32, 0.05);
+}
+
+.tool-card__drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease);
+}
+
+.tool-card__drawer.is-open {
+  grid-template-rows: 1fr;
+}
+
+.tool-card__body {
+  min-height: 0;
+  overflow: hidden;
+  border-top: 0;
+}
+
+.tool-card__drawer .tool-body {
+  border-top: 1px solid var(--line-faint);
+}
