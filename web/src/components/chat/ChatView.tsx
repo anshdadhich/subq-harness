@@ -128,7 +128,7 @@ export function ChatView({ view, actions }: ViewProps) {
               <div className="message message--agent chat__streaming" aria-live="polite">
                 <AgentAvatar />
                 <div className="message__body">
-                  {view.streaming.reasoning && <Reasoning text={view.streaming.reasoning} />}
+                  {view.streaming.reasoning && <Reasoning text={view.streaming.reasoning} live />}
                   {streamingText ? (
                     <Markdown text={streamingText} />
                   ) : (
@@ -251,3 +251,4 @@ function LoadingState() {
 }
 
 export default ChatView;
+

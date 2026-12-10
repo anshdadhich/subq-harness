@@ -84,34 +84,33 @@ export function AgentAvatar() {
   );
 }
 
-export function Reasoning({ text, durationMs }: { text: string; durationMs?: number }) {
+export function Reasoning({ text, durationMs, live = false }: { text: string; durationMs?: number; live?: boolean }) {
   const [open, setOpen] = useState(false);
   const opaque = /^rt\d+\./.test(text.trim());
-  const label = durationMs !== undefined ? `Reasoned for ${formatDuration(durationMs)}` : "Reasoning";
-  if (opaque) {
-    return (
-      <div className="reasoning">
-        <span className="reasoning__toggle">
-          <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 1.8 9.6 6l4.2 1.6-4.2 1.6L8 13.4 6.4 9.2 2.2 7.6 6.4 6 8 1.8Z" />
-          </svg>
-          <span>{label}</span>
-        </span>
-      </div>
-    );
-  }
+  const label = durationMs !== undefined ? `Thought for ${formatDuration(durationMs)}` : live ? "Thinking" : "Reasoning";
   return (
-    <div className="reasoning">
-      <button type="button" className="reasoning__toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 1.8 9.6 6l4.2 1.6-4.2 1.6L8 13.4 6.4 9.2 2.2 7.6 6.4 6 8 1.8Z" />
-        </svg>
-        <span>{label}</span>
-        <svg className={`icon icon--sm reasoning__chevron${open ? " is-open" : ""}`} viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4.5 6.5 8 10l3.5-3.5" />
-        </svg>
-      </button>
-      {open && <div className="reasoning__body">{text}</div>}
+    <div className={`think-card${opaque ? " is-opaque" : ""}${open ? " is-open" : ""}${live ? " is-live" : ""}`}>
+      {opaque ? (
+        <div className="think-head think-head--static">
+          <span className="think-pulse" aria-hidden="true" />
+          <span>{label}</span>
+        </div>
+      ) : (
+        <>
+          <button type="button" className="think-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <span className="think-pulse" aria-hidden="true" />
+            <span>{label}</span>
+            <svg className="icon icon--sm think-chev" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4.5 6.5 8 10l3.5-3.5" />
+            </svg>
+          </button>
+          <div className="think-body-wrap">
+            <div className="think-body">
+              <div className="think-text">{text}</div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

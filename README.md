@@ -19,10 +19,11 @@ Built for the SubQ API (`https://api.subq.ai/v1`, OpenAI-compatible) and enginee
 
 The web workspace is organized like a real IDE shell:
 
-- **Rail + sidebar** - an icon rail (agents, runs, tools, memory) beside a folder tree of every workspace you have worked in, each expandable into its sessions. Sessions from another project open read-only; the harness refuses to run their tools in the wrong directory.
-- **Resizable panes** - drag the handles between the sidebar, the sheet and the inspector; widths persist per browser.
-- **Inspector** - run status and clock, model, permission and autonomy controls, context breakdown, changed files with inline diffs, pending approvals, and a clickable execution timeline. Toggle it with the panel button or `Ctrl/Cmd+B`.
-- **Composer** - project-memory popover (the `.md` files that feed the prompt), a web-search toggle, file attachments, plan/build mode and the model menu.
+- **Projects sidebar** - the official SubQ mark, then a folder tree of every workspace you have worked in, each expandable into its sessions. The Projects heading has a menu (sort, show archived, collapse or expand all), the list scrolls at the far right, and hovering a row reveals a delete action for that session or workspace. Sessions from another project open read-only; the harness refuses to run their tools in the wrong directory.
+- **Resizable panes** - drag the handles between the sidebar, the sheet and the inspector; widths persist per browser and reset on double-click.
+- **Inspector** - run status and clock, a three-stop access slider (Ask, Auto edits, Full access), context breakdown against the model's real 4M window, outputs, changed files with inline diffs, pending approvals, and a clickable execution timeline. Toggle it with the panel button or `Ctrl/Cmd+B`.
+- **Composer** - a compact model panel with the reasoning-effort slider, a project-memory popover over the actual `.md` files, file attachments, plan/build mode and steer/queue control while a turn runs.
+- **Motion** - panels, menus, toasts and messages animate with `motion`, and every transition respects `prefers-reduced-motion`. Fonts are self-hosted (Inter and JetBrains Mono).
 
 ## Quick start
 
