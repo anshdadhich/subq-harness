@@ -1174,3 +1174,16 @@
 .tool-card + .tool-card {
   margin-top: 6px;
 }
+.message__user-action {
+  width: 26px;
+  height: 26px;
+}
+
+.message__user-action .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.message__user-actions {
+  gap: 4px;
+}
