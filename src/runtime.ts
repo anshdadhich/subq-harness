@@ -252,10 +252,11 @@ export class HarnessRuntime implements HarnessApi {
     const session = this.openSession(id);
     if (!session) return undefined;
     const meta = this.store.readMeta(id);
+    this.runner.resume(session);
     return {
       summary: this.summaryOf(session, meta?.title ?? "Session"),
       projection: projectSession(session.all),
-      queue: this.runner.queued(id),
+      queue: this.runner.queued(session),
     };
   }
 
@@ -284,11 +285,18 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   steerQueued(id: string, messageId: string): boolean {
-    return this.runner.steerQueued(id, messageId);
+    const session = this.openSession(id);
+    return session ? this.runner.steerQueued(session, messageId) : false;
   }
 
   removeQueued(id: string, messageId: string): boolean {
-    return this.runner.removeQueued(id, messageId);
+    const session = this.openSession(id);
+    return session ? this.runner.removeQueued(session, messageId) : false;
+  }
+
+  moveQueued(id: string, messageId: string, offset: number): boolean {
+    const session = this.openSession(id);
+    return session ? this.runner.moveQueued(session, messageId, offset) : false;
   }
 
   deleteSession(id: string): boolean {

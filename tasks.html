@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TaskFlow - stay focused</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --line: #2a3242;
+    --text: #e6edf3;
+    --muted: #8b96a8;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --radius: 14px;
+  }
+  [data-theme="light"] {
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --panel-2: #f6f8fb;
+    --line: #dde3ec;
+    --text: #1f2937;
+    --muted: #6b7785;
+    --accent: #2563eb;
+    --green: #16a34a;
+    --red: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background:
+      radial-gradient(900px 400px at 15% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent),
+      var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px 80px;
+    transition: background .3s, color .3s;
+  }
+  .app { width: min(640px, 100%); }
+
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
+  .brand .mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), #7ee787);
+    display: grid; place-items: center; color: #0d1117; font-size: 16px;
+  }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); cursor: pointer; font-size: 16px;
+    transition: background .2s, transform .1s;
+  }
+  .icon-btn:hover { background: var(--panel-2); }
+  .icon-btn:active { transform: scale(.95); }
+  .sub { color: var(--muted); font-size: 14.5px; margin-bottom: 24px; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; box-shadow: 0 20px 60px -30px rgba(0,0,0,.5);
+  }
+
+  .composer { display: flex; gap: 10px; margin-bottom: 16px; }
+  .composer input {
+    flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+    font-size: 15px; outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  .composer input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .composer input::placeholder { color: var(--muted); }
+  .add-btn {
+    padding: 0 20px; border-radius: 10px; border: none; cursor: pointer;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 15px;
+    transition: filter .2s, transform .1s;
+  }
+  .add-btn:hover { filter: brightness(1.1); }
+  .add-btn:active { transform: scale(.96); }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .filters { display: flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--line); padding: 4px; border-radius: 10px; }
+  .filters button {
+    border: none; background: transparent; color: var(--muted); font-size: 13.5px; font-weight: 600;
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; transition: background .2s, color .2s;
+  }
+  .filters button.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  .left-count { color: var(--muted); font-size: 13.5px; }
+
+  ul.tasks { list-style: none; display: grid; gap: 8px; }
+  li.task {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px 14px;
+    animation: pop .22s ease;
+    transition: border-color .2s, opacity .2s;
+  }
+  li.task:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+  .check {
+    width: 22px; height: 22px; flex: none; border-radius: 50%;
+    border: 2px solid var(--line); background: transparent; cursor: pointer;
+    display: grid; place-items: center; color: transparent; font-size: 12px; font-weight: 900;
+    transition: background .2s, border-color .2s, color .2s;
+  }
+  .check:hover { border-color: var(--green); }
+  .task.done .check { background: var(--green); border-color: var(--green); color: #0d1117; }
+
+  .task .title {
+    flex: 1; min-width: 0; font-size: 15px; cursor: text;
+    overflow-wrap: anywhere; transition: color .2s;
+  }
+  .task.done .title { color: var(--muted); text-decoration: line-through; }
+
+  .task .edit-input {
+    flex: 1; min-width: 0; font-size: 15px; padding: 4px 8px;
+    border-radius: 7px; border: 1px solid var(--accent);
+    background: var(--panel); color: var(--text); outline: none;
+  }
+
+  .del {
+    flex: none; width: 30px; height: 30px; border-radius: 8px; border: none;
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 15px;
+    opacity: 0; transition: opacity .2s, background .2s, color .2s;
+  }
+  li.task:hover .del, .del:focus-visible { opacity: 1; }
+  .del:hover { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
+
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 13.5px; color: var(--muted); flex-wrap: wrap; gap: 10px; }
+  .clear-btn {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    font-size: 13.5px; padding: 4px 6px; border-radius: 6px; transition: color .2s, background .2s;
+  }
+  .clear-btn:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+
+  .empty { text-align: center; padding: 42px 16px 34px; color: var(--muted); }
+  .empty .big { font-size: 40px; margin-bottom: 10px; opacity: .8; }
+  .empty p { font-size: 14.5px; }
+
+  .progress { height: 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; margin-top: 16px; }
+  .progress > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .35s ease; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; translate: -50% 20px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    box-shadow: 0 16px 40px -16px rgba(0,0,0,.5);
+    opacity: 0; pointer-events: none; transition: opacity .25s, translate .25s;
+  }
+  .toast.show { opacity: 1; translate: -50% 0; }
+
+  @media (max-width: 480px) {
+    body { padding-top: 24px; }
+    .del { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div class="brand"><span class="mark">✓</span> TaskFlow</div>
+    <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Toggle theme">◐</button>
+  </div>
+  <p class="sub">A tiny task list that stays out of your way. Everything saves automatically in your browser.</p>
+
+  <div class="card">
+    <form class="composer" id="composer" autocomplete="off">
+      <input id="newTask" type="text" placeholder="What needs doing?" maxlength="200" aria-label="New task" />
+      <button class="add-btn" type="submit">Add</button>
+    </form>
+
+    <div class="toolbar">
+      <div class="filters" role="tablist" aria-label="Filter tasks">
+        <button data-filter="all" class="active" role="tab" aria-selected="true">All</button>
+        <button data-filter="active" role="tab" aria-selected="false">Active</button>
+        <button data-filter="done" role="tab" aria-selected="false">Done</button>
+      </div>
+      <span class="left-count" id="leftCount">0 left</span>
+    </div>
+
+    <ul class="tasks" id="taskList"></ul>
+
+    <div class="empty" id="emptyState">
+      <div class="big">🌤️</div>
+      <p id="emptyText">Nothing here yet. Add your first task above.</p>
+    </div>
+
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+
+    <div class="foot">
+      <span id="summary">0 of 0 completed</span>
+      <button class="clear-btn" id="clearDone" type="button">Clear completed</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const STORAGE_KEY = "taskflow.tasks.v1";
+  const THEME_KEY = "taskflow.theme";
+
+  const listEl = document.getElementById("taskList");
+  const emptyEl = document.getElementById("emptyState");
+  const emptyTextEl = document.getElementById("emptyText");
+  const leftCountEl = document.getElementById("leftCount");
+  const summaryEl = document.getElementById("summary");
+  const progressEl = document.getElementById("progressBar");
+  const inputEl = document.getElementById("newTask");
+  const composerEl = document.getElementById("composer");
+  const clearBtn = document.getElementById("clearDone");
+  const toastEl = document.getElementById("toast");
+
+  let tasks = load();
+  let filter = "all";
+  let editingId = null;
+
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter((t) => t && typeof t.title === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  }
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function visible() {
+    if (filter === "active") return tasks.filter((t) => !t.done);
+    if (filter === "done") return tasks.filter((t) => t.done);
+    return tasks;
+  }
+
+  function render() {
+    listEl.innerHTML = "";
+    const items = visible();
+
+    for (const t of items) {
+      const li = document.createElement("li");
+      li.className = "task" + (t.done ? " done" : "");
+      li.dataset.id = t.id;
+
+      const check = document.createElement("button");
+      check.className = "check";
+      check.type = "button";
+      check.setAttribute("aria-label", t.done ? "Mark as not done" : "Mark as done");
+      check.textContent = "✓";
+      check.addEventListener("click", () => toggle(t.id));
+
+      if (editingId === t.id) {
+        const edit = document.createElement("input");
+        edit.className = "edit-input";
+        edit.value = t.title;
+        edit.maxLength = 200;
+        edit.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") commitEdit(t.id, edit.value);
+          if (ev.key === "Escape") { editingId = null; render(); }
+        });
+        edit.addEventListener("blur", () => commitEdit(t.id, edit.value));
+        li.append(check, edit);
+
+        const del = makeDelete(t.id);
+        li.append(del);
+        listEl.append(li);
+        requestAnimationFrame(() => { edit.focus(); edit.select(); });
+        continue;
+      }
+
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = t.title;
+      title.title = "Double-click to edit";
+      title.addEventListener("dblclick", () => { editingId = t.id; render(); });
+
+      const del = makeDelete(t.id);
+
+      li.append(check, title, del);
+      listEl.append(li);
+    }
+
+    const done = tasks.filter((t) => t.done).length;
+    const total = tasks.length;
+    leftCountEl.textContent = (total - done) + " left";
+    summaryEl.textContent = done + " of " + total + " completed";
+    progressEl.style.width = total ? Math.round((done / total) * 100) + "%" : "0%";
+
+    emptyEl.style.display = items.length ? "none" : "block";
+    if (!total) emptyTextEl.textContent = "Nothing here yet. Add your first task above.";
+    else if (filter === "active") emptyTextEl.textContent = "Nothing active. Great job.";
+    else if (filter === "done") emptyTextEl.textContent = "No finished tasks yet. Keep going.";
+    else emptyTextEl.textContent = "Nothing matches this view.";
+  }
+
+  function makeDelete(id) {
+    const del = document.createElement("button");
+    del.className = "del";
+    del.type = "button";
+    del.setAttribute("aria-label", "Delete task");
+    del.textContent = "✕";
+    del.addEventListener("click", () => remove(id));
+    return del;
+  }
+
+  function add(title) {
+    const clean = title.trim();
+    if (!clean) return;
+    tasks.unshift({ id: uid(), title: clean, done: false });
+    save();
+    render();
+    toast("Task added");
+  }
+
+  function toggle(id) {
+    const t = tasks.find((x) => x.id === id);
+    if (!t) return;
+    t.done = !t.done;
+    save();
+    render();
+  }
+
+  function remove(id) {
+    tasks = tasks.filter((x) => x.id !== id);
+    if (editingId === id) editingId = null;
+    save();
+    render();
+    toast("Task deleted");
+  }
+
+  function commitEdit(id, value) {
+    if (editingId !== id) return;
+    const t = tasks.find((x) => x.id === id);
+    const clean = value.trim();
+    editingId = null;
+    if (t && clean) t.title = clean;
+    else if (t && !clean) tasks = tasks.filter((x) => x.id !== id);
+    save();
+    render();
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  composerEl.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    add(inputEl.value);
+    inputEl.value = "";
+    inputEl.focus();
+  });
+
+  document.querySelectorAll(".filters button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filter = btn.dataset.filter;
+      document.querySelectorAll(".filters button").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      render();
+    });
+  });
+
+  clearBtn.addEventListener("click", () => {
+    const done = tasks.filter((t) => t.done).length;
+    if (!done) { toast("Nothing to clear"); return; }
+    tasks = tasks.filter((t) => !t.done);
+    save();
+    render();
+    toast(done + (done === 1 ? " task cleared" : " tasks cleared"));
+  });
+
+  const root = document.documentElement;
+  const savedTheme = localStorage.getItem(THEME_KEY);
+  if (savedTheme) root.dataset.theme = savedTheme;
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const next = root.dataset.theme === "light" ? "dark" : "light";
+    root.dataset.theme = next;
+    localStorage.setItem(THEME_KEY, next);
+  });
+
+  render();
+  inputEl.focus();
+</script>
+</body>
+</html>

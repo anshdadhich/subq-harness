@@ -285,6 +285,52 @@
   height: 10px;
 }
 
+.chat__queue-chip.is-completed {
+  opacity: 0.62;
+}
+
+.chat__queue-chip.is-failed {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.chat__queue-chip.is-running {
+  border-color: color-mix(in srgb, var(--running) 30%, var(--line));
+}
+
+.chat__queue-state {
+  flex: none;
+  color: var(--ok-ink);
+}
+
+.chat__queue-state.is-error {
+  color: var(--danger-ink);
+}
+
+.chat__queue-move {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.chat__queue-move:hover:not(:disabled) {
+  background: var(--well-hover);
+  color: var(--text);
+}
+
+.chat__queue-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.chat__queue-move .icon {
+  width: 10px;
+  height: 10px;
+}
+
 .chat__working {
   display: flex;
   align-items: center;

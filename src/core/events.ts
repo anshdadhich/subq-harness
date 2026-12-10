@@ -32,6 +32,18 @@ export interface Attachment {
   content?: string;
 }
 
+export type QueueStatus = "queued" | "running" | "completed" | "failed";
+
+export interface QueueItem {
+  id: string;
+  text: string;
+  attachments?: Attachment[];
+  status: QueueStatus;
+  createdAt: number;
+  steer?: boolean;
+  error?: string;
+}
+
 export interface FileChangeRecord {
   path: string;
   kind: "add" | "modify" | "delete";
@@ -129,6 +141,7 @@ export type SessionEvent =
     }>
   | EventEnvelope<"file/change", FileChangeRecord>
   | EventEnvelope<"todo/update", { todos: TodoItem[] }>
+  | EventEnvelope<"queue/update", { items: QueueItem[] }>
   | EventEnvelope<"compaction", {
       summary: string;
       replacedThroughSeq: number;

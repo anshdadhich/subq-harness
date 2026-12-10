@@ -1,4 +1,4 @@
-import type { AgentMode, Attachment, PermissionMode, SessionEvent, TodoItem, Usage } from "./core/events.js";
+import type { AgentMode, Attachment, PermissionMode, QueueItem, SessionEvent, TodoItem, Usage } from "./core/events.js";
 import type { SessionProjection } from "./core/projection.js";
 import type { JsonSchema } from "./llm/types.js";
 
@@ -32,14 +32,7 @@ export interface MemoryEntry {
   createdAt: number;
 }
 
-export interface QueuedMessage {
-  id: string;
-  text: string;
-  attachments?: Attachment[];
-  status: "queued" | "running";
-  createdAt: number;
-  steer?: boolean;
-}
+export type QueuedMessage = QueueItem;
 
 export interface LiveFrame {
   sessionId: string;
@@ -153,4 +146,4 @@ export interface ApiResult<T> {
   error?: string;
 }
 
-export type { AgentMode, Attachment, PermissionMode, SessionEvent, TodoItem, Usage, SessionProjection };
+export type { AgentMode, Attachment, PermissionMode, SessionEvent, TodoItem, Usage, SessionProjection, QueueItem };

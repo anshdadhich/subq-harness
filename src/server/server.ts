@@ -235,6 +235,12 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.post("/api/sessions/:id/queue/:messageId/move", async (ctx) => {
+      const body = await ctx.body<{ offset?: number }>();
+      sendJson(ctx.res, 200, { moved: api.moveQueued(id(ctx), ctx.params.messageId ?? "", body.offset === -1 ? -1 : 1) });
+      return true;
+    });
+
     this.router.delete("/api/sessions/:id", (ctx) => {
       sendJson(ctx.res, 200, { deleted: api.deleteSession(id(ctx)) });
       return true;
