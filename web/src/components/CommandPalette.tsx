@@ -150,13 +150,13 @@ export function CommandPalette({
     }
 
     const mode = view.projection?.mode ?? view.workspace?.config.mode;
-    for (const value of ["build", "plan"] as const) {
+    for (const value of ["build", "plan", "research"] as const) {
       if (value === mode) continue;
       push({
         id: `mode-${value}`,
         group: "Mode",
         label: `Mode: ${value}`,
-        icon: value === "plan" ? "i-report" : "i-pencil",
+        icon: value === "plan" ? "i-report" : value === "research" ? "i-globe" : "i-pencil",
         run: () => actions.updateSession({ mode: value }),
       });
     }

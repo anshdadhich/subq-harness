@@ -31,7 +31,7 @@ export interface AgentLoopOptions {
 export interface RunOptions {
   signal?: AbortSignal;
   attachments?: Attachment[];
-  mode?: "build" | "plan";
+  mode?: "build" | "plan" | "research";
 }
 
 export interface RunResult {
@@ -252,7 +252,7 @@ export class AgentLoop {
 
   private async assembleRequest(
     session: Session,
-    state: { mode: "build" | "plan"; model: string; signal: AbortSignal },
+    state: { mode: "build" | "plan" | "research"; model: string; signal: AbortSignal },
   ): Promise<{ messages: ChatMessage[]; tools: ToolSpec[]; system: string }> {
     const { config, services, cwd } = this.options;
     let context = deriveModelContext(session.all);
@@ -361,7 +361,7 @@ export class AgentLoop {
     }
   }
 
-  private snapshotTools(mode: "build" | "plan", config: HarnessConfig): Map<string, ToolDefinition> {
+  private snapshotTools(mode: "build" | "plan" | "research", config: HarnessConfig): Map<string, ToolDefinition> {
     const all = this.options.tools.snapshot();
     const enabled = config.tools.enabled;
     const disabled = new Set(config.tools.disabled ?? []);
@@ -441,7 +441,7 @@ function parseContextLimit(message: string): number | undefined {
   return match?.[1] ? Number(match[1]) : undefined;
 }
 
-function sessionMode(session: Session): "build" | "plan" {
+function sessionMode(session: Session): "build" | "plan" | "research" {
   const event = lastEvent(session, "session/mode");
   if (event) return event.data.mode;
   const created = lastEvent(session, "session/created");

@@ -100,7 +100,7 @@ export interface SessionProjection {
   title: string;
   model: string;
   effort?: string;
-  mode: "build" | "plan";
+  mode: "build" | "plan" | "research";
   permission: "ask" | "auto" | "full";
   autonomy: number;
   cwd: string;

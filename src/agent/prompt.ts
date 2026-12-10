@@ -9,7 +9,7 @@ export interface PromptInput {
   config: HarnessConfig;
   cwd: string;
   model: string;
-  mode: "build" | "plan";
+  mode: "build" | "plan" | "research";
   permission: "ask" | "auto" | "full";
   autonomy: number;
   skills: SkillRegistry;
@@ -59,7 +59,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       `- Shell: ${process.platform === "win32" ? "PowerShell or cmd.exe" : "sh"}`,
       `- Date: ${date}`,
       `- Model: ${input.model}`,
-      `- Mode: ${input.mode === "plan" ? "plan (read-only until the plan is approved)" : "build"}`,
+      `- Mode: ${input.mode === "plan" ? "plan (read-only until the plan is approved)" : input.mode === "research" ? "research (gather multiple sources, cite them)" : "build"}`,
       `- Permissions: ${input.permission} · autonomy ${input.autonomy} (${AUTONOMY_LABELS[Math.min(4, Math.max(0, input.autonomy))] ?? "Run tests"})`,
     ].join("\n"),
   );
@@ -110,6 +110,21 @@ export function buildSystemPrompt(input: PromptInput): string {
         "You are planning, not editing. Investigate the codebase with read-only tools, resolve ambiguity, and produce a concrete implementation plan.",
         "Do not modify files or run mutating shell commands. When the plan is ready, call `submit_plan` with the ordered steps and the files each step touches.",
         "The user reviews the plan before any change is made.",
+      ].join("\n"),
+    );
+  }
+
+  if (input.mode === "research") {
+    sections.push(
+      [
+        "## Research mode",
+        "You are doing research, not answering from memory.",
+        "- Break the question into the sub-questions that actually decide the answer.",
+        "- Search widely before concluding: use web_search and web_fetch, and read at least 3 to 5 independent sources when the topic allows it.",
+        "- Prefer primary sources (documentation, papers, official sites, repositories) over summaries, and cross-check claims between sources.",
+        "- Keep a source list as you go: URL plus the claim it supports.",
+        "- Separate established facts, claims made by sources, and your own inference, and say so when sources disagree.",
+        "- Finish with a structured report: the answer, the evidence per point, open questions, and the sources with URLs.",
       ].join("\n"),
     );
   }

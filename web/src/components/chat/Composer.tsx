@@ -496,7 +496,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           </button>
 
           <div className="seg composer__mode" role="group" aria-label="Agent mode">
-            {(["build", "plan"] as const).map((value) => (
+            {(["build", "plan", "research"] as const).map((value) => (
               <button
                 key={value}
                 type="button"
@@ -507,7 +507,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                   if (mode !== value) actions.updateSession({ mode: value });
                 }}
               >
-                {value === "build" ? "Build" : "Plan"}
+                {value === "build" ? "Build" : value === "plan" ? "Plan" : "Research"}
               </button>
             ))}
           </div>
