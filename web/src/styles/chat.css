@@ -1194,3 +1194,8 @@
   font-weight: 550;
   color: var(--text-2);
 }
+
+.tool-badge {
+  border: 0;
+  border-radius: 999px;
+}
