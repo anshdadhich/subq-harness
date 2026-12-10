@@ -17,6 +17,9 @@ const EFFORT_LEVELS = [
   { id: "high", label: "High" },
 ] as const;
 
+const MODE_ORDER = ["build", "plan", "research"] as const;
+const MODE_LABELS: Record<string, string> = { build: "Build", plan: "Plan", research: "Research" };
+
 const ACCESS_LEVELS = [
   { id: "ask", icon: "i-alert", label: "Ask first", description: "Ask before every edit and risky command" },
   { id: "auto", icon: "i-pencil", label: "Accept edits", description: "Edits files and runs tests automatically" },
@@ -81,6 +84,25 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
   const permission = view.projection?.permission ?? view.workspace?.config.permission ?? "ask";
   const accessLevel = ACCESS_LEVELS.find((level) => level.id === permission) ?? ACCESS_LEVELS[0];
+
+  const cycleMode = (): void => {
+    const index = MODE_ORDER.indexOf(mode);
+    const next = MODE_ORDER[(index + 1) % MODE_ORDER.length];
+    if (next) actions.updateSession({ mode: next });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "m") {
+        event.preventDefault();
+        const index = MODE_ORDER.indexOf(mode);
+        const next = MODE_ORDER[(index + 1) % MODE_ORDER.length];
+        if (next) actions.updateSession({ mode: next });
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mode, actions]);
   const currentModel = view.projection?.model || view.workspace?.config.model || "Model";
   const models = useMemo(
     () =>
@@ -495,22 +517,16 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             </svg>
           </button>
 
-          <div className="seg composer__mode" role="group" aria-label="Agent mode">
-            {(["build", "plan", "research"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={mode === value ? "is-active" : ""}
-                aria-pressed={mode === value}
-                disabled={locked}
-                onClick={() => {
-                  if (mode !== value) actions.updateSession({ mode: value });
-                }}
-              >
-                {value === "build" ? "Build" : value === "plan" ? "Plan" : "Research"}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="ctl composer__mode"
+            title="Switch agent mode (Ctrl+Shift+M)"
+            aria-label={`Agent mode: ${mode}`}
+            disabled={locked}
+            onClick={cycleMode}
+          >
+            {MODE_LABELS[mode] ?? mode}
+          </button>
 
           <button
             ref={accessButtonRef}

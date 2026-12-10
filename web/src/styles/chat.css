@@ -1085,3 +1085,15 @@
 .step__row:hover {
   background: var(--well);
 }
+.message__copy-btn {
+  height: 28px;
+  padding: 0 11px;
+  gap: 7px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.message__copy-btn .icon {
+  width: 15px;
+  height: 15px;
+}
