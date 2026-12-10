@@ -640,3 +640,14 @@
   background: var(--running);
   animation: status-pulse 2s ease-out infinite;
 }
+
+.inspector {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inspector__content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

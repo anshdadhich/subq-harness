@@ -158,13 +158,6 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
-            {running && !streamingActive && (
-              <div className="chat__working" aria-live="polite">
-                <Spinner />
-                <span>{activity}</span>
-              </div>
-            )}
-
             {(queue.length > 0 || approval || !atBottom) && (
               <div className="chat__dock">
                 {!atBottom && (
