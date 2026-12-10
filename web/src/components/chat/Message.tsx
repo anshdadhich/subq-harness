@@ -3,12 +3,39 @@ import type { ReactNode } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import { StepList } from "./StepList";
 import { CopyButton, ToolCard, formatDuration } from "./ToolCard";
+import { prefillComposer } from "./Composer";
 
 export function Message({ message }: { message: UiMessage }) {
   if (message.role === "user") {
     return (
       <div className="message message--user">
         <div className="message__bubble">{message.text}</div>
+        <div className="message__user-actions">
+          <button
+            type="button"
+            className="message__user-action"
+            aria-label="Copy prompt"
+            title="Copy prompt"
+            onClick={() => {
+              void navigator.clipboard?.writeText(message.text);
+            }}
+          >
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-copy" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="message__user-action"
+            aria-label="Edit prompt"
+            title="Edit prompt in the composer"
+            onClick={() => prefillComposer(message.text)}
+          >
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-pencil" />
+            </svg>
+          </button>
+        </div>
       </div>
     );
   }

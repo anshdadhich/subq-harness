@@ -140,6 +140,10 @@ function runIntro() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   reveal.classList.remove('is-done');
+  reveal.style.visibility = '';
+  reveal.style.animation = 'none';
+  void reveal.offsetWidth;
+  reveal.style.animation = '';
   reveal.innerHTML = makeCells(20261120).map((c) => `<i style="background:${COLORS[c]}"></i>`).join('');
 
   lockup.getAnimations().forEach((a) => a.cancel());

@@ -226,7 +226,11 @@ export class AgentLoop {
 
       session.append("turn/end", {
         turnId,
-        reason: { kind: stopReason === "max-steps" || stopReason === "loop-detected" ? "max-steps" : "completed" },
+        reason: signal.aborted
+          ? { kind: "aborted", message: "Interrupted" }
+          : stopReason === "max-steps" || stopReason === "loop-detected"
+            ? { kind: "max-steps" }
+            : { kind: "completed" },
       });
       return { turnId, text: finalText, toolCalls: toolCallCount, usage, stopReason };
     } catch (error) {
@@ -343,6 +347,10 @@ export class AgentLoop {
           continue;
         }
         return assembled;
+      }
+
+      if (signal.aborted && assembled.text) {
+        return { ...assembled, toolCalls: [], stopReason: "aborted" };
       }
 
       if (!failure.retryable || signal.aborted || attempts >= config.maxRetries) {
