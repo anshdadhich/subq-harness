@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -130,6 +130,21 @@ export class SessionStore {
 
   readMeta(id: string): SessionMeta | undefined {
     return this.findSession(id)?.meta;
+  }
+
+  deleteSession(id: string): boolean {
+    const found = this.findSession(id);
+    if (!found) return false;
+    rmSync(found.dir, { recursive: true, force: true });
+    return true;
+  }
+
+  deleteWorkspace(cwd: string): number {
+    const dir = path.join(this.sessionsRoot, this.projectSlug(cwd));
+    if (!existsSync(dir)) return 0;
+    const count = safeReaddir(dir).length;
+    rmSync(dir, { recursive: true, force: true });
+    return count;
   }
 
   updateMeta(id: string, patch: Partial<SessionMeta>): void {

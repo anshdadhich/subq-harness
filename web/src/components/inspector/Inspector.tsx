@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ContextSnapshotView, FileSummary } from "@harness/core/projection";
 import type { FileView, ViewProps } from "../../lib/contracts";
-import AutonomySlider, { EffortControl, PermissionControl } from "./AutonomySlider";
+import AutonomySlider from "./AutonomySlider";
 import Timeline from "./Timeline";
 import "../../styles/inspector.css";
 
@@ -110,36 +110,13 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
     return () => window.clearInterval(timer);
   }, [running]);
 
-  const [modelMenu, setModelMenu] = useState(false);
-  const modelRowRef = useRef<HTMLDivElement>(null);
   const changesRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!modelMenu) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!modelRowRef.current?.contains(event.target as Node)) setModelMenu(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setModelMenu(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [modelMenu]);
 
   const sessionId = view.activeSessionId ?? projection?.id ?? "";
   const shortId = sessionId ? sessionId.slice(0, 8) : "new";
   const startedAt = projection?.startedAt;
   const stoppedAt = projection?.endedAt ?? now;
   const elapsedMs = startedAt !== undefined ? Math.max(0, (running ? now : stoppedAt) - startedAt) : 0;
-
-  const models = Array.from(
-    new Set([view.workspace?.config.model, projection?.model].filter((model): model is string => Boolean(model))),
-  );
-  const currentModel = projection?.model || view.workspace?.config.model || "";
 
   const files = projection?.files ?? [];
   const messages = projection?.messages ?? [];
@@ -149,12 +126,6 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
-
-  const selectModel = (model: string) => {
-    setModelMenu(false);
-    actions.updateSession({ model });
-    actions.toast(`Model set to ${model}`);
-  };
 
   const loadChange = async (entry: FileSummary) => {
     setLoaded((prev) => ({ ...prev, [entry.path]: { status: "loading", touches: entry.touches } }));
@@ -292,50 +263,13 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
         {projection ? (
           <div className="inspector__content">
             <div className="run-rows">
-              <div className="row-anchor" ref={modelRowRef}>
-                <button
-                  className="inspector-row"
-                  onClick={() => setModelMenu((value) => !value)}
-                  aria-haspopup="menu"
-                  aria-expanded={modelMenu}
-                >
-                  <span className="inspector-row__label">Model</span>
-                  <span className="inspector-row__value">
-                    {currentModel || "Default"}
-                    <ChevronIcon />
-                  </span>
-                </button>
-                {modelMenu && (
-                  <div className="menu row-menu" role="menu" aria-label="Model">
-                    <div className="menu__label">Model</div>
-                    {models.length === 0 && <div className="menu__item">No models configured</div>}
-                    {models.map((model) => (
-                      <button
-                        key={model}
-                        role="menuitemradio"
-                        aria-checked={model === currentModel}
-                        className={`menu__item${model === currentModel ? " is-selected" : ""}`}
-                        onClick={() => selectModel(model)}
-                      >
-                        <span className="truncate">{model}</span>
-                        <span className="menu__sub">{model === view.workspace?.config.model ? "workspace" : "session"}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <PermissionControl
-                value={projection.permission}
-                onChange={(permission) => actions.updateSession({ permission })}
+              <AutonomySlider
+                value={projection.autonomy}
+                onChange={(level) => actions.updateSession({ autonomy: level })}
               />
-
-              <EffortControl value={projection.effort} onChange={(effort) => actions.updateSession({ effort })} />
-
-              <AutonomySlider value={projection.autonomy} onChange={(level) => actions.updateSession({ autonomy: level })} />
             </div>
 
-            <ContextBlock context={projection.context} />
+            <ContextBlock context={projection.context} workspaceMax={view.workspace?.config.contextWindow} />
 
             <section className="inspector-section changes" ref={changesRef} aria-label="Changes">
               <div className="inspector-label">
@@ -469,7 +403,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
               <AgentsIcon />
             </span>
             <span className="empty__title">No active run</span>
-            <span className="empty__text">Start a session to inspect its model, autonomy and execution timeline.</span>
+            <span className="empty__text">Start a session to inspect its autonomy, context and execution timeline.</span>
           </div>
         )}
       </aside>
@@ -516,7 +450,7 @@ function ChangePreview({ file, onCopy }: { file: FileView; onCopy(file: FileView
   );
 }
 
-function ContextBlock({ context }: { context?: ContextSnapshotView }) {
+function ContextBlock({ context, workspaceMax }: { context?: ContextSnapshotView; workspaceMax?: number }) {
   if (!context) {
     return (
       <div className="run-context">
@@ -529,14 +463,14 @@ function ContextBlock({ context }: { context?: ContextSnapshotView }) {
       </div>
     );
   }
-  const max = Math.max(1, context.maxTokens);
+  const max = Math.max(1, context.maxTokens, workspaceMax ?? 0);
   const width = (value: number) => `${Math.min(100, (value / max) * 100)}%`;
   return (
     <div className="run-context">
       <div className="run-context__head">
         <span className="inspector-row__label">Context</span>
         <span className="run-context__total">
-          {formatTokens(context.totalTokens)} <span>of {formatTokens(context.maxTokens)}</span>
+          {formatTokens(context.totalTokens)} <span>of {formatTokens(max)}</span>
         </span>
       </div>
       <div
@@ -544,9 +478,9 @@ function ContextBlock({ context }: { context?: ContextSnapshotView }) {
         role="meter"
         aria-label="Context usage"
         aria-valuemin={0}
-        aria-valuemax={context.maxTokens}
+        aria-valuemax={max}
         aria-valuenow={context.totalTokens}
-        aria-valuetext={`${context.totalTokens} of ${context.maxTokens} tokens`}
+        aria-valuetext={`${context.totalTokens} of ${max} tokens`}
       >
         <span className="ctx-meter__seg ctx-meter__seg--system" style={{ width: width(context.systemTokens) }} />
         <span className="ctx-meter__seg ctx-meter__seg--tools" style={{ width: width(context.toolsTokens) }} />
@@ -582,14 +516,6 @@ function CloseIcon() {
   return (
     <svg className="icon icon--md" viewBox="0 0 16 16" aria-hidden="true">
       <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
-    </svg>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4.5 6.5 8 10l3.5-3.5" />
     </svg>
   );
 }

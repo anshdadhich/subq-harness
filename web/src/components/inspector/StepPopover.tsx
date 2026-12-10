@@ -1,4 +1,5 @@
-import type { RefObject } from "react";
+import { useEffect, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import type { StepSummary } from "@harness/core/projection";
 
 export interface StepCallView {
@@ -19,6 +20,10 @@ export interface StepPopoverProps {
   caretLeft: string;
   rootRef?: RefObject<HTMLDivElement | null>;
   filesAvailable: boolean;
+  style?: CSSProperties;
+  below?: boolean;
+  onPointerEnter?(): void;
+  onPointerLeave?(): void;
   onPin(): void;
   onClose(): void;
   onPrev(): void;
@@ -38,6 +43,10 @@ export default function StepPopover({
   caretLeft,
   rootRef,
   filesAvailable,
+  style,
+  below = false,
+  onPointerEnter,
+  onPointerLeave,
   onPin,
   onClose,
   onPrev,
@@ -46,8 +55,24 @@ export default function StepPopover({
   onFork,
   onViewFiles,
 }: StepPopoverProps) {
+  const [entered, setEntered] = useState(false);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   return (
-    <div ref={rootRef} className="popover timeline__pop" id="timeline-step-popover" role="dialog" aria-label={`Step ${index + 1}: ${step.title}`}>
+    <div
+      ref={rootRef}
+      className={`popover timeline__pop${entered ? " is-entered" : ""}${below ? " is-below" : ""}`}
+      style={style}
+      id="timeline-step-popover"
+      role="dialog"
+      aria-label={`Step ${index + 1}: ${step.title}`}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+    >
       <div className="popover__card">
         <div className="popover__head">
           <StepNode status={step.status} />

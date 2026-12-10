@@ -39,8 +39,16 @@ export class SessionRunner {
 
   steer(session: Session, text: string): boolean {
     const state = this.states.get(session.id);
-    if (!state?.loop?.isRunning) return false;
-    state.loop.steer(text);
+    if (!state?.running) return false;
+    state.loop?.interrupt("Steered by the user");
+    state.queue.unshift({
+      id: `msg_${Date.now().toString(36)}_${this.counter++}`,
+      text,
+      status: "queued",
+      createdAt: Date.now(),
+      steer: true,
+    });
+    this.notify(session.id, state);
     return true;
   }
 
@@ -69,9 +77,9 @@ export class SessionRunner {
   steerQueued(sessionId: string, messageId: string): boolean {
     const state = this.states.get(sessionId);
     const item = state?.queue.find((entry) => entry.id === messageId);
-    if (!state || !item || !state.loop?.isRunning) return false;
-    state.loop.steer(item.text);
-    state.queue = state.queue.filter((entry) => entry.id !== messageId);
+    if (!state || !item || !state.running) return false;
+    state.loop?.interrupt("Steered by the user");
+    state.queue = [item, ...state.queue.filter((entry) => entry.id !== messageId)];
     this.notify(sessionId, state);
     return true;
   }

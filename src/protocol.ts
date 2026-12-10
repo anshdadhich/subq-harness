@@ -38,6 +38,7 @@ export interface QueuedMessage {
   attachments?: Attachment[];
   status: "queued" | "running";
   createdAt: number;
+  steer?: boolean;
 }
 
 export interface LiveFrame {

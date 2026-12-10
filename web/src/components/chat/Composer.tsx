@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
+import type { ChangeEvent, CSSProperties, KeyboardEvent } from "react";
 import type { Attachment, MemoryEntry } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
 import "../../styles/composer.css";
@@ -9,11 +9,18 @@ const MAX_ATTACHMENT_BYTES = 200 * 1024;
 const MAX_INPUT_HEIGHT = 9 * 22 + 14;
 const MEMORY_PREVIEW_LINES = 40;
 
-const WEB_SEARCH_ATTACHMENT: Attachment = {
-  name: "web-search",
-  content:
-    "The user enabled web search for this message. Use web_search and web_fetch when they would improve the answer, and cite the URLs you used.",
-};
+const EFFORT_LEVELS = [
+  { id: "low", label: "Low", caption: "Fast" },
+  { id: "medium", label: "Medium", caption: "Balanced" },
+  { id: "high", label: "High", caption: "Deep reasoning" },
+] as const;
+
+const DEFAULT_EFFORT_INDEX = 1;
+
+function effortToIndex(value: string | undefined): number {
+  const index = EFFORT_LEVELS.findIndex((level) => level.id === value);
+  return index === -1 ? DEFAULT_EFFORT_INDEX : index;
+}
 
 export interface ComposerProps {
   view: AppView;
@@ -37,14 +44,15 @@ interface MemoryGroup {
 export function Composer({ view, actions, draft, onDraftChange, focusToken }: ComposerProps) {
   const [internalDraft, setInternalDraft] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [popover, setPopover] = useState<"memory" | "model" | null>(null);
+  const [panel, setPanel] = useState<"memory" | "model" | null>(null);
   const [expandedMemory, setExpandedMemory] = useState<string | null>(null);
-  const [webSearch, setWebSearch] = useState(false);
   const [sendMode, setSendMode] = useState<"steer" | "queue">("steer");
+  const [effortIndex, setEffortIndex] = useState(() => effortToIndex(view.projection?.effort));
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const memoryButtonRef = useRef<HTMLButtonElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const running = view.streaming.active || view.projection?.status === "running";
   const loading = view.loading;
@@ -63,6 +71,9 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const draftValue = draft ?? internalDraft;
   const updateDraft = onDraftChange ?? setInternalDraft;
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
+  const effortLevel = EFFORT_LEVELS[effortIndex] ?? EFFORT_LEVELS[DEFAULT_EFFORT_INDEX];
+  const effortFill = `${(effortIndex / (EFFORT_LEVELS.length - 1)) * 100}%`;
+  const effortStyle = { "--effort-fill": effortFill } as CSSProperties;
   const placeholder = readOnly
     ? "Read-only session - open its folder to continue."
     : !running
@@ -94,25 +105,61 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     return () => window.removeEventListener(COMPOSER_PREFILL_EVENT, onPrefill);
   }, [onDraftChange]);
 
-  const closePopover = useCallback(() => {
-    setPopover(null);
+  const closePanel = useCallback(() => {
+    setPanel(null);
     setExpandedMemory(null);
   }, []);
+
+  useEffect(() => {
+    if (!panel) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target)) return;
+      if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
+      closePanel();
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closePanel();
+      (panel === "memory" ? memoryButtonRef.current : modelButtonRef.current)?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [panel, closePanel]);
+
+  const togglePanel = (next: "memory" | "model") => {
+    if (panel === next) {
+      setPanel(null);
+    } else {
+      setPanel(next);
+      if (next === "model") setEffortIndex(effortToIndex(view.projection?.effort));
+    }
+    setExpandedMemory(null);
+  };
+
+  const onEffortChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const next = Math.max(0, Math.min(EFFORT_LEVELS.length - 1, Number(event.target.value)));
+    setEffortIndex(next);
+    const level = EFFORT_LEVELS[next];
+    if (level && level.id !== view.projection?.effort) actions.updateSession({ effort: level.id });
+  };
 
   const submit = () => {
     const text = draftValue.trim();
     if (locked || (!text && attachments.length === 0)) return;
-    const outgoing = webSearch ? [...attachments, WEB_SEARCH_ATTACHMENT] : attachments;
     const outgoingMode = running ? sendMode : undefined;
     actions.send({
       text,
-      ...(outgoing.length > 0 ? { attachments: outgoing } : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
       ...(outgoingMode ? { mode: outgoingMode } : {}),
     });
     updateDraft("");
     setAttachments([]);
-    setWebSearch(false);
-    setPopover(null);
+    setPanel(null);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -192,6 +239,127 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           onKeyDown={onKeyDown}
         />
 
+        <div className="composer__panels" ref={panelRef}>
+          <div id="composer-model-panel" className={`composer__panel${panel === "model" ? " is-open" : ""}`}>
+            <div className="composer__panel-clip">
+              <div className="composer__panel-inner" role="region" aria-label="Model and reasoning effort">
+                <div className="menu__label">Model</div>
+                {models.length === 0 ? (
+                  <p className="composer__pop-empty">No model configured.</p>
+                ) : (
+                  <div className="composer__model-list">
+                    {models.map((model) => (
+                      <button
+                        key={model}
+                        type="button"
+                        className={`composer__model-option${model === currentModel ? " is-selected" : ""}`}
+                        aria-pressed={model === currentModel}
+                        onClick={() => {
+                          if (model !== currentModel) actions.updateSession({ model });
+                        }}
+                      >
+                        <span className="truncate">{model}</span>
+                        {model === currentModel && (
+                          <svg className="icon icon--sm" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="composer__effort">
+                  <div className="composer__effort-head">
+                    <label className="composer__effort-label" htmlFor="composer-effort">
+                      Effort
+                    </label>
+                    <span className="composer__effort-value">{effortLevel.label}</span>
+                  </div>
+                  <input
+                    id="composer-effort"
+                    className="composer__effort-range"
+                    type="range"
+                    min={0}
+                    max={EFFORT_LEVELS.length - 1}
+                    step={1}
+                    value={effortIndex}
+                    style={effortStyle}
+                    aria-valuetext={effortLevel.label}
+                    aria-describedby="composer-effort-caption"
+                    onChange={onEffortChange}
+                  />
+                  <div className="composer__effort-scale" aria-hidden="true">
+                    {EFFORT_LEVELS.map((level, index) => (
+                      <span key={level.id} className={index === effortIndex ? "is-active" : undefined}>
+                        {level.label}
+                      </span>
+                    ))}
+                  </div>
+                  <p id="composer-effort-caption" className="composer__effort-caption">
+                    {effortLevel.caption}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="composer-memory-panel" className={`composer__panel${panel === "memory" ? " is-open" : ""}`}>
+            <div className="composer__panel-clip">
+              <div className="composer__panel-inner" role="region" aria-label="Project memory">
+                <div className="composer__mem-head">
+                  <svg className="icon icon--sm" aria-hidden="true">
+                    <use href="#i-memory" />
+                  </svg>
+                  <span>Project memory</span>
+                  <span className="composer__mem-count">{memory?.length ?? 0}</span>
+                </div>
+                {memoryGroups.length === 0 ? (
+                  <div className="composer__mem-empty">
+                    <svg className="icon" aria-hidden="true">
+                      <use href="#i-memory" />
+                    </svg>
+                    <p>No project memory yet</p>
+                    <span>Instruction files and MEMORY.md notes appear here.</span>
+                  </div>
+                ) : (
+                  <ul className="composer__mem-list">
+                    {memoryGroups.map((group) => {
+                      const { base, dir } = splitSource(group.source);
+                      const open = expandedMemory === group.source;
+                      return (
+                        <li key={group.source} className={`composer__mem-group${open ? " is-open" : ""}`}>
+                          <button
+                            type="button"
+                            className="composer__mem-row"
+                            aria-expanded={open}
+                            onClick={() => setExpandedMemory(open ? null : group.source)}
+                          >
+                            <svg className="icon icon--sm" aria-hidden="true">
+                              <use href="#i-file" />
+                            </svg>
+                            <span className="composer__mem-name truncate">{base}</span>
+                            {dir && (
+                              <span className="composer__mem-dir truncate" title={dir}>
+                                {dir}
+                              </span>
+                            )}
+                            <span className="composer__mem-badge">{group.entries.length}</span>
+                            <svg className="icon icon--sm composer__mem-chevron" aria-hidden="true">
+                              <use href="#i-down" />
+                            </svg>
+                          </button>
+                          {open && <pre className="composer__mem-preview">{memoryPreview(group.entries)}</pre>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="composer__bar">
           <input
             ref={fileRef}
@@ -217,30 +385,16 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           <button
             ref={memoryButtonRef}
             type="button"
-            className={`ctl ctl--icon composer__ctl${popover === "memory" ? " is-active" : ""}`}
+            className={`ctl ctl--icon composer__ctl${panel === "memory" ? " is-active" : ""}`}
             aria-label="Project memory"
             title="Project memory"
-            aria-haspopup="dialog"
-            aria-expanded={popover === "memory"}
+            aria-expanded={panel === "memory"}
+            aria-controls="composer-memory-panel"
             disabled={locked}
-            onClick={() => setPopover(popover === "memory" ? null : "memory")}
+            onClick={() => togglePanel("memory")}
           >
             <svg className="icon" aria-hidden="true">
               <use href="#i-memory" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className={`ctl ctl--icon composer__ctl${webSearch ? " is-on" : ""}`}
-            aria-label="Web search"
-            title="Web search"
-            aria-pressed={webSearch}
-            disabled={locked}
-            onClick={() => setWebSearch((value) => !value)}
-          >
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-globe" />
             </svg>
           </button>
 
@@ -266,16 +420,14 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           <button
             ref={modelButtonRef}
             type="button"
-            className={`ctl composer__model${popover === "model" ? " is-active" : ""}`}
-            aria-haspopup="dialog"
-            aria-expanded={popover === "model"}
+            className={`ctl composer__model${panel === "model" ? " is-active" : ""}`}
+            aria-expanded={panel === "model"}
+            aria-controls="composer-model-panel"
             title={currentModel}
             disabled={locked}
-            onClick={() => setPopover(popover === "model" ? null : "model")}
+            onClick={() => togglePanel("model")}
           >
-            <svg className="composer__logo" viewBox="0 0 20 20" aria-hidden="true">
-              <use href="#i-subq-logo" />
-            </svg>
+            <img className="brand-logo" src="/subq-logo.png" alt="" width={16} height={16} />
             <span className="truncate">{currentModel}</span>
             <svg className="icon icon--sm" aria-hidden="true">
               <use href="#i-down" />
@@ -311,138 +463,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             </svg>
           </button>
         </div>
-
-        <Popover
-          open={popover === "memory"}
-          onClose={closePopover}
-          label="Project memory"
-          anchor={memoryButtonRef}
-        >
-          <div className="composer__mem-head">
-            <svg className="icon icon--sm" aria-hidden="true">
-              <use href="#i-memory" />
-            </svg>
-            <span>Project memory</span>
-            <span className="composer__mem-count">{memory?.length ?? 0}</span>
-          </div>
-          {memoryGroups.length === 0 ? (
-            <div className="composer__mem-empty">
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-memory" />
-              </svg>
-              <p>No project memory yet</p>
-              <span>Instruction files and MEMORY.md notes appear here.</span>
-            </div>
-          ) : (
-            <ul className="composer__mem-list">
-              {memoryGroups.map((group) => {
-                const { base, dir } = splitSource(group.source);
-                const open = expandedMemory === group.source;
-                return (
-                  <li key={group.source} className={`composer__mem-group${open ? " is-open" : ""}`}>
-                    <button
-                      type="button"
-                      className="composer__mem-row"
-                      aria-expanded={open}
-                      onClick={() => setExpandedMemory(open ? null : group.source)}
-                    >
-                      <svg className="icon icon--sm" aria-hidden="true">
-                        <use href="#i-file" />
-                      </svg>
-                      <span className="composer__mem-name truncate">{base}</span>
-                      {dir && (
-                        <span className="composer__mem-dir truncate" title={dir}>
-                          {dir}
-                        </span>
-                      )}
-                      <span className="composer__mem-badge">{group.entries.length}</span>
-                      <svg className="icon icon--sm composer__mem-chevron" aria-hidden="true">
-                        <use href="#i-down" />
-                      </svg>
-                    </button>
-                    {open && <pre className="composer__mem-preview">{memoryPreview(group.entries)}</pre>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Popover>
-
-        <Popover
-          open={popover === "model"}
-          onClose={closePopover}
-          align="right"
-          label="Model"
-          anchor={modelButtonRef}
-        >
-          <div className="menu__label">Model</div>
-          {models.length === 0 ? (
-            <p className="composer__pop-empty">No model configured.</p>
-          ) : (
-            models.map((model) => (
-              <button
-                key={model}
-                type="button"
-                className={`menu__item${model === currentModel ? " is-selected" : ""}`}
-                onClick={() => {
-                  if (model !== currentModel) actions.updateSession({ model });
-                  closePopover();
-                }}
-              >
-                <span className="truncate">{model}</span>
-                {model === currentModel && (
-                  <svg className="icon icon--sm" aria-hidden="true">
-                    <use href="#i-check" />
-                  </svg>
-                )}
-              </button>
-            ))
-          )}
-        </Popover>
       </div>
-    </div>
-  );
-}
-
-interface PopoverProps {
-  open: boolean;
-  onClose: () => void;
-  align?: "left" | "right";
-  label: string;
-  anchor?: RefObject<HTMLElement | null>;
-  children: ReactNode;
-}
-
-export function Popover({ open, onClose, align = "left", label, anchor, children }: PopoverProps) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: globalThis.PointerEvent) => {
-      const target = event.target as Node;
-      if (ref.current?.contains(target) || anchor?.current?.contains(target)) return;
-      onClose();
-    };
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, onClose, anchor]);
-
-  if (!open) return null;
-  return (
-    <div
-      ref={ref}
-      className={`menu composer__menu${align === "right" ? " composer__menu--right" : ""}`}
-      role="dialog"
-      aria-label={label}
-    >
-      {children}
     </div>
   );
 }

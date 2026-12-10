@@ -36,6 +36,8 @@ export interface HarnessApi {
   interrupt(id: string): boolean;
   steerQueued(id: string, messageId: string): boolean;
   removeQueued(id: string, messageId: string): boolean;
+  deleteSession(id: string): boolean;
+  deleteWorkspace(cwd: string): number;
   resolveApproval(
     sessionId: string,
     approvalId: string,

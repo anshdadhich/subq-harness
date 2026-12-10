@@ -235,6 +235,22 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.delete("/api/sessions/:id", (ctx) => {
+      sendJson(ctx.res, 200, { deleted: api.deleteSession(id(ctx)) });
+      return true;
+    });
+
+    this.router.delete("/api/workspaces", (ctx) => {
+      const target = ctx.url.searchParams.get("path");
+      if (!target) throw new HttpError(400, "path is required");
+      try {
+        sendJson(ctx.res, 200, { deleted: api.deleteWorkspace(target) });
+      } catch (error) {
+        throw new HttpError(409, error instanceof Error ? error.message : "Workspace could not be deleted", "WORKSPACE_BUSY");
+      }
+      return true;
+    });
+
     this.router.post("/api/sessions/:id/approvals/:approvalId", async (ctx) => {
       const body = await ctx.body<{ decision?: "approved" | "denied"; scope?: "once" | "session" | "always" }>();
       const decision = body.decision ?? "denied";

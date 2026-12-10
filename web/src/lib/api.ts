@@ -180,6 +180,14 @@ export async function removeMemory(id: string): Promise<ApiResult<boolean>> {
   return mapResult(await request<{ removed: boolean }>(`/api/memory/${seg(id)}`, { method: "DELETE" }), (data) => data.removed);
 }
 
+export function deleteSession(id: string): Promise<ApiResult<{ deleted: boolean }>> {
+  return request(`/api/sessions/${seg(id)}`, { method: "DELETE" });
+}
+
+export function deleteWorkspace(path: string): Promise<ApiResult<{ deleted: number }>> {
+  return request(`/api/workspaces?path=${seg(path)}`, { method: "DELETE" });
+}
+
 function parseJson<T>(raw: string): T | undefined {
   try {
     return JSON.parse(raw) as T;

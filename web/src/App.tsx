@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { motion } from "motion/react";
 import { useApp } from "./lib/store";
 import { useResizable } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
@@ -191,6 +192,18 @@ export default function App() {
                   <use href="#i-menu" />
                 </svg>
               </button>
+              {page !== "agents" ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label="Back to chat"
+                  onClick={() => onWorkspacePage("agents")}
+                >
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#i-left" />
+                  </svg>
+                </button>
+              ) : null}
               <div className="sheet__title">
                 <span className="sheet__title-text truncate">{sessionTitle}</span>
                 <span className={`status-pill status-pill--${status}`}>
@@ -296,7 +309,15 @@ export default function App() {
             </div>
           ) : null}
 
-          <div className="view-pane">{renderBody()}</div>
+          <motion.div
+            key={`${page}:${section}`}
+            className="view-pane"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.3, 0.7, 0.2, 1] }}
+          >
+            {renderBody()}
+          </motion.div>
 
           {showSheet && section === "chat" ? (
             <footer className="composer-wrap">

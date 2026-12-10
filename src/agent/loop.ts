@@ -59,7 +59,6 @@ const MAX_EMPTY_RETRIES = 3;
 
 export class AgentLoop {
   private readonly options: AgentLoopOptions;
-  private readonly steering: string[] = [];
   private controller: AbortController | undefined;
   private running = false;
   private recentCalls: string[] = [];
@@ -72,17 +71,8 @@ export class AgentLoop {
     return this.running;
   }
 
-  steer(text: string): void {
-    const trimmed = text.trim();
-    if (trimmed) this.steering.push(trimmed);
-  }
-
   interrupt(reason = "Interrupted by user"): void {
     this.controller?.abort(new Error(reason));
-  }
-
-  pendingSteering(): string[] {
-    return [...this.steering];
   }
 
   async run(session: Session, prompt: string, options: RunOptions = {}): Promise<RunResult> {
@@ -126,7 +116,26 @@ export class AgentLoop {
         if (signal.aborted) throw new AbortedError();
         if (steps >= config.maxSteps) {
           stopReason = "max-steps";
-          session.append("system/notice", { text: `Stopped after ${config.maxSteps} steps. Send a message to continue.`, level: "warn" });
+          session.append("user/message", {
+            text: "You reached the step limit for this turn. Do not call any more tools. Summarize what you did, what is verified, and what remains.",
+          });
+          try {
+            const request = await this.assembleRequest(session, { mode, model, signal });
+            const assistant = await this.callModel(request.messages, request.tools, model, effort, session, signal, "none");
+            if (assistant.text) {
+              finalText = assistant.text;
+              session.append("assistant/message", {
+                text: assistant.text,
+                toolCalls: [],
+                model,
+                stopReason: assistant.stopReason,
+                ...(assistant.usage ? { usage: assistant.usage } : {}),
+              });
+              if (assistant.usage) usage = addUsage(usage, assistant.usage);
+            }
+          } catch {
+            session.append("system/notice", { text: "Stopped at the step limit.", level: "warn" });
+          }
           break;
         }
 
@@ -211,8 +220,7 @@ export class AgentLoop {
           }
         }
 
-        const steered = this.drainSteering(session);
-        if (toolCalls.length === 0 && !steered) break;
+        if (toolCalls.length === 0) break;
       }
 
       session.append("turn/end", {
@@ -284,6 +292,7 @@ export class AgentLoop {
     effort: string | undefined,
     session: Session,
     signal: AbortSignal,
+    toolChoice: "auto" | "none" = "auto",
   ): Promise<AssembledAssistant> {
     const { config } = this.options;
     let attempts = 0;
@@ -300,6 +309,7 @@ export class AgentLoop {
           model,
           messages,
           tools,
+          toolChoice,
           ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
           ...(effort ? { reasoningEffort: effort } : {}),
           maxTokens: config.maxOutputTokens,
@@ -379,13 +389,6 @@ export class AgentLoop {
       maxTokens: budget.window,
       toolCount: request.tools.length,
     });
-  }
-
-  private drainSteering(session: Session): boolean {
-    if (this.steering.length === 0) return false;
-    const text = this.steering.shift();
-    if (text) session.append("user/message", { text });
-    return true;
   }
 
   private trackLoop(calls: ToolCall[], session: Session): "continue" | "stop" {

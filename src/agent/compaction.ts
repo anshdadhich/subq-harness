@@ -54,9 +54,12 @@ Write exactly these Markdown sections, in this order, omitting a section only if
 ${SUMMARY_SECTIONS.map((section) => `## ${section}`).join("\n")}
 
 Rules:
-- Preserve exact file paths, identifiers, commands that worked, error messages, versions and numbers.
+- Summarize only what the user and the assistant said and did. Do not restate project instructions, AGENTS.md, environment details, or the tool catalog: the next agent receives current versions of those separately.
+- Preserve exact file paths, symbols, commands, error strings, URLs, versions and numbers.
 - Record approaches that failed and why, so they are not retried.
-- Keep constraints and user preferences verbatim where they matter.
+- Carry forward only unanswered user questions, using their exact wording.
+- Preserve workflow state: uncommitted, committed, pushed, merged.
+- Never mention the summary process or that context was compacted.
 - Do not invent facts. If something is unknown, say so.
 - Be dense: no pleasantries, no repetition. Aim for under 1500 words.`;
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { StepSummary, TraceEntry } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
@@ -18,6 +19,8 @@ const LANES = [
 const PLOT_LEFT = 52;
 const PLOT_RIGHT = 6;
 const STORAGE_KEY = "subq:inspector:timeline-collapsed";
+const POPOVER_GAP = 14;
+const VIEWPORT_MARGIN = 8;
 
 interface TimelineEntry {
   trace: TraceEntry;
@@ -28,6 +31,13 @@ interface TimelineEntry {
 interface StepSpan {
   start: number;
   end: number;
+}
+
+interface PopoverLayout {
+  left: number;
+  top: number;
+  caret: number;
+  below: boolean;
 }
 
 function prefersReducedMotion(): boolean {
@@ -97,6 +107,8 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [fullHistory, setFullHistory] = useState(false);
+  const [popLayout, setPopLayout] = useState<PopoverLayout | null>(null);
+  const [placementTick, setPlacementTick] = useState(0);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem(STORAGE_KEY) === "1";
@@ -129,6 +141,20 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
 
   useEffect(() => {
     if (selected === null) return;
+    const onShift = (event: Event) => {
+      if (event.type === "scroll" && popoverRef.current?.contains(event.target as Node)) return;
+      setPlacementTick((tick) => tick + 1);
+    };
+    window.addEventListener("resize", onShift);
+    document.addEventListener("scroll", onShift, true);
+    return () => {
+      window.removeEventListener("resize", onShift);
+      document.removeEventListener("scroll", onShift, true);
+    };
+  }, [selected]);
+
+  useEffect(() => {
+    if (selected === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
@@ -142,22 +168,24 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   useEffect(() => {
     if (selected === null || pinned) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setSelected(null);
+      const target = event.target as Node;
+      if (containerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setSelected(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [selected, pinned]);
 
   const toggleCollapsed = () => {
-    setCollapsed((value) => {
-      const next = !value;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // Persisting the collapse state is a convenience, not a requirement.
-      }
-      return next;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+    } catch {}
+    if (next) {
+      setSelected(null);
+      setPinned(false);
+    }
   };
 
   let lastUserTs: number | undefined;
@@ -202,6 +230,36 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const selectedStep = activeIndex !== null ? steps[activeIndex] : undefined;
   const selectedSpan = activeIndex !== null ? spans[activeIndex] : undefined;
   const calls = selectedStep && selectedSpan ? buildCalls(selectedStep, selectedSpan, entries) : [];
+
+  useLayoutEffect(() => {
+    if (activeIndex === null) {
+      setPopLayout(null);
+      return;
+    }
+    const pop = popoverRef.current;
+    const anchor = segmentRefs.current[activeIndex];
+    if (!pop || !anchor) return;
+    const anchorRect = anchor.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popWidth = popRect.width || Math.min(380, vw - 24);
+    const popHeight = popRect.height;
+    const anchorX = anchorRect.left + anchorRect.width / 2;
+    const left = Math.max(
+      VIEWPORT_MARGIN,
+      Math.min(anchorX - popWidth / 2, vw - popWidth - VIEWPORT_MARGIN),
+    );
+    let top = anchorRect.top - POPOVER_GAP - popHeight;
+    let below = false;
+    if (top < VIEWPORT_MARGIN) {
+      top = anchorRect.bottom + POPOVER_GAP;
+      below = true;
+    }
+    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - popHeight - VIEWPORT_MARGIN));
+    const caret = Math.max(18, Math.min(anchorX - left, popWidth - 22));
+    setPopLayout({ left, top, caret, below });
+  }, [activeIndex, placementTick, width, steps.length, calls.length, collapsed]);
 
   const cancelClose = () => {
     if (closeTimer.current !== undefined) {
@@ -273,11 +331,6 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
     onOpenFile(first.path);
   };
 
-  const caretLeft =
-    selectedSpan && width > 0
-      ? `clamp(18px, calc(100% - ${Math.round(Math.max(0, width - xOf((selectedSpan.start + selectedSpan.end) / 2)))}px), calc(100% - 22px))`
-      : "50%";
-
   const onTrackKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     if (steps.length === 0) return;
@@ -317,134 +370,152 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
         )}
       </div>
 
-      {!collapsed && (
-        <div
-          ref={containerRef}
-          className={`timeline timeline--run${empty ? " timeline--empty" : ""}`}
-          role="group"
-          aria-label="Execution timeline"
-          onPointerEnter={cancelClose}
-          onPointerLeave={scheduleClose}
-        >
+      <div
+        className={`timeline-collapse${collapsed ? "" : " is-open"}`}
+        inert={collapsed}
+        aria-hidden={collapsed}
+      >
+        <div className="timeline-collapse__inner">
           <div
-            className="timeline__band"
-            style={{
-              left: selectedSpan ? xOf(selectedSpan.start) - 3 : 0,
-              width: selectedSpan ? Math.max(6, (selectedSpan.end - selectedSpan.start) * pxPerSec + 6) : 0,
-              opacity: selectedSpan ? 1 : 0,
-            }}
-            aria-hidden="true"
-          />
-
-          {empty ? (
-            <div className="timeline__empty">No activity {fullHistory ? "recorded" : "in this turn"}</div>
-          ) : (
-            <>
-              <div className="timeline__track" role="group" aria-label="Execution steps" onKeyDown={onTrackKeyDown}>
-                {steps.map((step, index) => {
-                  const span = spans[index];
-                  if (!span) return null;
-                  return (
-                    <button
-                      key={step.id}
-                      ref={(element) => {
-                        segmentRefs.current[index] = element;
-                      }}
-                      type="button"
-                      className={`timeline__segment${activeIndex === index ? " is-selected" : ""}${step.status === "running" ? " is-live" : ""}`}
-                      style={{ left: xInPlot(span.start), width: Math.max(6, (span.end - span.start) * pxPerSec - 2) }}
-                      aria-label={`${step.title}, ${formatSeconds(span.start)} to ${formatSeconds(span.end)}`}
-                      aria-expanded={activeIndex === index}
-                      aria-controls="timeline-step-popover"
-                      onPointerEnter={() => preview(index)}
-                      onFocus={() => preview(index)}
-                      onClick={() => keep(index, true)}
-                    />
-                  );
-                })}
-                {axisTotal - lastT > 0.5 && (
-                  <i
-                    className="timeline__segment is-rest"
-                    style={{ left: xInPlot(lastT) + 3, width: Math.max(0, (axisTotal - lastT) * pxPerSec - 4) }}
-                    aria-hidden="true"
-                  />
-                )}
-              </div>
-
-              {LANES.map((lane) => (
-                <div key={lane.id} className="timeline__lane" style={{ top: lane.top }}>
-                  <span className="timeline__lane-label">{lane.label}</span>
-                  {entries
-                    .filter((entry) => entry.trace.lane === lane.id)
-                    .map(({ trace, start, end }) => {
-                      const isBar = end - start > 0.05;
-                      const classes = ["timeline__event"];
-                      if (trace.lane === "files") classes.push("is-square");
-                      if (isBar) classes.push("is-bar");
-                      if (trace.status === "running") classes.push("is-now");
-                      if (trace.status === "error") classes.push("is-error");
-                      if (selectedSpan && start >= selectedSpan.start && start < selectedSpan.end) classes.push("is-on");
-                      const size = trace.lane === "model" ? 8 : 6;
-                      return (
-                        <button
-                          key={trace.seq}
-                          type="button"
-                          tabIndex={-1}
-                          className={classes.join(" ")}
-                          title={`${trace.name}${trace.detail ? ` · ${trace.detail}` : ""}`}
-                          aria-label={`${trace.name}${trace.detail ? `, ${trace.detail}` : ""}`}
-                          style={
-                            isBar
-                              ? { left: xOf(start), width: Math.max(6, (end - start) * pxPerSec), height: 6 }
-                              : { left: xOf(start), width: size, height: size }
-                          }
-                          onClick={() => {
-                            const index = stepIndexAt(trace.ts);
-                            if (index !== -1) keep(index, true);
-                          }}
-                        />
-                      );
-                    })}
-                </div>
-              ))}
-
-              <div className="timeline__ruler" aria-hidden="true" />
-              <div className="timeline__axis" aria-hidden="true">
-                {ticks.map((tick) => (
-                  <span key={tick} style={{ left: xOf(tick) }}>
-                    {formatSeconds(tick)}
-                  </span>
-                ))}
-              </div>
-
-              {live && (entries.length > 0 || steps.length > 0) && (
-                <i className="timeline__now" style={{ left: xOf(lastT) }} aria-hidden="true" />
-              )}
-            </>
-          )}
-
-          {selectedStep && selectedSpan && activeIndex !== null && (
-            <StepPopover
-              rootRef={popoverRef}
-              step={selectedStep}
-              index={activeIndex}
-              total={steps.length}
-              spanLabel={formatSpan(selectedSpan.start, selectedSpan.end)}
-              calls={calls}
-              pinned={pinned}
-              caretLeft={caretLeft}
-              filesAvailable={files.length > 0}
-              onPin={() => setPinned((value) => !value)}
-              onClose={closePopover}
-              onPrev={() => go(-1)}
-              onNext={() => go(1)}
-              onOpenChat={openInChat}
-              onFork={() => actions.forkSession()}
-              onViewFiles={viewFiles}
+            ref={containerRef}
+            className={`timeline timeline--run${empty ? " timeline--empty" : ""}`}
+            role="group"
+            aria-label="Execution timeline"
+            onPointerEnter={cancelClose}
+            onPointerLeave={scheduleClose}
+          >
+            <div
+              className="timeline__band"
+              style={{
+                left: selectedSpan ? xOf(selectedSpan.start) - 3 : 0,
+                width: selectedSpan ? Math.max(6, (selectedSpan.end - selectedSpan.start) * pxPerSec + 6) : 0,
+                opacity: selectedSpan ? 1 : 0,
+              }}
+              aria-hidden="true"
             />
-          )}
+
+            {empty ? (
+              <div className="timeline__empty">No activity {fullHistory ? "recorded" : "in this turn"}</div>
+            ) : (
+              <>
+                <div className="timeline__track" role="group" aria-label="Execution steps" onKeyDown={onTrackKeyDown}>
+                  {steps.map((step, index) => {
+                    const span = spans[index];
+                    if (!span) return null;
+                    return (
+                      <button
+                        key={step.id}
+                        ref={(element) => {
+                          segmentRefs.current[index] = element;
+                        }}
+                        type="button"
+                        className={`timeline__segment${activeIndex === index ? " is-selected" : ""}${step.status === "running" ? " is-live" : ""}`}
+                        style={{ left: xInPlot(span.start), width: Math.max(6, (span.end - span.start) * pxPerSec - 2) }}
+                        aria-label={`${step.title}, ${formatSeconds(span.start)} to ${formatSeconds(span.end)}`}
+                        aria-expanded={activeIndex === index}
+                        aria-controls="timeline-step-popover"
+                        onPointerEnter={() => preview(index)}
+                        onFocus={() => preview(index)}
+                        onClick={() => keep(index, true)}
+                      />
+                    );
+                  })}
+                  {axisTotal - lastT > 0.5 && (
+                    <i
+                      className="timeline__segment is-rest"
+                      style={{ left: xInPlot(lastT) + 3, width: Math.max(0, (axisTotal - lastT) * pxPerSec - 4) }}
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+
+                {LANES.map((lane) => (
+                  <div key={lane.id} className="timeline__lane" style={{ top: lane.top }}>
+                    <span className="timeline__lane-label">{lane.label}</span>
+                    {entries
+                      .filter((entry) => entry.trace.lane === lane.id)
+                      .map(({ trace, start, end }) => {
+                        const isBar = end - start > 0.05;
+                        const classes = ["timeline__event"];
+                        if (trace.lane === "files") classes.push("is-square");
+                        if (isBar) classes.push("is-bar");
+                        if (trace.status === "running") classes.push("is-now");
+                        if (trace.status === "error") classes.push("is-error");
+                        if (selectedSpan && start >= selectedSpan.start && start < selectedSpan.end) classes.push("is-on");
+                        const size = trace.lane === "model" ? 8 : 6;
+                        return (
+                          <button
+                            key={trace.seq}
+                            type="button"
+                            tabIndex={-1}
+                            className={classes.join(" ")}
+                            title={`${trace.name}${trace.detail ? ` · ${trace.detail}` : ""}`}
+                            aria-label={`${trace.name}${trace.detail ? `, ${trace.detail}` : ""}`}
+                            style={
+                              isBar
+                                ? { left: xOf(start), width: Math.max(6, (end - start) * pxPerSec), height: 6 }
+                                : { left: xOf(start), width: size, height: size }
+                            }
+                            onClick={() => {
+                              const index = stepIndexAt(trace.ts);
+                              if (index !== -1) keep(index, true);
+                            }}
+                          />
+                        );
+                      })}
+                  </div>
+                ))}
+
+                <div className="timeline__ruler" aria-hidden="true" />
+                <div className="timeline__axis" aria-hidden="true">
+                  {ticks.map((tick) => (
+                    <span key={tick} style={{ left: xOf(tick) }}>
+                      {formatSeconds(tick)}
+                    </span>
+                  ))}
+                </div>
+
+                {live && (entries.length > 0 || steps.length > 0) && (
+                  <i className="timeline__now" style={{ left: xOf(lastT) }} aria-hidden="true" />
+                )}
+              </>
+            )}
+          </div>
         </div>
-      )}
+      </div>
+
+      {selectedStep &&
+        selectedSpan &&
+        activeIndex !== null &&
+        createPortal(
+          <StepPopover
+            rootRef={popoverRef}
+            step={selectedStep}
+            index={activeIndex}
+            total={steps.length}
+            spanLabel={formatSpan(selectedSpan.start, selectedSpan.end)}
+            calls={calls}
+            pinned={pinned}
+            caretLeft={`${Math.round(popLayout?.caret ?? 0)}px`}
+            filesAvailable={files.length > 0}
+            below={popLayout?.below ?? false}
+            style={{
+              left: popLayout?.left ?? 0,
+              top: popLayout?.top ?? 0,
+              visibility: popLayout ? "visible" : "hidden",
+            }}
+            onPointerEnter={cancelClose}
+            onPointerLeave={scheduleClose}
+            onPin={() => setPinned((value) => !value)}
+            onClose={closePopover}
+            onPrev={() => go(-1)}
+            onNext={() => go(1)}
+            onOpenChat={openInChat}
+            onFork={() => actions.forkSession()}
+            onViewFiles={viewFiles}
+          />,
+          document.body,
+        )}
     </section>
   );
 }

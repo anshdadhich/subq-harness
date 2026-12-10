@@ -15,6 +15,12 @@
   border-right: 1px solid var(--line-faint);
 }
 
+.brand-logo {
+  display: block;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
 .rail__brand {
   margin-bottom: 6px;
 }
@@ -283,6 +289,56 @@
   margin-left: auto;
   font: 500 9.5px var(--font-mono);
   color: var(--text-3);
+  transition: opacity var(--dur-fast);
+}
+
+.project-row-wrap,
+.session-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.project-row-wrap .project__row,
+.session-item .session {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-action {
+  position: absolute;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast),
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.project-row-wrap:hover .row-action,
+.session-item:hover .row-action,
+.row-action:focus-visible {
+  opacity: 1;
+}
+
+.row-action:hover {
+  background: var(--well-hover);
+  color: var(--danger);
+}
+
+.project-row-wrap:hover .project__count,
+.session-item:hover .session__when {
+  opacity: 0;
+}
+
+.session__when {
+  transition: opacity var(--dur-fast);
 }
 
 .session-tree {

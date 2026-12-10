@@ -291,6 +291,21 @@ export class HarnessRuntime implements HarnessApi {
     return this.runner.removeQueued(id, messageId);
   }
 
+  deleteSession(id: string): boolean {
+    if (this.runner.isRunning(id)) return false;
+    this.sessions.delete(id);
+    return this.store.deleteSession(id);
+  }
+
+  deleteWorkspace(cwd: string): number {
+    const targets = this.listSessions().filter((session) => isSamePath(session.cwd, cwd));
+    if (targets.some((session) => this.runner.isRunning(session.id))) {
+      throw new Error("A session in this workspace is still running. Stop it first.");
+    }
+    for (const session of targets) this.sessions.delete(session.id);
+    return this.store.deleteWorkspace(cwd);
+  }
+
   resolveApproval(
     sessionId: string,
     approvalId: string,

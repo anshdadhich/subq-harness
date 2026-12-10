@@ -35,6 +35,7 @@ export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
   tools?: ToolSpec[];
+  toolChoice?: "auto" | "none";
   temperature?: number;
   maxTokens?: number;
   reasoningEffort?: string;

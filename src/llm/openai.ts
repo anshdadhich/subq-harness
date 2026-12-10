@@ -183,7 +183,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
               type: "function",
               function: { name: tool.name, description: tool.description, parameters: tool.parameters },
             })),
-            tool_choice: "auto",
+            tool_choice: request.toolChoice ?? "auto",
             parallel_tool_calls: request.parallelToolCalls ?? true,
           }
         : {}),
