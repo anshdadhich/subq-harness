@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import type { ViewProps } from "../../lib/contracts";
+import type { TodoItem } from "@harness/protocol";
 import "../../styles/views.css";
 
 const TODO_STATUS = {
@@ -61,7 +62,19 @@ export function TasksView({ view, actions }: ViewProps) {
   const [draft, setDraft] = useState("");
   const inputId = useId();
   const projection = view.projection;
-  const todos = projection?.todos ?? [];
+  const steps = projection?.steps ?? [];
+  const todos = projection?.todos?.length
+    ? projection.todos
+    : steps.map((step): TodoItem => ({
+        id: step.id,
+        content: step.items.length > 0 ? `${step.title}: ${step.items.join(", ")}` : step.title,
+        status:
+          step.status === "running"
+            ? ("in_progress" as const)
+            : step.status === "error"
+              ? ("cancelled" as const)
+              : ("completed" as const),
+      }));
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
   const done = todos.filter((todo) => todo.status === "completed").length;
