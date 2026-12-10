@@ -280,7 +280,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
 
           <button type="button" className="new-chat" onClick={() => actions.newSession()}>
             <Icon name="i-plus" />
-            <span>New chat</span>
+            <span>New project</span>
             <kbd>Ctrl N</kbd>
           </button>
 
