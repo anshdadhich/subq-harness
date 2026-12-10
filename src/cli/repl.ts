@@ -34,6 +34,7 @@ interface PendingApproval {
 }
 
 export async function startRepl(runtime: HarnessRuntime, session: Session, options: ReplOptions = {}): Promise<void> {
+  runtime.permissions.setApprovalAvailable(true);
   let active = session;
   let busy = false;
   let streamedText = false;

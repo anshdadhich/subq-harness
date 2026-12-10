@@ -28,6 +28,7 @@ export interface PermissionService {
   requestApproval(request: PermissionRequest): Promise<PermissionDecision>;
   setAutonomy(value: number): void;
   setPermission(mode: "ask" | "auto" | "full"): void;
+  setApprovalAvailable(available: boolean): void;
 }
 
 export interface JobInfo {

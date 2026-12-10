@@ -27,6 +27,8 @@ export class SkillRegistryImpl implements SkillRegistry {
       path.join(cwd, ".subq", "skills"),
       path.join(cwd, ".agents", "skills"),
       path.join(home, "skills"),
+      path.join(homedir(), ".agents", "skills"),
+      path.join(homedir(), ".claude", "skills"),
       ...extraDirs.map((dir) => resolveDir(dir, cwd)),
     ]);
     this.reload();

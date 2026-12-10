@@ -47,6 +47,7 @@ export class PermissionServiceImpl implements PermissionService {
   private readonly listeners = new Set<(request: PermissionRequest) => void>();
   private autonomyValue: number;
   private permissionValue: HarnessConfig["permission"];
+  private approvalAvailable = false;
 
   constructor(options: PermissionServiceOptions) {
     this.config = options.config;
@@ -65,6 +66,10 @@ export class PermissionServiceImpl implements PermissionService {
 
   setPermission(mode: HarnessConfig["permission"]): void {
     this.permissionValue = mode;
+  }
+
+  setApprovalAvailable(available: boolean): void {
+    this.approvalAvailable = available;
   }
 
   authorize(request: PermissionRequest): "allow" | "ask" | "deny" {
@@ -96,7 +101,7 @@ export class PermissionServiceImpl implements PermissionService {
   }
 
   requestApproval(request: PermissionRequest): Promise<PermissionDecision> {
-    if (this.listeners.size === 0) {
+    if (!this.approvalAvailable && this.listeners.size === 0) {
       return Promise.resolve({ outcome: "denied", reason: "No approval channel is available in this session." });
     }
     const handle = deferred<PermissionDecision>();
