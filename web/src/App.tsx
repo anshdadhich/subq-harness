@@ -24,13 +24,6 @@ const TABS: { id: SheetSection; label: string }[] = [
   { id: "traces", label: "Traces" },
 ];
 
-const PAGE_LABELS: Record<WorkspacePage, string> = {
-  agents: "Agents",
-  runs: "Runs",
-  tools: "Tools",
-  memory: "Memory",
-};
-
 const PAGE_ITEMS: { page: WorkspacePage; label: string; icon: string }[] = [
   { page: "agents", label: "Agents", icon: "i-agents" },
   { page: "runs", label: "Runs", icon: "i-runs" },
@@ -258,27 +251,23 @@ export default function App() {
               </div>
             </div>
 
-            {showSheet ? (
-              <div className="seg" role="tablist" aria-label="Workspace views">
-                {TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={section === tab.id}
-                    className={section === tab.id ? "is-active" : undefined}
-                    onClick={() => onSection(tab.id)}
-                  >
-                    {tab.label}
-                    {tab.id === "tasks" && taskCount > 0 ? <span className="count">{taskCount}</span> : null}
-                    {tab.id === "artifacts" && fileCount > 0 ? <span className="count">{fileCount}</span> : null}
-                    {tab.id === "chat" && pendingCount > 0 ? <span className="count">{pendingCount}</span> : null}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="badge">{PAGE_LABELS[page]}</span>
-            )}
+            <div className="seg" role="tablist" aria-label="Workspace views">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={showSheet && section === tab.id}
+                  className={showSheet && section === tab.id ? "is-active" : undefined}
+                  onClick={() => onSection(tab.id)}
+                >
+                  {tab.label}
+                  {tab.id === "tasks" && taskCount > 0 ? <span className="count">{taskCount}</span> : null}
+                  {tab.id === "artifacts" && fileCount > 0 ? <span className="count">{fileCount}</span> : null}
+                  {tab.id === "chat" && pendingCount > 0 ? <span className="count">{pendingCount}</span> : null}
+                </button>
+              ))}
+            </div>
 
             <div className="sheet__actions">
               <button

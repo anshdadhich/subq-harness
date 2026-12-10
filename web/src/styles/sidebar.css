@@ -68,12 +68,8 @@
 }
 
 .ws-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: var(--z-menu);
   width: 272px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 16px);
 }
 
 .ws-menu__info {
@@ -87,12 +83,8 @@
 }
 
 .bell-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
   width: 284px;
-  max-width: calc(100vw - 24px);
-  z-index: var(--z-menu);
+  max-width: calc(100vw - 16px);
 }
 
 .bell-dot {
@@ -129,8 +121,8 @@
   align-items: center;
   gap: 8px;
   height: 30px;
-  margin: 5px 1px 8px;
-  padding: 0 8px;
+  margin: 5px 0 2px;
+  padding: 0 10px;
   border-radius: 7px;
   color: var(--text-2);
   font-weight: 550;
@@ -150,28 +142,52 @@
   margin-left: auto;
 }
 
-.sidebar__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
+.projects-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  margin: 10px 0 4px;
+  padding: 0 4px 0 10px;
+  flex: none;
 }
 
-.sidebar__label {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 10px;
-  margin: 16px 0 8px;
+.projects-head__title {
   font-weight: 550;
   font-size: 13px;
   color: var(--text);
 }
 
-.sidebar__label-count {
-  font-weight: 400;
+.projects-head__menu {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
   color: var(--text-3);
+}
+
+.projects-head__menu:hover {
+  background: var(--well);
+  color: var(--text-2);
+}
+
+.projects-head__menu .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.projects-menu {
+  width: 224px;
+}
+
+.sidebar__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-right: -8px;
+  padding-right: 8px;
 }
 
 .project-tree,
@@ -182,7 +198,7 @@
 }
 
 .project + .project {
-  margin-top: 6px;
+  margin-top: 14px;
 }
 
 .project-row-wrap,
@@ -203,28 +219,28 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-md);
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
   color: var(--text-2);
   font-weight: 550;
   text-align: left;
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line-faint);
 }
 
 .project__row:hover {
-  background: var(--surface);
+  background: var(--well);
   color: var(--text);
 }
 
 .project__row.is-current {
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.project__row .icon {
+  color: var(--text-3);
 }
 
 .project__chev {
-  color: var(--text-3);
   transition: transform var(--dur-fast);
 }
 
@@ -240,14 +256,14 @@
 }
 
 .project__count {
-  margin-left: auto;
+  flex: none;
   font: 500 9.5px var(--font-mono);
   color: var(--text-3);
   transition: opacity var(--dur-fast);
 }
 
 .session-tree {
-  margin: 2px 0 4px;
+  margin: 2px 0 0;
 }
 
 .session {
@@ -255,9 +271,9 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: 28px;
-  padding: 0 8px 0 25px;
-  border-radius: 6px;
+  height: 30px;
+  padding: 0 8px 0 30px;
+  border-radius: 7px;
   color: var(--text-2);
   text-align: left;
 }
@@ -268,13 +284,22 @@
 }
 
 .session.is-active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-control);
+  background: #2a2b30;
+  color: #fff;
+}
+
+.session.is-active:hover {
+  background: #33343a;
+  color: #fff;
 }
 
 .session.is-foreign {
   opacity: 0.72;
+}
+
+.session.is-archived {
+  color: var(--text-3);
+  font-style: italic;
 }
 
 .session__title {
@@ -282,18 +307,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.session__when {
-  margin-left: auto;
-  flex: none;
-  font: 500 9px var(--font-mono);
-  color: var(--text-3);
-  transition: opacity var(--dur-fast);
+  line-height: 1.3;
 }
 
 .session--more {
-  padding-left: 25px;
+  padding-left: 30px;
   color: var(--text-3);
   font-size: 11.5px;
 }
@@ -351,9 +369,17 @@
   color: var(--danger);
 }
 
-.project-row-wrap:hover .project__count,
-.session-item:hover .session__when {
-  opacity: 0;
+.session-item:hover .session__title {
+  padding-right: 22px;
+}
+
+.session-item:has(.session.is-active) .row-action {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.session-item:has(.session.is-active) .row-action:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
 
 .show-more {

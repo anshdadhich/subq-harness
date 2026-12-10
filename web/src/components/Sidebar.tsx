@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import type { SessionSummary, WorkspacePage, ViewProps } from "../lib/contracts";
 import * as api from "../lib/api";
@@ -14,21 +15,29 @@ type ConfirmTarget =
   | { kind: "session"; id: string; title: string }
   | { kind: "workspace"; cwd: string; name: string; count: number };
 
-const SESSION_PAGE_SIZE = 8;
-const FOLDER_PAGE_SIZE = 6;
+type SortMode = "recent" | "name";
+
+const SESSION_PAGE_SIZE = 10;
 
 export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: SidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [projectsMenuOpen, setProjectsMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [showAll, setShowAll] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [sortMode, setSortMode] = useState<SortMode>("recent");
   const [confirm, setConfirm] = useState<ConfirmTarget | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
+  const [wsAnchor, setWsAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
+  const [bellAnchor, setBellAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
+  const [projectsAnchor, setProjectsAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
   const switcherRef = useRef<HTMLDivElement | null>(null);
   const bellRef = useRef<HTMLDivElement | null>(null);
+  const projectsRef = useRef<HTMLButtonElement | null>(null);
 
   const workspace = view.workspace?.workspace;
-  const sessions = view.sessions.filter((session) => !session.archived);
+  const sessions = view.sessions.filter((session) => showArchived || !session.archived);
 
   const folders = useMemo(() => {
     const map = new Map<string, SessionSummary[]>();
@@ -41,15 +50,16 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       .map(([cwd, items]) => ({
         cwd,
         name: folderName(cwd),
-        sessions: items.sort((a, b) => b.createdAt - a.createdAt),
+        sessions: items.sort((a, b) => (sortMode === "name" ? a.title.localeCompare(b.title) : b.createdAt - a.createdAt)),
       }))
       .sort((a, b) => {
+        if (sortMode === "name") return a.name.localeCompare(b.name);
         const current = workspace?.path;
         if (a.cwd === current) return -1;
         if (b.cwd === current) return 1;
         return (b.sessions[0]?.createdAt ?? 0) - (a.sessions[0]?.createdAt ?? 0);
       });
-  }, [sessions, workspace?.path]);
+  }, [sessions, sortMode, workspace?.path]);
 
   useEffect(() => {
     if (!workspace?.path) return;
@@ -59,13 +69,16 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   useEffect(() => {
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node;
-      if (switcherRef.current && !switcherRef.current.contains(target)) setSwitcherOpen(false);
-      if (bellRef.current && !bellRef.current.contains(target)) setBellOpen(false);
+      const insideMenu = (selector: string): boolean => target instanceof Element && target.closest(selector) !== null;
+      if (switcherRef.current && !switcherRef.current.contains(target) && !insideMenu(".ws-menu")) setSwitcherOpen(false);
+      if (bellRef.current && !bellRef.current.contains(target) && !insideMenu(".bell-menu")) setBellOpen(false);
+      if (projectsRef.current && !projectsRef.current.contains(target) && !insideMenu(".projects-menu")) setProjectsMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         setSwitcherOpen(false);
         setBellOpen(false);
+        setProjectsMenuOpen(false);
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -75,6 +88,15 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       document.removeEventListener("keydown", onKeyDown);
     };
   }, []);
+
+  const dropBelow = (element: HTMLElement, width: number, align: "left" | "right" = "left"): { top: number; left: number } => {
+    const rect = element.getBoundingClientRect();
+    const left = align === "left" ? rect.left : rect.right - width;
+    return {
+      top: Math.min(rect.bottom + 6, window.innerHeight - 60),
+      left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
+    };
+  };
 
   const toggleFolder = (cwd: string): void => {
     setExpanded((prev) => {
@@ -120,8 +142,86 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
     }
   };
 
-  const visibleFolders = showAll ? folders : folders.slice(0, FOLDER_PAGE_SIZE);
+  const visibleFolders = showAll ? folders : folders.slice(0, 8);
   const recent = sessions.slice(0, 5);
+
+  const wsMenu = switcherOpen && wsAnchor
+    ? createPortal(
+        <div className="menu ws-menu" role="menu" aria-label="Workspace" style={{ position: "fixed", top: wsAnchor.top, left: wsAnchor.left }}>
+          <div className="menu__label">Workspace</div>
+          <div className="menu__item ws-menu__info">
+            <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+              <b>{workspace?.name ?? "Workspace"}</b>
+              <span className="menu__sub truncate">{workspace?.path ?? ""}</span>
+            </span>
+          </div>
+          <div className="menu__sep" />
+          <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); actions.newSession(); }}>
+            <span className="row"><Icon name="i-plus" />New session</span>
+          </button>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); onOpenPalette(); }}>
+            <span className="row"><Icon name="i-search" />Find or run a command</span>
+          </button>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); onPage("runs"); }}>
+            <span className="row"><Icon name="i-clock" />All runs</span>
+          </button>
+        </div>,
+        document.body,
+      )
+    : null;
+
+  const bellMenu = bellOpen && bellAnchor
+    ? createPortal(
+        <div className="menu bell-menu" role="menu" aria-label="Recent activity" style={{ position: "fixed", top: bellAnchor.top, left: bellAnchor.left }}>
+          <div className="menu__label">Recent activity</div>
+          {recent.length === 0 ? (
+            <div className="menu__item" aria-disabled="true"><span className="menu__sub">Nothing yet</span></div>
+          ) : (
+            recent.map((session) => (
+              <button key={session.id} type="button" role="menuitem" className="menu__item" onClick={() => { setBellOpen(false); selectSession(session.id); }}>
+                <span className="notification">
+                  <span className="notification__title truncate">{session.title}</span>
+                  <span className="notification__preview truncate">
+                    {session.status === "running" ? "Running now" : session.status === "waiting" ? "Waiting on you" : session.status === "error" ? "Last run failed" : `${session.turnCount} turns · ${session.model}`}
+                  </span>
+                </span>
+                <span className={`dot dot--${session.status}`} />
+              </button>
+            ))
+          )}
+          <div className="menu__sep" />
+          <button type="button" role="menuitem" className="menu__item" onClick={() => { setBellOpen(false); onPage("runs"); }}>
+            <span className="row">View all runs</span>
+          </button>
+        </div>,
+        document.body,
+      )
+    : null;
+
+  const projectsMenu = projectsMenuOpen && projectsAnchor
+    ? createPortal(
+        <div className="menu projects-menu" role="menu" aria-label="Project list options" style={{ position: "fixed", top: projectsAnchor.top, left: projectsAnchor.left }}>
+          <div className="menu__label">Sort</div>
+          {(["recent", "name"] as const).map((mode) => (
+            <button key={mode} type="button" role="menuitemradio" aria-checked={sortMode === mode} className={`menu__item${sortMode === mode ? " is-selected" : ""}`} onClick={() => setSortMode(mode)}>
+              {mode === "recent" ? "Recent first" : "Name (A to Z)"}
+            </button>
+          ))}
+          <div className="menu__sep" />
+          <button type="button" role="menuitemcheckbox" aria-checked={showArchived} className="menu__item" onClick={() => setShowArchived((prev) => !prev)}>
+            Show archived
+            <span className="menu__sub">{showArchived ? "on" : "off"}</span>
+          </button>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => setExpanded(new Set())}>
+            Collapse all
+          </button>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => setExpanded(new Set(folders.map((folder) => folder.cwd)))}>
+            Expand all
+          </button>
+        </div>,
+        document.body,
+      )
+    : null;
 
   return (
     <>
@@ -140,7 +240,10 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                 className="ws-btn"
                 aria-haspopup="menu"
                 aria-expanded={switcherOpen}
-                onClick={() => setSwitcherOpen((prev) => !prev)}
+                onClick={(event) => {
+                  setWsAnchor(dropBelow(event.currentTarget, 272));
+                  setSwitcherOpen((prev) => !prev);
+                }}
               >
                 <span className="ws-btn__mark" aria-hidden="true">
                   <svg className="brand-mark" viewBox="0 0 20 20" width={20} height={20}>
@@ -152,27 +255,6 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                   <use href="#i-down" />
                 </svg>
               </button>
-              {switcherOpen ? (
-                <div className="menu ws-menu" role="menu" aria-label="Workspace">
-                  <div className="menu__label">Workspace</div>
-                  <div className="menu__item ws-menu__info">
-                    <span className="stack" style={{ gap: 2, minWidth: 0 }}>
-                      <b>{workspace?.name ?? "Workspace"}</b>
-                      <span className="menu__sub truncate">{workspace?.path ?? ""}</span>
-                    </span>
-                  </div>
-                  <div className="menu__sep" />
-                  <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); actions.newSession(); }}>
-                    <span className="row"><svg className="icon icon--md" aria-hidden="true"><use href="#i-plus" /></svg>New session</span>
-                  </button>
-                  <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); onOpenPalette(); }}>
-                    <span className="row"><svg className="icon icon--md" aria-hidden="true"><use href="#i-search" /></svg>Find or run a command</span>
-                  </button>
-                  <button type="button" role="menuitem" className="menu__item" onClick={() => { setSwitcherOpen(false); onPage("runs"); }}>
-                    <span className="row"><svg className="icon icon--md" aria-hidden="true"><use href="#i-clock" /></svg>All runs</span>
-                  </button>
-                </div>
-              ) : null}
             </div>
 
             <div className="sidebar__head-actions">
@@ -183,65 +265,46 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                   aria-label="Notifications"
                   aria-haspopup="menu"
                   aria-expanded={bellOpen}
-                  onClick={() => setBellOpen((prev) => !prev)}
+                  onClick={(event) => {
+                    setBellAnchor(dropBelow(event.currentTarget, 284, "right"));
+                    setBellOpen((prev) => !prev);
+                  }}
                 >
-                  <svg className="icon" aria-hidden="true">
-                    <use href="#i-bell" />
-                  </svg>
+                  <Icon name="i-bell" />
                   {recent.some((session) => session.status === "waiting" || session.status === "error") ? <span className="bell-dot" aria-hidden="true" /> : null}
                 </button>
-                {bellOpen ? (
-                  <div className="menu bell-menu" role="menu" aria-label="Recent activity">
-                    <div className="menu__label">Recent activity</div>
-                    {recent.length === 0 ? (
-                      <div className="menu__item" aria-disabled="true"><span className="menu__sub">Nothing yet</span></div>
-                    ) : (
-                      recent.map((session) => (
-                        <button
-                          key={session.id}
-                          type="button"
-                          role="menuitem"
-                          className="menu__item"
-                          onClick={() => { setBellOpen(false); selectSession(session.id); }}
-                        >
-                          <span className="notification">
-                            <span className="notification__title truncate">{session.title}</span>
-                            <span className="notification__preview truncate">
-                              {session.status === "running" ? "Running now" : session.status === "waiting" ? "Waiting on you" : session.status === "error" ? "Last run failed" : `${session.turnCount} turns · ${session.model}`}
-                            </span>
-                          </span>
-                          <span className={`dot dot--${session.status}`} />
-                        </button>
-                      ))
-                    )}
-                    <div className="menu__sep" />
-                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setBellOpen(false); onPage("runs"); }}>
-                      <span className="row">View all runs</span>
-                    </button>
-                  </div>
-                ) : null}
               </div>
               <button type="button" className="btn btn--ghost btn--icon btn--sm" aria-label="Search" onClick={onOpenPalette}>
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-search" />
-                </svg>
+                <Icon name="i-search" />
               </button>
             </div>
           </header>
 
           <button type="button" className="new-chat" onClick={() => actions.newSession()}>
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-plus" />
-            </svg>
+            <Icon name="i-plus" />
             <span>New chat</span>
             <kbd>Ctrl N</kbd>
           </button>
 
+          <div className="projects-head">
+            <span className="projects-head__title">Projects</span>
+            <button
+              type="button"
+              ref={projectsRef}
+              className="projects-head__menu"
+              aria-label="Project list options"
+              aria-haspopup="menu"
+              aria-expanded={projectsMenuOpen}
+              onClick={(event) => {
+                setProjectsAnchor(dropBelow(event.currentTarget, 224));
+                setProjectsMenuOpen((prev) => !prev);
+              }}
+            >
+              <Icon name="i-down" />
+            </button>
+          </div>
+
           <div className="sidebar__scroll">
-            <div className="sidebar__label">
-              Projects
-              <span className="sidebar__label-count">{folders.length}</span>
-            </div>
             <ul className="project-tree">
               {visibleFolders.map((folder) => {
                 const isOpen = expanded.has(folder.cwd);
@@ -260,11 +323,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                         <svg className={`icon icon--sm project__chev${isOpen ? " is-open" : ""}`} aria-hidden="true">
                           <use href="#i-chevron" />
                         </svg>
-                        <svg className="icon icon--sm" aria-hidden="true">
-                          <use href="#i-folder" />
-                        </svg>
+                        <Icon name="i-folder" />
                         <span className="project__name">{folder.name}</span>
-                        <span className="project__count">{folder.sessions.length}</span>
+                        <span className="project__count">({folder.sessions.length})</span>
                       </button>
                       <button
                         type="button"
@@ -273,9 +334,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                         title="Delete workspace"
                         onClick={() => setConfirm({ kind: "workspace", cwd: folder.cwd, name: folder.name, count: folder.sessions.length })}
                       >
-                        <svg className="icon icon--sm" aria-hidden="true">
-                          <use href="#i-x" />
-                        </svg>
+                        <Icon name="i-x" />
                       </button>
                     </div>
                     {isOpen ? (
@@ -284,13 +343,12 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                           <li key={session.id} className="session-item">
                             <button
                               type="button"
-                              className={`session${session.id === view.activeSessionId ? " is-active" : ""}${session.cwd !== workspace?.path ? " is-foreign" : ""}`}
+                              className={`session${session.id === view.activeSessionId ? " is-active" : ""}${session.cwd !== workspace?.path ? " is-foreign" : ""}${session.archived ? " is-archived" : ""}`}
                               onClick={() => selectSession(session.id)}
                               title={session.cwd !== workspace?.path ? `Belongs to ${session.cwd}` : session.title}
                             >
-                              <span className={`dot dot--${session.status}`} aria-hidden="true" />
+                              {session.status !== "idle" ? <span className={`dot dot--${session.status}`} aria-hidden="true" /> : null}
                               <span className="session__title">{session.title}</span>
-                              <time className="session__when">{relativeTime(session.createdAt)}</time>
                             </button>
                             <button
                               type="button"
@@ -299,9 +357,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                               title="Delete session"
                               onClick={() => setConfirm({ kind: "session", id: session.id, title: session.title })}
                             >
-                              <svg className="icon icon--sm" aria-hidden="true">
-                                <use href="#i-x" />
-                              </svg>
+                              <Icon name="i-x" />
                             </button>
                           </li>
                         ))}
@@ -318,7 +374,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                 );
               })}
             </ul>
-            {!showAll && folders.length > FOLDER_PAGE_SIZE ? (
+            {!showAll && folders.length > 8 ? (
               <button type="button" className="show-more" onClick={() => setShowAll(true)}>
                 Show more
               </button>
@@ -335,6 +391,10 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
           </footer>
         </div>
       </motion.aside>
+
+      {wsMenu}
+      {bellMenu}
+      {projectsMenu}
 
       {confirm ? (
         <div className="backdrop" role="presentation" onClick={() => setConfirm(undefined)}>
@@ -376,6 +436,14 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   );
 }
 
+function Icon({ name }: { name: string }) {
+  return (
+    <svg className="icon" aria-hidden="true">
+      <use href={`#${name}`} />
+    </svg>
+  );
+}
+
 function folderName(cwd: string): string {
   const parts = cwd.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? cwd;
@@ -385,13 +453,4 @@ function shortPath(value: string): string {
   if (!value) return "";
   const parts = value.split(/[\\/]/).filter(Boolean);
   return parts.length <= 2 ? value : `…/${parts.slice(-2).join("/")}`;
-}
-
-export function relativeTime(ts: number): string {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return "now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d`;
-  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

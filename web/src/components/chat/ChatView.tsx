@@ -48,7 +48,11 @@ export function ChatView({ view, actions }: ViewProps) {
     const sessionId = view.activeSessionId;
     if (!sessionId) return;
     void steerQueuedMessage(sessionId, messageId).then((result) => {
-      if (!result.ok) actions.toast(result.error ?? "Failed to steer message");
+      if (!result.ok) {
+        actions.toast(result.status === 404 ? "This server does not support queue actions yet. Restart subq web." : (result.error ?? "Failed to steer message"));
+        return;
+      }
+      if (!result.data?.steered) actions.toast("That message is no longer steerable.");
     });
   };
 
@@ -56,7 +60,11 @@ export function ChatView({ view, actions }: ViewProps) {
     const sessionId = view.activeSessionId;
     if (!sessionId) return;
     void removeQueuedMessage(sessionId, messageId).then((result) => {
-      if (!result.ok) actions.toast(result.error ?? "Failed to remove message");
+      if (!result.ok) {
+        actions.toast(result.status === 404 ? "This server does not support queue actions yet. Restart subq web." : (result.error ?? "Failed to remove message"));
+        return;
+      }
+      if (!result.data?.removed) actions.toast("That message is already running.");
     });
   };
 
@@ -154,35 +162,39 @@ export function ChatView({ view, actions }: ViewProps) {
                 {queue.length > 0 && (
                   <div className="chat__queue" aria-label="Queued messages">
                     {queue.map((item) => (
-                      <div className="chat__queue-chip" key={item.id}>
-                        {item.status === "running" && <span className="badge badge--live">running</span>}
+                      <div className={`chat__queue-chip${item.status === "running" ? " is-running" : ""}`} key={item.id}>
+                        {item.status === "running" ? <span className="badge badge--live">running</span> : null}
                         <span className="chat__queue-text truncate" title={item.text}>
                           {item.text}
                         </span>
                         {item.attachments && item.attachments.length > 0 && (
                           <span className="chat__queue-count">+{item.attachments.length}</span>
                         )}
-                        <span className="chat__queue-actions">
-                          <button
-                            type="button"
-                            className="chat__queue-steer"
-                            aria-label={`Steer queued message: ${item.text}`}
-                            disabled={!running}
-                            onClick={() => steerMessage(item.id)}
-                          >
-                            Steer
-                          </button>
-                          <button
-                            type="button"
-                            className="chat__queue-remove"
-                            aria-label={`Remove queued message: ${item.text}`}
-                            onClick={() => removeMessage(item.id)}
-                          >
-                            <svg className="icon" aria-hidden="true">
-                              <use href="#i-close" />
-                            </svg>
-                          </button>
-                        </span>
+                        {item.status === "queued" ? (
+                          <span className="chat__queue-actions">
+                            <button
+                              type="button"
+                              className="chat__queue-steer"
+                              aria-label={`Steer queued message: ${item.text}`}
+                              title="Stop the current step and send this now"
+                              disabled={!running}
+                              onClick={() => steerMessage(item.id)}
+                            >
+                              Steer
+                            </button>
+                            <button
+                              type="button"
+                              className="chat__queue-remove"
+                              aria-label={`Remove queued message: ${item.text}`}
+                              title="Remove from queue"
+                              onClick={() => removeMessage(item.id)}
+                            >
+                              <svg className="icon" aria-hidden="true">
+                                <use href="#i-close" />
+                              </svg>
+                            </button>
+                          </span>
+                        ) : null}
                       </div>
                     ))}
                   </div>

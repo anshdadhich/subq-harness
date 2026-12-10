@@ -529,9 +529,8 @@
 }
 
 .tool-card.is-error {
-  box-shadow:
-    inset 3px 0 0 var(--danger),
-    inset 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 24%, var(--line));
 }
 
 .message__body > .tool-card:first-child,
