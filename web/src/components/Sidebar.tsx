@@ -1,17 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import type { SessionSummary, SheetSection, ViewProps, WorkspacePage } from "../lib/contracts";
+import type { SessionSummary, WorkspacePage, ViewProps } from "../lib/contracts";
 import * as api from "../lib/api";
 import "../styles/sidebar.css";
 
 export interface SidebarProps extends ViewProps {
-  page: WorkspacePage;
   onPage(page: WorkspacePage): void;
-  section: SheetSection;
-  onSection(section: SheetSection): void;
   onOpenPalette(): void;
-  onToggleInspector(): void;
-  inspectorOpen: boolean;
   onClose?(): void;
 }
 
@@ -19,26 +14,16 @@ type ConfirmTarget =
   | { kind: "session"; id: string; title: string }
   | { kind: "workspace"; cwd: string; name: string; count: number };
 
-const RAIL: { page: WorkspacePage; label: string; icon: string }[] = [
-  { page: "agents", label: "Agents", icon: "i-agents" },
-  { page: "runs", label: "Runs", icon: "i-runs" },
-  { page: "tools", label: "Tools", icon: "i-tools" },
-  { page: "memory", label: "Memory", icon: "i-memory" },
-];
-
 const SESSION_PAGE_SIZE = 8;
 const FOLDER_PAGE_SIZE = 6;
 
-export function Sidebar({ view, actions, page, onPage, onOpenPalette, onToggleInspector, inspectorOpen, onClose }: SidebarProps) {
+export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: SidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [showAll, setShowAll] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmTarget | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    (document.documentElement.dataset.theme as "light" | "dark" | undefined) ?? "light",
-  );
   const switcherRef = useRef<HTMLDivElement | null>(null);
   const bellRef = useRef<HTMLDivElement | null>(null);
 
@@ -100,17 +85,6 @@ export function Sidebar({ view, actions, page, onPage, onOpenPalette, onToggleIn
     });
   };
 
-  const toggleTheme = (): void => {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    try {
-      window.localStorage.setItem("subq-theme", next);
-    } catch {
-      // Theme persistence is best-effort.
-    }
-  };
-
   const selectSession = (id: string): void => {
     actions.selectSession(id);
     onClose?.();
@@ -158,54 +132,6 @@ export function Sidebar({ view, actions, page, onPage, onOpenPalette, onToggleIn
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.16, ease: [0.3, 0.7, 0.2, 1] }}
       >
-        <nav className="rail" aria-label="Primary">
-          <button type="button" className="rail__btn rail__brand" aria-label="SubQ home" onClick={() => onPage("agents")}>
-            <img className="brand-logo" src="/subq-logo.png" alt="" width={22} height={22} />
-          </button>
-          <span className="rail__divider" aria-hidden="true" />
-          <div className="rail__group">
-            {RAIL.map((item) => (
-              <button
-                key={item.page}
-                type="button"
-                className={`rail__btn${page === item.page ? " is-active" : ""}`}
-                aria-label={item.label}
-                aria-current={page === item.page ? "page" : undefined}
-                data-tip={item.label}
-                onClick={() => onPage(item.page)}
-              >
-                <svg className="icon" aria-hidden="true">
-                  <use href={`#${item.icon}`} />
-                </svg>
-              </button>
-            ))}
-          </div>
-          <div className="rail__group rail__group--end">
-            <button type="button" className="rail__btn" aria-label="Search or run a command" data-tip="Find Ctrl+K" onClick={onOpenPalette}>
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-search" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className={`rail__btn${inspectorOpen ? " is-active" : ""}`}
-              aria-label="Toggle inspector"
-              aria-pressed={inspectorOpen}
-              data-tip="Inspector Ctrl+B"
-              onClick={onToggleInspector}
-            >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-panel-right" />
-              </svg>
-            </button>
-            <button type="button" className="rail__btn" aria-label="Toggle theme" data-tip="Theme" onClick={toggleTheme}>
-              <svg className="icon" aria-hidden="true">
-                <use href={theme === "light" ? "#i-moon" : "#i-sun"} />
-              </svg>
-            </button>
-          </div>
-        </nav>
-
         <div className="sidebar">
           <header className="sidebar__head">
             <div className="ws-switcher" ref={switcherRef}>
@@ -217,7 +143,9 @@ export function Sidebar({ view, actions, page, onPage, onOpenPalette, onToggleIn
                 onClick={() => setSwitcherOpen((prev) => !prev)}
               >
                 <span className="ws-btn__mark" aria-hidden="true">
-                  <img className="brand-logo" src="/subq-logo.png" alt="" width={20} height={20} />
+                  <svg className="brand-mark" viewBox="0 0 20 20" width={20} height={20}>
+                    <use href="#i-subq-logo" />
+                  </svg>
                 </span>
                 <span className="ws-btn__name truncate">{workspace?.name ?? "subq"}</span>
                 <svg className="icon icon--sm" aria-hidden="true">

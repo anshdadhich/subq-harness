@@ -2,35 +2,48 @@
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-columns: min(var(--left-w, 268px), 34vw) 7px minmax(0, 1fr);
+  grid-template-columns: auto 7px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   background: var(--canvas-backdrop, var(--canvas));
 }
 
-.app-shell--no-left {
-  grid-template-columns: minmax(0, 1fr);
+.left-slot {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.left-slot__inner {
+  height: 100%;
+}
+
+.left-overlay {
+  position: fixed;
+  inset: 8px auto 8px 8px;
+  width: min(304px, 86vw);
+  z-index: 45;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--canvas-backdrop, var(--canvas));
+  box-shadow: var(--shadow-pop);
 }
 
 .stage {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7px min(var(--right-w, 332px), 38vw);
+  grid-template-columns: minmax(0, 1fr) 7px auto;
   min-height: 0;
   min-width: 0;
   padding: 8px 8px 8px 0;
 }
 
-.app-shell--no-left .stage {
-  padding-left: 8px;
+.right-slot {
+  min-height: 0;
+  overflow: hidden;
 }
 
-.stage--solo {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.stage--solo .inspector {
-  display: none;
+.right-slot__inner {
+  height: 100%;
 }
 
 .resizer {
@@ -40,7 +53,9 @@
   cursor: col-resize;
   touch-action: none;
   border-radius: 4px;
-  transition: background var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    opacity var(--dur-fast);
 }
 
 .resizer::after {
@@ -61,31 +76,15 @@ body.is-resizing .resizer::after {
   background: color-mix(in srgb, var(--live) 8%, transparent);
 }
 
+.resizer.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
 body.is-resizing,
 body.is-resizing * {
   cursor: col-resize !important;
   user-select: none !important;
-}
-
-.ws-switcher {
-  position: relative;
-  flex: none;
-  min-width: 0;
-}
-
-.ws-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: var(--z-menu);
-  width: 272px;
-  max-width: calc(100vw - 24px);
-}
-
-.ws-menu__info {
-  height: auto;
-  align-items: flex-start;
-  padding: 6px 10px 8px;
 }
 
 .sheet-menu-wrap {
@@ -97,7 +96,7 @@ body.is-resizing * {
   top: calc(100% + 4px);
   right: 0;
   z-index: var(--z-menu);
-  width: 224px;
+  width: 236px;
 }
 
 .sheet__lead {
@@ -172,13 +171,23 @@ body.is-resizing * {
 }
 
 @keyframes status-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--running) 35%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 4px transparent; }
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--running) 35%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 4px transparent;
+  }
 }
 
 @keyframes status-breathe {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .readonly-banner {
@@ -202,39 +211,6 @@ body.is-resizing * {
   color: var(--text);
 }
 
-.only-narrow {
-  display: none;
-}
-
-.fleet-dots {
-  display: grid;
-  grid-template-columns: repeat(6, 4px);
-  gap: 3px;
-}
-
-.fleet-dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--text-3);
-  opacity: 0.55;
-}
-
-.fleet-dots i.is-running {
-  background: var(--running);
-  opacity: 1;
-}
-
-.fleet-dots i.is-waiting {
-  background: var(--live);
-  opacity: 1;
-}
-
-.fleet-dots i.is-error {
-  background: var(--danger);
-  opacity: 1;
-}
-
 .view-pane .view-pane {
   padding: 0;
   overflow: visible;
@@ -255,10 +231,6 @@ body.is-resizing * {
     padding: 8px;
   }
 
-  .stage--solo .inspector {
-    display: flex;
-  }
-
   .resizer--right {
     display: none;
   }
@@ -269,27 +241,8 @@ body.is-resizing * {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .left-dock {
-    display: none;
-  }
-
   .resizer--left {
     display: none;
-  }
-
-  .app-shell.is-sidebar-open .left-dock {
-    display: grid;
-    position: fixed;
-    inset: 8px auto 8px 8px;
-    width: min(304px, 86vw);
-    z-index: 45;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-pop, var(--shadow-sheet));
-    overflow: hidden;
-  }
-
-  .only-narrow {
-    display: inline-flex;
   }
 
   .sheet__title-text {

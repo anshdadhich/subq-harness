@@ -264,8 +264,8 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
           <div className="inspector__content">
             <div className="run-rows">
               <AutonomySlider
-                value={projection.autonomy}
-                onChange={(level) => actions.updateSession({ autonomy: level })}
+                value={projection.permission}
+                onChange={(permission) => actions.updateSession({ permission })}
               />
             </div>
 

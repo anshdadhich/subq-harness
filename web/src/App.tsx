@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
 import { useResizable } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
@@ -31,6 +31,15 @@ const PAGE_LABELS: Record<WorkspacePage, string> = {
   memory: "Memory",
 };
 
+const PAGE_ITEMS: { page: WorkspacePage; label: string; icon: string }[] = [
+  { page: "agents", label: "Agents", icon: "i-agents" },
+  { page: "runs", label: "Runs", icon: "i-runs" },
+  { page: "tools", label: "Tools", icon: "i-tools" },
+  { page: "memory", label: "Memory", icon: "i-memory" },
+];
+
+const EASE: [number, number, number, number] = [0.3, 0.7, 0.2, 1];
+
 export default function App() {
   const {
     view,
@@ -43,9 +52,10 @@ export default function App() {
     setPaletteOpen,
     inspectorOpen,
     setInspectorOpen,
+    narrow,
   } = useApp();
 
-  const left = useResizable({ key: "left", initial: 268, min: 216, max: 420 });
+  const left = useResizable({ key: "left", initial: 268, min: 200, max: 420 });
   const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true });
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
@@ -58,6 +68,9 @@ export default function App() {
     return window.innerWidth > 840;
   });
   const [compact, setCompact] = useState<boolean>(() => window.matchMedia("(max-width: 840px)").matches);
+  const [theme, setTheme] = useState<"light" | "dark">(
+    () => (document.documentElement.dataset.theme as "light" | "dark" | undefined) ?? "light",
+  );
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -109,6 +122,17 @@ export default function App() {
     [left.size, right.size],
   );
 
+  const toggleTheme = (): void => {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      window.localStorage.setItem("subq-theme", next);
+    } catch {
+      // Theme persistence is best-effort.
+    }
+  };
+
   const share = (): void => {
     const url = window.location.href;
     if (navigator.clipboard) {
@@ -146,38 +170,59 @@ export default function App() {
     return <MemoryView view={view} actions={actions} />;
   };
 
+  const sidebar = (
+    <Sidebar
+      view={view}
+      actions={actions}
+      onPage={onWorkspacePage}
+      onOpenPalette={() => setPaletteOpen(true)}
+      onClose={() => setSidebarOpen(false)}
+    />
+  );
+
+  const inspector = (
+    <Inspector view={view} actions={actions} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+  );
+
   return (
-    <div
-      className={`app-shell${sidebarOpen ? " is-sidebar-open" : " app-shell--no-left"}`}
-      style={style}
-    >
-      {sidebarOpen ? (
-        <Sidebar
-          view={view}
-          actions={actions}
-          page={page}
-          onPage={onWorkspacePage}
-          section={section}
-          onSection={onSection}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
-          inspectorOpen={inspectorOpen}
-          onClose={() => setSidebarOpen(false)}
-        />
-      ) : null}
+    <div className="app-shell" style={style}>
+      {compact ? (
+        <AnimatePresence>
+          {sidebarOpen ? (
+            <motion.div
+              className="left-overlay"
+              initial={{ x: -24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -24, opacity: 0 }}
+              transition={{ duration: 0.18, ease: EASE }}
+            >
+              {sidebar}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      ) : (
+        <motion.div
+          className="left-slot"
+          initial={false}
+          animate={{ width: sidebarOpen ? left.size : 0, opacity: sidebarOpen ? 1 : 0 }}
+          transition={{ duration: 0.2, ease: EASE }}
+        >
+          <div className="left-slot__inner" style={{ width: left.size }}>
+            {sidebar}
+          </div>
+        </motion.div>
+      )}
 
-      {sidebarOpen ? (
-        <div
-          className="resizer resizer--left"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize sidebar"
-          onPointerDown={left.onPointerDown}
-          onDoubleClick={left.reset}
-        />
-      ) : null}
+      <div
+        className={`resizer resizer--left${sidebarOpen ? "" : " is-hidden"}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        onPointerDown={left.onPointerDown}
+        onDoubleClick={left.reset}
+      />
 
-      <main className={`stage${inspectorOpen ? "" : " stage--solo"}`}>
+      <main className="stage">
         <section className="sheet" aria-label="Workspace sheet">
           <header className="sheet__head">
             <div className="sheet__lead">
@@ -275,27 +320,66 @@ export default function App() {
                     <use href="#i-more" />
                   </svg>
                 </button>
-                {menuOpen ? (
-                  <div className="menu sheet-menu" role="menu" aria-label="Session options">
-                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.forkSession(); }}>
-                      Fork session
-                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-fork" /></svg>
-                    </button>
-                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.archiveSession(); }}>
-                      Archive session
-                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-file" /></svg>
-                    </button>
-                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); copySessionId(); }}>
-                      Copy session ID
-                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-copy" /></svg>
-                    </button>
-                    <div className="menu__sep" />
-                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); void actions.refresh(); }}>
-                      Refresh
-                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-clock" /></svg>
-                    </button>
-                  </div>
-                ) : null}
+                <AnimatePresence>
+                  {menuOpen ? (
+                    <motion.div
+                      className="menu sheet-menu"
+                      role="menu"
+                      aria-label="Workspace and session options"
+                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: 0.13, ease: EASE }}
+                    >
+                      <div className="menu__label">Workspace</div>
+                      {PAGE_ITEMS.map((item) => (
+                        <button
+                          key={item.page}
+                          type="button"
+                          role="menuitem"
+                          className={`menu__item${page === item.page ? " is-selected" : ""}`}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onWorkspacePage(item.page);
+                          }}
+                        >
+                          <span className="row">
+                            <svg className="icon icon--md" aria-hidden="true">
+                              <use href={`#${item.icon}`} />
+                            </svg>
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
+                      <button type="button" role="menuitem" className="menu__item" onClick={toggleTheme}>
+                        <span className="row">
+                          <svg className="icon icon--md" aria-hidden="true">
+                            <use href={theme === "light" ? "#i-moon" : "#i-sun"} />
+                          </svg>
+                          {theme === "light" ? "Dark theme" : "Light theme"}
+                        </span>
+                      </button>
+                      <div className="menu__sep" />
+                      <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.forkSession(); }}>
+                        Fork session
+                        <svg className="icon icon--md" aria-hidden="true"><use href="#i-fork" /></svg>
+                      </button>
+                      <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.archiveSession(); }}>
+                        Archive session
+                        <svg className="icon icon--md" aria-hidden="true"><use href="#i-file" /></svg>
+                      </button>
+                      <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); copySessionId(); }}>
+                        Copy session ID
+                        <svg className="icon icon--md" aria-hidden="true"><use href="#i-copy" /></svg>
+                      </button>
+                      <div className="menu__sep" />
+                      <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); void actions.refresh(); }}>
+                        Refresh
+                        <svg className="icon icon--md" aria-hidden="true"><use href="#i-clock" /></svg>
+                      </button>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
             </div>
           </header>
@@ -309,15 +393,18 @@ export default function App() {
             </div>
           ) : null}
 
-          <motion.div
-            key={`${page}:${section}`}
-            className="view-pane"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.3, 0.7, 0.2, 1] }}
-          >
-            {renderBody()}
-          </motion.div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${page}:${section}`}
+              className="view-pane"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -2 }}
+              transition={{ duration: 0.14, ease: EASE }}
+            >
+              {renderBody()}
+            </motion.div>
+          </AnimatePresence>
 
           {showSheet && section === "chat" ? (
             <footer className="composer-wrap">
@@ -326,26 +413,34 @@ export default function App() {
           ) : null}
         </section>
 
-        {inspectorOpen ? (
-          <div
-            className="resizer resizer--right"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize inspector"
-            onPointerDown={right.onPointerDown}
-            onDoubleClick={right.reset}
-          />
-        ) : null}
-
-        <Inspector view={view} actions={actions} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+        {narrow ? (
+          inspector
+        ) : (
+          <>
+            <div
+              className={`resizer resizer--right${inspectorOpen ? "" : " is-hidden"}`}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize inspector"
+              onPointerDown={right.onPointerDown}
+              onDoubleClick={right.reset}
+            />
+            <motion.div
+              className="right-slot"
+              initial={false}
+              animate={{ width: inspectorOpen ? right.size : 0, opacity: inspectorOpen ? 1 : 0 }}
+              transition={{ duration: 0.2, ease: EASE }}
+            >
+              <div className="right-slot__inner" style={{ width: right.size }}>
+                {inspector}
+              </div>
+            </motion.div>
+          </>
+        )}
       </main>
 
       {sidebarOpen && compact ? (
-        <div
-          className="drawer-backdrop is-open"
-          aria-hidden="true"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <div className="drawer-backdrop is-open" aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       ) : null}
 
       <CommandPalette
@@ -361,4 +456,3 @@ export default function App() {
     </div>
   );
 }
-

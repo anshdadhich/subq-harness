@@ -427,3 +427,37 @@
     transform: scaleY(0.4);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu {
+    animation: motion-menu-in 0.13s var(--ease);
+    transform-origin: top right;
+  }
+
+  .ws-menu,
+  .bell-menu {
+    transform-origin: top left;
+  }
+
+  .session-tree {
+    animation: motion-tree-in 0.14s var(--ease);
+  }
+
+  .memory-file__body {
+    animation: motion-tree-in 0.14s var(--ease);
+  }
+}
+
+@keyframes motion-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.99);
+  }
+}
+
+@keyframes motion-tree-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}

@@ -46,11 +46,13 @@ export class PermissionServiceImpl implements PermissionService {
   private readonly pending = new Map<string, Deferred<PermissionDecision>>();
   private readonly listeners = new Set<(request: PermissionRequest) => void>();
   private autonomyValue: number;
+  private permissionValue: HarnessConfig["permission"];
 
   constructor(options: PermissionServiceOptions) {
     this.config = options.config;
     this.approvalTimeoutMs = options.approvalTimeoutMs ?? 10 * 60_000;
     this.autonomyValue = options.config.autonomy;
+    this.permissionValue = options.config.permission;
   }
 
   get autonomy(): number {
@@ -59,6 +61,10 @@ export class PermissionServiceImpl implements PermissionService {
 
   setAutonomy(value: number): void {
     this.autonomyValue = Math.max(0, Math.min(4, value));
+  }
+
+  setPermission(mode: HarnessConfig["permission"]): void {
+    this.permissionValue = mode;
   }
 
   authorize(request: PermissionRequest): "allow" | "ask" | "deny" {
@@ -70,14 +76,21 @@ export class PermissionServiceImpl implements PermissionService {
     if (matchesAny(rules.ask ?? [], request.toolName, content)) return "ask";
     if (matchesAny(rules.allow ?? [], request.toolName, content)) return "allow";
     if (this.hasGrant(request.toolName, content)) return "allow";
-
     if (READ_ONLY_TOOLS.has(request.toolName)) return "allow";
+    if (this.permissionValue === "full") return "allow";
 
-    if (this.config.permission === "full") return "allow";
-    if (this.config.permission === "auto") {
+    if (request.toolName === "shell") {
+      const risk = shellRisk(content);
+      if (risk === "safe") return "allow";
+      if (risk === "test" && this.permissionValue === "auto") return "allow";
+      return "ask";
+    }
+
+    if (this.permissionValue === "auto") {
       const category = categoryOf(request.toolName);
-      const needed = category === "edit" ? 1 : category === "shell" ? 2 : category === "network" ? 3 : 1;
-      return this.autonomyValue >= needed ? "allow" : "ask";
+      if (category === "edit") return "allow";
+      if (category === "network") return this.autonomyValue >= 3 ? "allow" : "ask";
+      if (request.toolName === "task") return "allow";
     }
     return "ask";
   }
@@ -170,6 +183,34 @@ export class PermissionServiceImpl implements PermissionService {
 
 function grantKey(tool: string, content: string): string {
   return `${tool}\u0000${content}`;
+}
+
+const SAFE_SHELL: RegExp[] = [
+  /^(ls|dir|pwd|cd|cat|type|head|tail|wc|echo|where|which|whoami|hostname|date|tree)(\s|$)/i,
+  /^git\s+(status|diff|log|show|branch|rev-parse|ls-files|grep|blame|remote)(\s|$)/i,
+  /^(rg|grep|find|findstr|fd)(\s|$)/i,
+  /^(node|npm|pnpm|yarn|python|py|deno|bun)\s+(--version|-v|--help)$/i,
+  /^(Get-ChildItem|Get-Content|Select-String|Test-Path|Get-Item|Measure-Object|Resolve-Path|Get-Location)(\s|$)/i,
+];
+
+const TEST_SHELL: RegExp[] = [
+  /^(npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|typecheck|check|vitest|jest)(\s|$)/i,
+  /^(npx|pnpm\s+exec|yarn\s+exec)\s+(tsc|vitest|jest|eslint|prettier)(\s|$)/i,
+  /^(tsc|vitest|jest|pytest|cargo\s+(test|check)|go\s+test|dotnet\s+test)(\s|$)/i,
+];
+
+export function shellRisk(command: string): "safe" | "test" | "risky" {
+  const trimmed = command.trim();
+  if (!trimmed) return "safe";
+  if (/[>`]|\$\(|`/.test(trimmed)) return "risky";
+  const segments = trimmed.split(/&&|\|\||;|\|/).map((segment) => segment.trim()).filter(Boolean);
+  if (segments.length === 0) return "safe";
+  const kinds = segments.map((segment) =>
+    SAFE_SHELL.some((pattern) => pattern.test(segment)) ? "safe" : TEST_SHELL.some((pattern) => pattern.test(segment)) ? "test" : "risky",
+  );
+  if (kinds.every((kind) => kind === "safe")) return "safe";
+  if (kinds.every((kind) => kind === "safe" || kind === "test")) return "test";
+  return "risky";
 }
 
 export function ruleContent(toolName: string, input: unknown): string {

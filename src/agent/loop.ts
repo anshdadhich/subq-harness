@@ -87,6 +87,7 @@ export class AgentLoop {
     const effort = sessionEffort(session, config);
     const permission = sessionPermission(session, config);
     services.permissions.setAutonomy(permission.autonomy);
+    services.permissions.setPermission(permission.permission);
 
     let toolCallCount = 0;
     let usage: Usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 };

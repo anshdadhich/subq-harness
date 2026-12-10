@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { UiToolCall } from "@harness/core/projection";
 import { Spinner, ToolBody, formatDuration, toolTarget, toolTitle } from "./ToolCard";
 
@@ -14,8 +14,12 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
 
 function Step({ call }: { call: UiToolCall }) {
   const [open, setOpen] = useState(false);
+  const now = useTicker(call.status === "running");
   const target = toolTarget(call);
-  const time = call.status === "running" ? "running" : formatDuration(call.durationMs);
+  const time =
+    call.status === "running"
+      ? `${Math.max(0, Math.round((now - call.startedAt) / 1000))}s`
+      : formatDuration(call.durationMs);
 
   return (
     <li
@@ -50,6 +54,17 @@ function Step({ call }: { call: UiToolCall }) {
       )}
     </li>
   );
+}
+
+function useTicker(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return now;
 }
 
 function StepMarker({ status }: { status: UiToolCall["status"] }) {

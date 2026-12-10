@@ -427,7 +427,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             disabled={locked}
             onClick={() => togglePanel("model")}
           >
-            <img className="brand-logo" src="/subq-logo.png" alt="" width={16} height={16} />
             <span className="truncate">{currentModel}</span>
             <svg className="icon icon--sm" aria-hidden="true">
               <use href="#i-down" />

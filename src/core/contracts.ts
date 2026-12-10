@@ -27,6 +27,7 @@ export interface PermissionService {
   authorize(request: PermissionRequest): "allow" | "ask" | "deny";
   requestApproval(request: PermissionRequest): Promise<PermissionDecision>;
   setAutonomy(value: number): void;
+  setPermission(mode: "ask" | "auto" | "full"): void;
 }
 
 export interface JobInfo {

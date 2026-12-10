@@ -12,6 +12,7 @@ export interface UiToolCall {
   durationMs?: number;
   meta?: Record<string, unknown>;
   status: "running" | "done" | "error";
+  startedAt: number;
 }
 
 export interface UiMessage {
@@ -218,7 +219,7 @@ export function projectSession(events: readonly SessionEvent[]): SessionProjecti
           toolCalls: [],
         };
         for (const call of event.data.toolCalls) {
-          const view: UiToolCall = { callId: call.id, name: call.name, input: parseArgs(call.arguments), status: "running" };
+          const view: UiToolCall = { callId: call.id, name: call.name, input: parseArgs(call.arguments), status: "running", startedAt: event.ts };
           calls.set(call.id, view);
           messageByCall.set(call.id, message);
           message.toolCalls.push(view);

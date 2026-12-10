@@ -1,93 +1,13 @@
 .left-dock {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
-  border-right: 1px solid var(--line);
 }
 
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 9px 0 10px;
-  border-right: 1px solid var(--line-faint);
-}
-
-.brand-logo {
+.brand-mark {
   display: block;
-  border-radius: 5px;
-  object-fit: cover;
-}
-
-.rail__brand {
-  margin-bottom: 6px;
-}
-
-.rail__divider {
-  width: 18px;
-  height: 1px;
-  background: var(--line);
-  margin: 3px 0 6px;
-  flex: none;
-}
-
-.rail__group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  align-items: center;
-}
-
-.rail__group--end {
-  margin-top: auto;
-}
-
-.rail__btn {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--text-3);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-
-.rail__btn:hover {
-  background: var(--well);
-  color: var(--text-2);
-}
-
-.rail__btn.is-active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-control);
-}
-
-.rail__btn[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 8px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 4px 7px;
-  border-radius: 5px;
-  background: var(--ink, #2a2b30);
-  color: var(--ink-contrast, #fff);
-  font: 500 10.5px/1.2 var(--font-sans);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-fast);
-  z-index: var(--z-menu);
-}
-
-.rail__btn[data-tip]:hover::after {
-  opacity: 1;
+  color: var(--ink);
 }
 
 .sidebar {
@@ -95,7 +15,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  padding: 0 6px 8px 10px;
+  padding: 0 8px 8px 10px;
 }
 
 .sidebar__head {
@@ -104,6 +24,12 @@
   gap: 4px;
   height: var(--titlebar-h);
   flex: none;
+}
+
+.ws-switcher {
+  position: relative;
+  flex: none;
+  min-width: 0;
 }
 
 .ws-btn {
@@ -131,7 +57,7 @@
 }
 
 .ws-btn__name {
-  max-width: 120px;
+  max-width: 130px;
 }
 
 .sidebar__head-actions {
@@ -139,6 +65,21 @@
   display: flex;
   align-items: center;
   gap: 1px;
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-menu);
+  width: 272px;
+  max-width: calc(100vw - 24px);
+}
+
+.ws-menu__info {
+  height: auto;
+  align-items: flex-start;
+  padding: 6px 10px 8px;
 }
 
 .bell-wrap {
@@ -244,6 +185,19 @@
   margin-top: 6px;
 }
 
+.project-row-wrap,
+.session-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.project-row-wrap .project__row,
+.session-item .session {
+  flex: 1;
+  min-width: 0;
+}
+
 .project__row {
   display: flex;
   align-items: center;
@@ -292,55 +246,6 @@
   transition: opacity var(--dur-fast);
 }
 
-.project-row-wrap,
-.session-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.project-row-wrap .project__row,
-.session-item .session {
-  flex: 1;
-  min-width: 0;
-}
-
-.row-action {
-  position: absolute;
-  right: 5px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  color: var(--text-3);
-  opacity: 0;
-  transition:
-    opacity var(--dur-fast),
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-
-.project-row-wrap:hover .row-action,
-.session-item:hover .row-action,
-.row-action:focus-visible {
-  opacity: 1;
-}
-
-.row-action:hover {
-  background: var(--well-hover);
-  color: var(--danger);
-}
-
-.project-row-wrap:hover .project__count,
-.session-item:hover .session__when {
-  opacity: 0;
-}
-
-.session__when {
-  transition: opacity var(--dur-fast);
-}
-
 .session-tree {
   margin: 2px 0 4px;
 }
@@ -384,6 +289,7 @@
   flex: none;
   font: 500 9px var(--font-mono);
   color: var(--text-3);
+  transition: opacity var(--dur-fast);
 }
 
 .session--more {
@@ -416,6 +322,38 @@
 
 .dot--ok {
   background: var(--ok);
+}
+
+.row-action {
+  position: absolute;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast),
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.project-row-wrap:hover .row-action,
+.session-item:hover .row-action,
+.row-action:focus-visible {
+  opacity: 1;
+}
+
+.row-action:hover {
+  background: var(--well-hover);
+  color: var(--danger);
+}
+
+.project-row-wrap:hover .project__count,
+.session-item:hover .session__when {
+  opacity: 0;
 }
 
 .show-more {
