@@ -94,7 +94,7 @@ export class PermissionServiceImpl implements PermissionService {
     if (this.permissionValue === "auto") {
       const category = categoryOf(request.toolName);
       if (category === "edit") return "allow";
-      if (category === "network") return this.autonomyValue >= 3 ? "allow" : "ask";
+      if (category === "network") return "allow";
       if (request.toolName === "task") return "allow";
     }
     return "ask";

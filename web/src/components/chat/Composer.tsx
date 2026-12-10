@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import type { Attachment, MemoryEntry } from "@harness/protocol";
+import type { Attachment, MemoryEntry, PermissionMode } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
 import { addModel, listModels } from "../../lib/api";
 import "../../styles/composer.css";
@@ -20,7 +20,7 @@ const EFFORT_LEVELS = [
 const MODE_ORDER = ["build", "plan", "research"] as const;
 const MODE_LABELS: Record<string, string> = { build: "Build", plan: "Plan", research: "Research" };
 
-const ACCESS_LEVELS = [
+const ACCESS_LEVELS: { id: PermissionMode; icon: string; label: string; description: string }[] = [
   { id: "ask", icon: "i-alert", label: "Ask first", description: "Ask before every edit and risky command" },
   { id: "auto", icon: "i-pencil", label: "Accept edits", description: "Edits files and runs tests automatically" },
   { id: "full", icon: "i-zap", label: "Full access", description: "Runs everything without asking" },
@@ -62,6 +62,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [modelTab, setModelTab] = useState<"all" | "savant" | "snap">("all");
   const [remoteModels, setRemoteModels] = useState<string[]>([]);
   const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
+  const [accessPop, setAccessPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const [addingModel, setAddingModel] = useState(false);
   const [newModel, setNewModel] = useState({ model: "", baseUrl: "", apiKey: "" });
   const [addBusy, setAddBusy] = useState(false);
@@ -72,6 +73,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const memoryButtonRef = useRef<HTMLButtonElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
   const accessButtonRef = useRef<HTMLButtonElement>(null);
+  const accessPopRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const modelPopRef = useRef<HTMLDivElement>(null);
   const effortTrackRef = useRef<HTMLDivElement>(null);
@@ -83,7 +85,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const locked = loading || readOnly;
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
   const permission = view.projection?.permission ?? view.workspace?.config.permission ?? "ask";
-  const accessLevel = ACCESS_LEVELS.find((level) => level.id === permission) ?? ACCESS_LEVELS[0];
+  const accessLevel = ACCESS_LEVELS.find((level) => level.id === permission) ?? ACCESS_LEVELS[0]!;
 
   const cycleMode = (): void => {
     const index = MODE_ORDER.indexOf(mode);
@@ -132,6 +134,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const cwd = view.detail?.summary.cwd ?? view.workspace?.workspace.path ?? "";
   const draftValue = draft ?? internalDraft;
   const updateDraft = onDraftChange ?? setInternalDraft;
+  const skills = view.workspace?.skills ?? [];
+  const slashQuery = draftValue.startsWith("/") && !draftValue.includes(" ") ? draftValue.slice(1).toLowerCase() : undefined;
+  const slashMenu = slashQuery === undefined ? [] : skills.filter((skill) => skill.name.toLowerCase().includes(slashQuery)).slice(0, 8);
+  const pickSkill = (name: string): void => {
+    updateDraft(`Use the skill "${name}" for this task. `);
+    textareaRef.current?.focus();
+  };
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
   const effortLevel = EFFORT_LEVELS[effortIndex] ?? EFFORT_LEVELS[DEFAULT_EFFORT_INDEX];
   const effortPct = (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
@@ -181,6 +190,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       if (panelRef.current?.contains(target)) return;
       if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
       if (accessButtonRef.current?.contains(target)) return;
+      if (accessPopRef.current?.contains(target)) return;
       if (modelPopRef.current?.contains(target)) return;
       closePanel();
     };
@@ -213,19 +223,23 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     }
     setPanel(next);
     setExpandedMemory(null);
-    if (next !== "model") return;
-    resetAddModel();
-    setEffortIndex(effortToIndex(view.projection?.effort));
-    setModelQuery("");
-    const rect = modelButtonRef.current?.getBoundingClientRect();
+    if (next === "memory") return;
+    const anchor = next === "model" ? modelButtonRef.current : accessButtonRef.current;
+    const rect = anchor?.getBoundingClientRect();
+    const width = Math.min(next === "model" ? 386 : 320, window.innerWidth - 20);
     if (rect) {
-      const width = Math.min(386, window.innerWidth - 20);
-      setModelPop({
+      const position = {
         left: Math.max(10, Math.min(rect.left, window.innerWidth - width - 10)),
         bottom: window.innerHeight - rect.top + 8,
         width,
-      });
+      };
+      if (next === "model") setModelPop(position);
+      else setAccessPop(position);
     }
+    if (next === "access") return;
+    resetAddModel();
+    setEffortIndex(effortToIndex(view.projection?.effort));
+    setModelQuery("");
     void listModels().then((result) => {
       if (result.ok && result.data) setRemoteModels(result.data);
     });
@@ -385,44 +399,28 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           onKeyDown={onKeyDown}
         />
 
-        <div className="composer__panels" ref={panelRef}>
-          <div id="composer-access-panel" className={`composer__panel${panel === "access" ? " is-open" : ""}`}>
-            <div className="composer__panel-clip">
-              <div className="composer__panel-inner" role="group" aria-label="Access level">
-                <div className="composer__access-list">
-                  {ACCESS_LEVELS.map((level) => {
-                    const selected = level.id === accessLevel.id;
-                    return (
-                      <button
-                        key={level.id}
-                        type="button"
-                        className={`composer__access-option${selected ? " is-selected" : ""}`}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          if (!selected) actions.updateSession({ permission: level.id });
-                          setPanel(null);
-                        }}
-                      >
-                        <svg className="icon icon--sm" aria-hidden="true">
-                          <use href={`#${level.icon}`} />
-                        </svg>
-                        <span className="composer__access-text">
-                          <span className="composer__access-title">{level.label}</span>
-                          <span className="composer__access-desc">{level.description}</span>
-                        </span>
-                        {selected && (
-                          <svg className="icon icon--sm composer__access-check" aria-hidden="true">
-                            <use href="#i-check" />
-                          </svg>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+        {slashMenu.length > 0 && panel === null ? (
+          <div className="composer__slash" role="listbox" aria-label="Skills">
+            {slashMenu.map((skill) => (
+              <button
+                key={skill.name}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="composer__slash-item"
+                onClick={() => pickSkill(skill.name)}
+              >
+                <svg className="icon icon--sm" aria-hidden="true">
+                  <use href="#i-spark" />
+                </svg>
+                <span className="composer__slash-name">{skill.name}</span>
+                <span className="composer__slash-desc truncate">{skill.description}</span>
+              </button>
+            ))}
           </div>
+        ) : null}
 
+        <div className="composer__panels" ref={panelRef}>
           <div id="composer-memory-panel" className={`composer__panel${panel === "memory" ? " is-open" : ""}`}>
             <div className="composer__panel-clip">
               <div className="composer__panel-inner" role="region" aria-label="Project memory">
@@ -579,6 +577,66 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           </button>
         </div>
       </div>
+
+      {panel === "access" && accessPop
+        ? createPortal(
+            <div
+              id="composer-access-pop"
+              ref={accessPopRef}
+              className="mpop mpop--access"
+              role="dialog"
+              aria-label="Access level"
+              style={{ left: accessPop.left, bottom: accessPop.bottom, width: accessPop.width }}
+            >
+              <div className="mpop__card">
+                <div className="mpop__top mpop__top--stack">
+                  <span className="mpop__title">Access</span>
+                  <span className="mpop__hint">How much the agent may do without asking</span>
+                </div>
+                <div className="mpop__list" role="listbox" aria-label="Access levels">
+                  {ACCESS_LEVELS.map((level) => {
+                    const selected = level.id === accessLevel.id;
+                    return (
+                      <button
+                        key={level.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={`m-item${selected ? " is-selected" : ""}`}
+                        onClick={() => {
+                          if (!selected) actions.updateSession({ permission: level.id });
+                          setPanel(null);
+                        }}
+                      >
+                        <span className="m-icon">
+                          <svg className="icon icon--sm" aria-hidden="true">
+                            <use href={`#${level.icon}`} />
+                          </svg>
+                        </span>
+                        <span className="m-info">
+                          <span className="m-name-row">
+                            <span className="m-name">{level.label}</span>
+                          </span>
+                          <span className="m-desc">{level.description}</span>
+                        </span>
+                        {selected ? (
+                          <svg className="icon icon--sm" aria-hidden="true">
+                            <use href="#i-check" />
+                          </svg>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="mpop__foot">
+                <span>{accessLevel.label}</span>
+                <span>Applies from the next message</span>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {panel === "model" && modelPop
         ? createPortal(

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SubQ</title>
+<style>
+  :root {
+    --paper: #F4F1EC;
+    --ink: #0f0e0d;
+    --yellow: #fee235;
+    --orange: #ea5324;
+    --blue: #2f499e;
+    --green: #3f7d3c;
+    --gray: #888888;
+    --dark: #111111;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Roboto Serif", ui-serif, Georgia, serif;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .sq-reveal {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    grid-template-columns: repeat(var(--sq-cols, 20), 1fr);
+    align-content: start;
+    overflow: hidden;
+    pointer-events: none;
+    animation: sqFailsafe 0s 2.5s forwards;
+  }
+  .sq-reveal i { display: block; aspect-ratio: 1; }
+  .sq-reveal.is-done { display: none; }
+  @keyframes sqFailsafe { to { visibility: hidden; } }
+  @media (max-width: 700px) { .sq-reveal { --sq-cols: 10; } }
+
+  .stage {
+    display: grid;
+    justify-items: center;
+    gap: 28px;
+  }
+  .lockup {
+    display: flex;
+    align-items: center;
+    gap: .42em;
+    font-size: clamp(44px, 8vw, 96px);
+    opacity: 0;
+  }
+  .lockup__symbol { width: .92em; height: .92em; overflow: visible; }
+  .lockup__symbol rect { transition: fill .12s linear; }
+  .lockup__wm {
+    font-variation-settings: "opsz" 72;
+    line-height: 1;
+    letter-spacing: -.01em;
+    font-weight: 350;
+  }
+  .lockup__wm b { font-weight: 600; }
+  .tagline {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: clamp(12px, 1.4vw, 15px);
+    letter-spacing: .28em;
+    text-transform: uppercase;
+    color: #6b675f;
+    opacity: 0;
+  }
+  .hint {
+    position: fixed;
+    bottom: 18px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 11px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: #8a857c;
+    opacity: 0;
+    transition: opacity .6s;
+  }
+  body.started .hint { opacity: .6; }
+  @media (prefers-reduced-motion: reduce) {
+    .sq-reveal { display: none; }
+    .lockup__symbol rect { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="sq-reveal" data-sq-reveal aria-hidden="true"></div>
+
+  <div class="stage">
+    <div class="lockup" data-lockup role="img" aria-label="SubQ">
+      <svg class="lockup__symbol" data-symbol-cycle viewBox="84.81 85.57 429.39 429.4" aria-hidden="true">
+        <rect data-corner="0" x="84.81" y="85.57" width="143.13" height="143.13" fill="#fee235"/>
+        <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888888"/>
+        <rect data-corner="3" x="371.07" y="85.57" width="143.13" height="143.13" fill="#2f499e"/>
+        <rect data-corner="2" x="371.07" y="371.84" width="143.13" height="143.13" fill="#3f7d3c"/>
+        <rect data-corner="1" x="84.81" y="371.84" width="143.13" height="143.13" fill="#ea5324"/>
+      </svg>
+      <div class="lockup__wm"><b>Sub</b>Q</div>
+    </div>
+    <div class="tagline" data-tagline>Efficiency is Intelligence</div>
+  </div>
+  <div class="hint">click to replay</div>
+
+<script>
+const COLORS = ['#fee235', '#ea5324', '#2f499e', '#3f7d3c', '#888888', '#111111', '#F4F1EC'];
+const TIMING = { hold: .12, spread: .6, jitter: .18, after: 1 };
+
+function makeCells(seed) {
+  let t = seed;
+  const next = () => {
+    t = (t + 1831565813) | 0;
+    let s = Math.imul(t ^ (t >>> 15), 1 | t);
+    s = (s + Math.imul(s ^ (s >>> 7), 61 | s)) ^ s;
+    return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+  };
+  const cols = 20;
+  const out = [];
+  for (let i = 0; i < cols * 30; i++) {
+    let c;
+    do { c = Math.floor(next() * COLORS.length); }
+    while (c === out[i - 1] || c === out[i - cols]);
+    out.push(c);
+  }
+  return out;
+}
+
+function runIntro() {
+  const reveal = document.querySelector('[data-sq-reveal]');
+  const lockup = document.querySelector('[data-lockup]');
+  const tagline = document.querySelector('[data-tagline]');
+  const hint = document.querySelector('.hint');
+  const symbol = document.querySelector('[data-symbol-cycle]');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  reveal.classList.remove('is-done');
+  reveal.innerHTML = makeCells(20261120).map((c) => `<i style="background:${COLORS[c]}"></i>`).join('');
+
+  lockup.getAnimations().forEach((a) => a.cancel());
+  tagline.getAnimations().forEach((a) => a.cancel());
+  hint.style.opacity = '';
+
+  if (reduced) {
+    reveal.classList.add('is-done');
+    lockup.style.opacity = 1;
+    tagline.style.opacity = 1;
+    return;
+  }
+
+  document.body.classList.add('has-sq-intro');
+
+  const cols = innerWidth <= 700 ? 10 : 20;
+  const size = innerWidth / cols;
+  const rows = Math.ceil(innerHeight / size);
+  const cx = (cols - 1) / 2;
+  const cy = (rows - 1) / 2;
+  const maxR = Math.hypot(cx, cy) || 1;
+
+  let last = 0;
+  Array.from(reveal.children).forEach((cell, i) => {
+    cell.getAnimations().forEach((a) => a.cancel());
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    if (row >= rows) return;
+    const delay = TIMING.hold + (Math.hypot(col - cx, (row - cy) * 1.15) / maxR) * TIMING.spread + Math.random() * TIMING.jitter;
+    last = Math.max(last, delay);
+    cell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: delay * 1000, fill: 'forwards' });
+  });
+
+  const settle = (last + 0.1) * 1000;
+  setTimeout(() => reveal.classList.add('is-done'), settle);
+
+  const ease = 'cubic-bezier(.25,1,.5,1)';
+  lockup.animate(
+    [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 600, delay: (last + TIMING.after) * 1000, easing: ease, fill: 'backwards' }
+  ).finished.then(() => { lockup.style.opacity = 1; });
+  tagline.animate(
+    [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 700, delay: (last + TIMING.after + 0.25) * 1000, easing: ease, fill: 'backwards' }
+  ).finished.then(() => { tagline.style.opacity = 1; });
+
+  setTimeout(() => document.body.classList.add('started'), (last + TIMING.after + 0.8) * 1000);
+
+  clearTimeout(shuffleTimeout);
+  clearInterval(shuffleInterval);
+  const corners = Array.from(symbol.querySelectorAll('[data-corner]'));
+  corners.forEach((c) => { c.style.fill = ''; });
+  const fills = corners.map((c) => c.getAttribute('fill') ?? '');
+  const shuffle = () => {
+    const a = Math.floor(Math.random() * 4);
+    const b = (a + 1 + Math.floor(Math.random() * 3)) % 4;
+    [fills[a], fills[b]] = [fills[b], fills[a]];
+    corners[a].style.fill = fills[a];
+    corners[b].style.fill = fills[b];
+  };
+  shuffleTimeout = setTimeout(() => {
+    shuffleInterval = setInterval(shuffle, 220);
+  }, 2600);
+}
+
+runIntro();
+document.body.addEventListener('click', runIntro);
+</script>
+</body>
+</html>
