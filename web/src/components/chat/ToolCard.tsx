@@ -118,7 +118,7 @@ export function ToolCard({ call }: { call: UiToolCall }) {
     >
       <button type="button" className="tool-card__head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <ToolGlyph name={call.name} />
-        <span className={`tool-badge tool-badge--${badgeKind(call.name)}`} title={toolTitle(call.name)}>
+        <span className="tool-card__name" title={toolTitle(call.name)}>
           {call.name}
         </span>
         {target && <span className="tool-card__target truncate">{target}</span>}
@@ -166,15 +166,6 @@ export function ToolBody({ call }: { call: UiToolCall }) {
 }
 
 type ToolKind = "file" | "shell" | "edit" | "task" | "default";
-
-function badgeKind(name: string): "search" | "term" | "code" | "web" | "agent" | "plain" {
-  if (["read", "glob", "grep", "tool_search"].includes(name)) return "search";
-  if (["shell", "background_run", "background_output", "run_code"].includes(name)) return "term";
-  if (["edit", "write", "multi_edit", "apply_patch"].includes(name)) return "code";
-  if (["web_fetch", "web_search"].includes(name) || name.startsWith("mcp__")) return "web";
-  if (["task", "task_output", "task_list", "task_cancel"].includes(name)) return "agent";
-  return "plain";
-}
 
 function toolKind(name: string): ToolKind {
   switch (name) {

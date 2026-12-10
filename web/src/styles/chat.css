@@ -1187,3 +1187,10 @@
 .message__user-actions {
   gap: 4px;
 }
+.tool-card__name {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-2);
+}
