@@ -141,7 +141,7 @@ export function ChatView({ view, actions }: ViewProps) {
               <Message key={message.id} message={message} />
             ))}
 
-            {streamingActive && (
+            {(streamingActive || running) && (
               <div className="message message--agent chat__streaming" aria-live="polite">
                 <AgentAvatar />
                 <div className="message__body">
