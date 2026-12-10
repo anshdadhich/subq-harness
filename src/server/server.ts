@@ -208,13 +208,30 @@ export class HarnessServer {
       const sessionId = id(ctx);
       const body = await ctx.body<SendMessageInput>();
       if (!body.text || !body.text.trim()) throw new HttpError(400, "text is required");
-      const result = await api.sendMessage(sessionId, body);
-      sendJson(ctx.res, 200, result);
+      try {
+        const result = await api.sendMessage(sessionId, body);
+        sendJson(ctx.res, 200, result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to send message";
+        if (message.includes("not found")) throw new HttpError(404, message, "SESSION_NOT_FOUND");
+        if (message.includes("belongs to")) throw new HttpError(409, message, "SESSION_WORKSPACE_MISMATCH");
+        throw error;
+      }
       return true;
     });
 
     this.router.post("/api/sessions/:id/interrupt", (ctx) => {
       sendJson(ctx.res, 200, { interrupted: api.interrupt(id(ctx)) });
+      return true;
+    });
+
+    this.router.post("/api/sessions/:id/queue/:messageId/steer", (ctx) => {
+      sendJson(ctx.res, 200, { steered: api.steerQueued(id(ctx), ctx.params.messageId ?? "") });
+      return true;
+    });
+
+    this.router.delete("/api/sessions/:id/queue/:messageId", (ctx) => {
+      sendJson(ctx.res, 200, { removed: api.removeQueued(id(ctx), ctx.params.messageId ?? "") });
       return true;
     });
 

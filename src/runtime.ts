@@ -215,8 +215,8 @@ export class HarnessRuntime implements HarnessApi {
 
   listSessions(): SessionSummary[] {
     const summaries = new Map<string, SessionSummary>();
-    const metas = this.store.listSessions(this.store.projectSlug(this.cwd));
-    let openBudget = 12;
+    const metas = this.store.listSessions();
+    let openBudget = 16;
     for (const meta of metas) {
       if (this.sessions.has(meta.id)) continue;
       if (openBudget-- <= 0) break;
@@ -263,6 +263,11 @@ export class HarnessRuntime implements HarnessApi {
     await this.bootReady;
     const session = this.openSession(id);
     if (!session) throw new Error(`Session ${id} not found`);
+    const created = session.all.find((event) => event.type === "session/created");
+    const sessionCwd = created?.type === "session/created" ? created.data.cwd : undefined;
+    if (sessionCwd && path.resolve(sessionCwd) !== this.cwd) {
+      throw new Error(`This session belongs to ${sessionCwd}. Start the harness in that directory to continue it.`);
+    }
     if (!input.text.trim()) throw new Error("Message text is empty");
     this.maybeAutoTitle(session, input.text);
 
@@ -276,6 +281,14 @@ export class HarnessRuntime implements HarnessApi {
   interrupt(id: string): boolean {
     const session = this.openSession(id);
     return session ? this.runner.interrupt(session) : false;
+  }
+
+  steerQueued(id: string, messageId: string): boolean {
+    return this.runner.steerQueued(id, messageId);
+  }
+
+  removeQueued(id: string, messageId: string): boolean {
+    return this.runner.removeQueued(id, messageId);
   }
 
   resolveApproval(
@@ -308,10 +321,14 @@ export class HarnessRuntime implements HarnessApi {
       session.append("session/title", { title: patch.title.trim() });
       this.store.updateMeta(id, { title: patch.title.trim() });
     }
-    if (patch.model !== undefined && patch.model.trim()) {
-      session.append("session/model", { model: patch.model.trim() });
-      this.store.updateMeta(id, { model: patch.model.trim() });
-      this.config.model = patch.model.trim();
+    if (patch.model !== undefined || patch.effort !== undefined) {
+      const projection = projectSession(session.all);
+      const model = patch.model?.trim() || projection.model || this.config.model;
+      const effort = patch.effort ?? projection.effort ?? this.config.reasoningEffort;
+      session.append("session/model", { model, ...(effort ? { effort } : {}) });
+      this.store.updateMeta(id, { model });
+      if (patch.model) this.config.model = model;
+      if (effort) this.config.reasoningEffort = effort;
     }
     if (patch.mode !== undefined) session.append("session/mode", { mode: patch.mode });
     if (patch.permission !== undefined || patch.autonomy !== undefined) {
@@ -471,7 +488,7 @@ export class HarnessRuntime implements HarnessApi {
   async workspaceState(): Promise<WorkspaceState> {
     await this.bootReady;
     const sessions = this.listSessions();
-    const primary = sessions.find((session) => !session.archived);
+    const primary = sessions.find((session) => !session.archived && isSamePath(session.cwd, this.cwd));
     return {
       workspace: { name: path.basename(this.cwd), path: this.cwd },
       config: {
@@ -518,13 +535,15 @@ export class HarnessRuntime implements HarnessApi {
   private summaryOf(session: Session, title: string): SessionSummary {
     const projection = projectSession(session.all);
     const meta = this.store.readMeta(session.id);
+    const live = this.runner.isRunning(session.id);
+    const status = projection.status === "running" && !live ? "idle" : projection.status;
     return {
       id: session.id,
       title: projection.title && projection.title !== "New session" ? projection.title : title,
       model: projection.model || this.config.model,
       cwd: projection.cwd || this.cwd,
       createdAt: meta?.createdAt ?? projection.startedAt ?? Date.now(),
-      status: projection.status,
+      status,
       turnCount: projection.turnCount,
       lastSeq: session.lastSeq,
       tokens: projection.usage.inputTokens + projection.usage.outputTokens,
@@ -581,4 +600,12 @@ export class HarnessRuntime implements HarnessApi {
 
 function ruleContentOf(toolName: string, input: unknown): string {
   return ruleContent(toolName, input);
+}
+
+function isSamePath(a: string, b: string): boolean {
+  const norm = (value: string): string => {
+    const resolved = path.resolve(value).replace(/\\/g, "/").replace(/\/+$/, "");
+    return /^[a-zA-Z]:\//.test(resolved) ? resolved.toLowerCase() : resolved;
+  };
+  return norm(a) === norm(b);
 }

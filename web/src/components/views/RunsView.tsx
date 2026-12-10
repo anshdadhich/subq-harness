@@ -25,6 +25,11 @@ function formatTokens(tokens: number): string {
   return `${(tokens / 1_000_000).toFixed(1)}M`;
 }
 
+function folderName(cwd: string): string {
+  const parts = cwd.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? cwd;
+}
+
 function PlusIcon() {
   return (
     <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
@@ -45,6 +50,7 @@ function SearchIcon() {
 export function RunsView({ view, actions }: ViewProps) {
   const [query, setQuery] = useState("");
   const sessions = view.sessions;
+  const workspacePath = view.workspace?.workspace.path;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -64,7 +70,7 @@ export function RunsView({ view, actions }: ViewProps) {
       <header className="view__head">
         <div className="view__title-group">
           <h2 className="view__title">Runs</h2>
-          <p className="view__sub">Every session in this workspace, including subagent runs.</p>
+          <p className="view__sub">Every session across workspaces, including subagent runs.</p>
         </div>
         <button className="btn btn--primary btn--sm" type="button" onClick={actions.newSession}>
           <PlusIcon />
@@ -139,6 +145,11 @@ export function RunsView({ view, actions }: ViewProps) {
                       </span>
                     ) : null}
                     {session.archived ? <span className="badge">Archived</span> : null}
+                    {workspacePath && session.cwd && session.cwd !== workspacePath ? (
+                      <span className="badge" title={`Belongs to ${session.cwd}`}>
+                        {folderName(session.cwd)}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="run-card__meta">
                     <span className={`badge ${status.badge}`}>{status.label}</span>

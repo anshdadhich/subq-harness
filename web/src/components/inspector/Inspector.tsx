@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { ContextSnapshotView } from "@harness/core/projection";
-import type { ViewProps } from "../../lib/contracts";
-import AutonomySlider from "./AutonomySlider";
+import type { ContextSnapshotView, FileSummary } from "@harness/core/projection";
+import type { FileView, ViewProps } from "../../lib/contracts";
+import AutonomySlider, { EffortControl, PermissionControl } from "./AutonomySlider";
 import Timeline from "./Timeline";
 import "../../styles/inspector.css";
 
@@ -23,6 +23,61 @@ const STATUS_TONES = {
   waiting: "warn",
   error: "danger",
 } as const;
+
+const KIND_LETTERS: Record<FileSummary["kind"], string> = { add: "A", modify: "M", delete: "D" };
+const KIND_LABELS: Record<FileSummary["kind"], string> = { add: "Added", modify: "Modified", delete: "Deleted" };
+
+interface DiffRow {
+  kind: "hunk" | "add" | "del" | "ctx" | "meta";
+  oldNo?: number;
+  newNo?: number;
+  text: string;
+}
+
+interface LoadedFile {
+  status: "loading" | "ready" | "error";
+  touches: number;
+  file?: FileView;
+  error?: string;
+}
+
+function parseDiff(diff: string): DiffRow[] {
+  const rows: DiffRow[] = [];
+  let oldNo = 0;
+  let newNo = 0;
+  let inHunk = false;
+  const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
+  for (const raw of lines) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      oldNo = Number(hunk[1] ?? 0);
+      newNo = Number(hunk[2] ?? 0);
+      inHunk = true;
+      rows.push({ kind: "hunk", text: raw });
+      continue;
+    }
+    if (!inHunk || raw.startsWith("\\")) {
+      rows.push({ kind: "meta", text: raw });
+      continue;
+    }
+    if (raw.startsWith("+")) {
+      rows.push({ kind: "add", newNo, text: raw.slice(1) });
+      newNo += 1;
+    } else if (raw.startsWith("-")) {
+      rows.push({ kind: "del", oldNo, text: raw.slice(1) });
+      oldNo += 1;
+    } else {
+      rows.push({ kind: "ctx", oldNo, newNo, text: raw.startsWith(" ") ? raw.slice(1) : raw });
+      oldNo += 1;
+      newNo += 1;
+    }
+  }
+  return rows;
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function formatClock(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -57,6 +112,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
   const [modelMenu, setModelMenu] = useState(false);
   const modelRowRef = useRef<HTMLDivElement>(null);
+  const changesRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!modelMenu) return;
@@ -91,10 +147,75 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
 
+  const [expandedPath, setExpandedPath] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
+
   const selectModel = (model: string) => {
     setModelMenu(false);
     actions.updateSession({ model });
     actions.toast(`Model set to ${model}`);
+  };
+
+  const loadChange = async (entry: FileSummary) => {
+    setLoaded((prev) => ({ ...prev, [entry.path]: { status: "loading", touches: entry.touches } }));
+    try {
+      const file = await actions.loadFile(entry.path);
+      setLoaded((prev) => ({
+        ...prev,
+        [entry.path]: file
+          ? { status: "ready", touches: entry.touches, file }
+          : { status: "error", touches: entry.touches, error: "The file could not be loaded." },
+      }));
+    } catch (cause) {
+      setLoaded((prev) => ({
+        ...prev,
+        [entry.path]: {
+          status: "error",
+          touches: entry.touches,
+          error: cause instanceof Error ? cause.message : "The file could not be loaded.",
+        },
+      }));
+    }
+  };
+
+  const toggleChange = (entry: FileSummary) => {
+    if (expandedPath === entry.path) {
+      setExpandedPath(null);
+      return;
+    }
+    setExpandedPath(entry.path);
+    const current = loaded[entry.path];
+    if (current && current.status !== "error" && current.touches === entry.touches) return;
+    void loadChange(entry);
+  };
+
+  const copyPatch = (file: FileView) => {
+    const text = file.diff ?? file.content;
+    if (!text) {
+      actions.toast("Nothing to copy");
+      return;
+    }
+    if (!navigator.clipboard) {
+      actions.toast("Clipboard unavailable");
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(
+      () => actions.toast(`Copied ${file.path} to the clipboard`),
+      () => actions.toast("Could not copy to the clipboard"),
+    );
+  };
+
+  const revealApproval = (approvalId: string) => {
+    const marked = Array.from(document.querySelectorAll<HTMLElement>("[data-approval-id]"));
+    const target =
+      marked.find((element) => element.dataset.approvalId === approvalId) ??
+      document.querySelector<HTMLElement>(".chat__dock .approval") ??
+      document.querySelector<HTMLElement>(".approval");
+    target?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+  };
+
+  const scrollToChanges = () => {
+    changesRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   };
 
   const openFile = (path: string) => {
@@ -124,6 +245,11 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
       () => actions.toast("Could not copy transcript"),
     );
   };
+
+  const totals = files.reduce(
+    (acc, entry) => ({ additions: acc.additions + entry.additions, deletions: acc.deletions + entry.deletions }),
+    { additions: 0, deletions: 0 },
+  );
 
   return (
     <>
@@ -199,40 +325,126 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                 )}
               </div>
 
+              <PermissionControl
+                value={projection.permission}
+                onChange={(permission) => actions.updateSession({ permission })}
+              />
+
+              <EffortControl value={projection.effort} onChange={(effort) => actions.updateSession({ effort })} />
+
               <AutonomySlider value={projection.autonomy} onChange={(level) => actions.updateSession({ autonomy: level })} />
             </div>
 
             <ContextBlock context={projection.context} />
 
-            <div className="run-stats">
-              <div className="run-stat">
-                <b>{projection.turnCount}</b>
-                <span>Turns</span>
+            <section className="inspector-section changes" ref={changesRef} aria-label="Changes">
+              <div className="inspector-label">
+                Changes{" "}
+                <span>
+                  {files.length} files · +{totals.additions} −{totals.deletions}
+                </span>
               </div>
-              <div className="run-stat">
-                <b>{files.length}</b>
-                <span>Files</span>
-              </div>
-              <div className={`run-stat${approvals.length > 0 ? " run-stat--warn" : ""}`}>
-                <b>{approvals.length}</b>
-                <span>Approvals</span>
-              </div>
-            </div>
+              {files.length === 0 ? (
+                <p className="inspector-empty">No file changes yet.</p>
+              ) : (
+                <div className="changes__list">
+                  {files.map((entry) => {
+                    const expanded = expandedPath === entry.path;
+                    const state = loaded[entry.path];
+                    return (
+                      <div key={entry.path} className={`changes__item${expanded ? " is-open" : ""}`}>
+                        <button
+                          type="button"
+                          className="changes__row"
+                          onClick={() => toggleChange(entry)}
+                          aria-expanded={expanded}
+                          title={entry.path}
+                        >
+                          <span
+                            className={`changes__kind changes__kind--${entry.kind}`}
+                            aria-label={KIND_LABELS[entry.kind]}
+                          >
+                            {KIND_LETTERS[entry.kind]}
+                          </span>
+                          <span className="changes__path truncate">{entry.path}</span>
+                          <span className="changes__stats num">
+                            <span className="add">+{entry.additions}</span>
+                            <span className="del">−{entry.deletions}</span>
+                          </span>
+                          <svg
+                            className={`icon icon--sm changes__chevron${expanded ? " is-open" : ""}`}
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                          >
+                            <path d="M6.5 4.5 10 8l-3.5 3.5" />
+                          </svg>
+                        </button>
+                        {expanded && (
+                          <div className="changes__body">
+                            {(!state || state.status === "loading") && (
+                              <div className="changes__note" aria-busy="true">
+                                <svg className="spinner spinner--sm" viewBox="0 0 16 16" aria-hidden="true">
+                                  <circle className="spinner__track" cx="8" cy="8" r="6.1" />
+                                  <circle className="spinner__head" cx="8" cy="8" r="6.1" />
+                                </svg>
+                                Loading diff…
+                              </div>
+                            )}
+                            {state?.status === "error" && (
+                              <div className="changes__error">
+                                <span>{state.error}</span>
+                                <button type="button" className="btn btn--sm" onClick={() => void loadChange(entry)}>
+                                  Retry
+                                </button>
+                              </div>
+                            )}
+                            {state?.status === "ready" && state.file && (
+                              <ChangePreview file={state.file} onCopy={copyPatch} />
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
 
-            <div className="inspector-label">
-              Outputs <span>{files.length + 2}</span>
-            </div>
+            {approvals.length > 0 && (
+              <section className="inspector-section" aria-label="Pending approvals">
+                <div className="inspector-label">
+                  Pending approvals <span>{approvals.length}</span>
+                </div>
+                <div className="run-rows">
+                  {approvals.map((approval) => (
+                    <button
+                      key={approval.approvalId}
+                      type="button"
+                      className="inspector-row approval-row"
+                      onClick={() => revealApproval(approval.approvalId)}
+                      title={approval.summary}
+                    >
+                      <ShieldIcon />
+                      <span className="approval-row__tool">{approval.toolName}</span>
+                      <span className="grow truncate approval-row__summary">{approval.summary}</span>
+                      <ChevronRightIcon />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <Timeline view={view} actions={actions} onOpenFile={openFile} />
+
+            <div className="inspector-label">Outputs</div>
             <div className="run-rows">
-              {files.map((file) => (
-                <button key={file.path} className="inspector-row" onClick={() => openFile(file.path)} title={file.path}>
-                  <FileIcon />
-                  <span className="grow truncate">{file.path}</span>
-                  <span className="inspector-row__value run-file-meta">
-                    <span className="add">+{file.additions}</span>
-                    <span className="del">−{file.deletions}</span>
-                  </span>
-                </button>
-              ))}
+              <button className="inspector-row" onClick={scrollToChanges}>
+                <FileIcon />
+                <span>Files</span>
+                <span className="inspector-row__value">
+                  <span>{files.length} changed</span>
+                </span>
+              </button>
               <button className="inspector-row" onClick={copyTranscript}>
                 <DownloadIcon />
                 <span>Transcript</span>
@@ -250,8 +462,6 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                 </span>
               </div>
             </div>
-
-            <Timeline view={view} actions={actions} onOpenFile={openFile} />
           </div>
         ) : (
           <div className="empty">
@@ -264,6 +474,45 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
         )}
       </aside>
     </>
+  );
+}
+
+function ChangePreview({ file, onCopy }: { file: FileView; onCopy(file: FileView): void }) {
+  const rows = file.diff ? parseDiff(file.diff) : [];
+  return (
+    <div className="changes__preview">
+      <div className="changes__preview-head">
+        <span className="changes__preview-path truncate">{file.path}</span>
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon btn--sm"
+          onClick={() => onCopy(file)}
+          aria-label="Copy patch"
+          title="Copy patch"
+        >
+          <CopyIcon />
+        </button>
+      </div>
+      {file.diff ? (
+        <div className="diff changes__diff">
+          <div className="diff__code">
+            {rows.map((row, index) => (
+              <div key={index} className={`diff__line${row.kind === "meta" ? " is-meta" : ` is-${row.kind}`}`}>
+                <span className="diff__ln">
+                  {row.kind === "add" ? row.newNo : row.kind === "del" ? row.oldNo : row.kind === "ctx" ? row.newNo : ""}
+                </span>
+                <span className="diff__sign">
+                  {row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "ctx" ? " " : ""}
+                </span>
+                <span className="diff__text">{row.text || " "}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <pre className="changes__raw">{file.content || "(empty file)"}</pre>
+      )}
+    </div>
   );
 }
 
@@ -345,6 +594,14 @@ function ChevronIcon() {
   );
 }
 
+function ChevronRightIcon() {
+  return (
+    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6.5 4.5 10 8l-3.5 3.5" />
+    </svg>
+  );
+}
+
 function FileIcon() {
   return (
     <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -367,6 +624,24 @@ function AgentsIcon() {
     <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
       <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 1.8 13 3.6v3.9c0 3.1-2 5.6-5 6.7-3-1.1-5-3.6-5-6.7V3.6L8 1.8Z" />
+      <path d="M8 6v2.6M8 10.6v.4" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+      <path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" />
     </svg>
   );
 }

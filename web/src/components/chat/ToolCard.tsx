@@ -102,7 +102,9 @@ export function ToolCard({ call }: { call: UiToolCall }) {
   const deletions = metaNumber(call.meta, "deletions", "removed", "linesRemoved");
 
   return (
-    <div className={`tool-card${call.status === "error" ? " is-error" : ""}`}>
+    <div
+      className={`tool-card${call.status === "error" ? " is-error" : ""}${call.status === "running" ? " is-running" : ""}`}
+    >
       <button type="button" className="tool-card__head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <ToolGlyph name={call.name} />
         <span className="tool-card__name">{call.name}</span>

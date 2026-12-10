@@ -97,6 +97,14 @@ export function sendMessage(id: string, input: SendMessageInput): Promise<ApiRes
   return request(`/api/sessions/${seg(id)}/messages`, jsonInit("POST", input));
 }
 
+export function steerQueuedMessage(sessionId: string, messageId: string): Promise<ApiResult<{ steered: boolean }>> {
+  return request(`/api/sessions/${seg(sessionId)}/queue/${seg(messageId)}/steer`, { method: "POST" });
+}
+
+export function removeQueuedMessage(sessionId: string, messageId: string): Promise<ApiResult<{ removed: boolean }>> {
+  return request(`/api/sessions/${seg(sessionId)}/queue/${seg(messageId)}`, { method: "DELETE" });
+}
+
 export function interruptSession(id: string): Promise<ApiResult<{ interrupted: boolean }>> {
   return request(`/api/sessions/${seg(id)}/interrupt`, { method: "POST" });
 }

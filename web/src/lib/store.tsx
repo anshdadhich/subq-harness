@@ -87,6 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reconnectingRef = useRef(false);
   const paletteOpenRef = useRef(paletteOpen);
   const inspectorOpenRef = useRef(inspectorOpen);
+  const actionsRef = useRef<AppActions | undefined>(undefined);
   const bootstrapRef = useRef<Promise<string | undefined> | undefined>(undefined);
 
   paletteOpenRef.current = paletteOpen;
@@ -286,6 +287,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (mod && !event.altKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
         setInspectorOpen((prev) => !prev);
+        return;
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        actionsRef.current?.newSession();
         return;
       }
       if (event.key === "Escape") {
@@ -569,8 +575,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  actionsRef.current = actions;
+
   const view = useMemo<AppView>(() => {
     const pendingApproval = state.projection?.approvals[0];
+    const workspacePath = state.workspace?.workspace.path;
+    const sessionCwd = state.detail?.summary.cwd;
     return {
       ...(state.workspace ? { workspace: state.workspace } : {}),
       sessions: state.sessions,
@@ -582,6 +592,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       streaming: state.streaming,
       ...(pendingApproval ? { pendingApproval } : {}),
       loading: state.loading,
+      readOnly: Boolean(workspacePath && sessionCwd && normalizePath(sessionCwd) !== normalizePath(workspacePath)),
       ...(state.error ? { error: state.error } : {}),
     };
   }, [state]);
@@ -613,4 +624,9 @@ export function useApp(): AppContextValue {
   const context = useContext(AppContext);
   if (!context) throw new Error("useApp must be used within AppProvider");
   return context;
+}
+
+function normalizePath(value: string): string {
+  const normalized = value.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^[a-zA-Z]:\//.test(normalized) ? normalized.toLowerCase() : normalized;
 }

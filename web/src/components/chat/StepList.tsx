@@ -18,7 +18,11 @@ function Step({ call }: { call: UiToolCall }) {
   const time = call.status === "running" ? "running" : formatDuration(call.durationMs);
 
   return (
-    <li className={`step${call.status === "running" ? " is-live" : ""}`}>
+    <li
+      className={`step${call.status === "running" ? " is-live" : ""}${call.status === "done" ? " is-done" : ""}${
+        call.status === "error" ? " is-error" : ""
+      }`}
+    >
       <button type="button" className="step__row" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <StepMarker status={call.status} />
         <span className="step__main">

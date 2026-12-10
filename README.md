@@ -13,7 +13,16 @@ Built for the SubQ API (`https://api.subq.ai/v1`, OpenAI-compatible) and enginee
 - **Context engineering.** Prefix-stable prompt assembly, provider-usage-anchored token accounting, checkpoint compaction with a fixed handoff schema, recent-tail retention, and tool-result pruning.
 - **Extensibility.** `SKILL.md` skills with a budgeted catalog, lifecycle hooks (JSON stdin/stdout shell commands), plugins (declarative manifests plus JS activation), project memory, and MCP.
 - **Permissions that fail closed.** allow/ask/deny rules with deny > ask > allow, `ask`/`auto`/`full` modes, an autonomy dial, hard-danger detection, and scoped approvals.
-- **Three surfaces.** Interactive terminal REPL, headless `exec` (text/JSON/stream-JSON), and a full web workspace (chat, tasks, artifacts & diffs, traces, run inspector with an execution timeline, tools, memory, command palette).
+- **Three surfaces.** Interactive terminal REPL, headless `exec` (text/JSON/stream-JSON), and a full web workspace: a project/session sidebar across workspaces, resizable panes, chat with tool cards, tasks, artifacts & diffs, traces, a run inspector with an execution timeline, tools, memory, and a command palette.
+
+## Workspace shell
+
+The web workspace is organized like a real IDE shell:
+
+- **Rail + sidebar** - an icon rail (agents, runs, tools, memory) beside a folder tree of every workspace you have worked in, each expandable into its sessions. Sessions from another project open read-only; the harness refuses to run their tools in the wrong directory.
+- **Resizable panes** - drag the handles between the sidebar, the sheet and the inspector; widths persist per browser.
+- **Inspector** - run status and clock, model, permission and autonomy controls, context breakdown, changed files with inline diffs, pending approvals, and a clickable execution timeline. Toggle it with the panel button or `Ctrl/Cmd+B`.
+- **Composer** - project-memory popover (the `.md` files that feed the prompt), a web-search toggle, file attachments, plan/build mode and the model menu.
 
 ## Quick start
 
@@ -57,7 +66,9 @@ subq doctor                  Check the local setup
 subq config [set k v]        Show or persist configuration
 ```
 
-Useful flags: `--cwd <dir>`, `--model <name>`, `--permission ask|auto|full`, `--autonomy 0-4`, `--session <id>`, `--continue`, `--output-format text|json|stream-json`, `--port`, `--open`.
+Useful flags: `--cwd <dir>`, `--model <name>`, `--permission ask|auto|full`, `--autonomy 0-4`, `--mode build|plan`, `--session <id>`, `--continue`, `--output-format text|json|stream-json`, `--port`, `--open`.
+
+`subq sessions` lists every workspace, and `subq resume <id>` runs in the session's own project directory.
 
 Inside the REPL: `/help`, `/model`, `/mode`, `/permission`, `/autonomy`, `/status`, `/context`, `/compact`, `/fork`, `/rewind`, `/sessions`, `/resume`, `/memory`, `/tools`, `/skills`, `/mcp`, `/tasks`, `/jobs`, `/queue`, `/steer`, `/stop`, `/verbose`, `/cost`, `/export`, `/init`, `/quit`. `!command` runs a shell command; `@path` attaches files to your message.
 
@@ -122,6 +133,8 @@ npm run dev        # terminal client from source
 npm run dev:web    # Vite dev server (proxies /api to :3080)
 npm run typecheck  # tsc for runtime and web
 npm run lint       # eslint
+npm test           # invariant tests
+npm run smoke:web  # render the whole web app tree without a browser
 npm run build      # runtime + web bundle
 ```
 

@@ -67,7 +67,7 @@ export type SessionEvent =
       forkedFrom?: { sessionId: string; seq: number };
     }>
   | EventEnvelope<"session/title", { title: string }>
-  | EventEnvelope<"session/model", { model: string }>
+  | EventEnvelope<"session/model", { model: string; effort?: string }>
   | EventEnvelope<"session/mode", { mode: AgentMode }>
   | EventEnvelope<"session/permission", { permission: PermissionMode; autonomy?: AutonomyLevel }>
   | EventEnvelope<"session/rewind", { toSeq: number }>

@@ -44,6 +44,7 @@ export interface HarnessConfig {
   autonomy: AutonomyLevel;
   maxSteps: number;
   temperature?: number;
+  reasoningEffort?: string;
   maxRetries: number;
   mcpServers: Record<string, McpServerConfig>;
   hooks: HooksConfig;
@@ -69,6 +70,7 @@ interface RawConfig {
   autonomy?: AutonomyLevel;
   maxSteps?: number;
   temperature?: number;
+  reasoningEffort?: string;
   maxRetries?: number;
   mcpServers?: Record<string, McpServerConfig>;
   hooks?: HooksConfig;
@@ -98,7 +100,7 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
   const apiKey = merged.SUBQ_API_KEY ?? merged.api_key ?? merged.OPENAI_API_KEY ?? raw.apiKey ?? "";
   const baseUrl = trimSlash(merged.SUBQ_BASE_URL ?? merged.base_url ?? raw.baseUrl ?? "https://api.subq.ai/v1");
   const model = merged.SUBQ_MODEL ?? raw.model ?? "subq-savant-latest";
-  const contextWindow = numberOr(merged.SUBQ_CONTEXT_WINDOW, raw.contextWindow, 200_000);
+  const contextWindow = numberOr(merged.SUBQ_CONTEXT_WINDOW, raw.contextWindow, 4_194_304);
   const maxOutputTokens = numberOr(merged.SUBQ_MAX_OUTPUT_TOKENS, raw.maxOutputTokens, 32_000);
   const webPort = numberOr(merged.SUBQ_PORT, raw.web?.port, 3080);
 
@@ -129,6 +131,7 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
     ...(merged.SUBQ_MODEL_COMPACT ?? raw.compactionModel ? { compactionModel: merged.SUBQ_MODEL_COMPACT ?? raw.compactionModel } : {}),
     ...(merged.SUBQ_MODEL_SUBAGENT ?? raw.subagentModel ? { subagentModel: merged.SUBQ_MODEL_SUBAGENT ?? raw.subagentModel } : {}),
     ...(raw.temperature !== undefined ? { temperature: raw.temperature } : {}),
+    ...((merged.SUBQ_REASONING_EFFORT ?? raw.reasoningEffort) ? { reasoningEffort: String(merged.SUBQ_REASONING_EFFORT ?? raw.reasoningEffort) } : {}),
   };
   return { ...config, ...overrides };
 }

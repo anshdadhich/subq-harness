@@ -216,8 +216,8 @@
   gap: 7px;
   min-width: 0;
   max-width: 100%;
-  height: 26px;
-  padding: 0 9px 0 4px;
+  height: 28px;
+  padding: 0 3px 0 10px;
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--shadow-control);
@@ -229,9 +229,78 @@
   height: 18px;
 }
 
+.chat__queue-text {
+  min-width: 0;
+  max-width: 260px;
+}
+
 .chat__queue-count {
   flex: none;
   color: var(--text-3);
+}
+
+.chat__queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  margin-left: 2px;
+}
+
+.chat__queue-steer {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  color: var(--running-ink);
+  font-size: var(--fs-2xs);
+  font-weight: 550;
+}
+
+.chat__queue-steer:hover:not(:disabled) {
+  background: var(--running-soft);
+}
+
+.chat__queue-steer:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.chat__queue-remove {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.chat__queue-remove:hover {
+  background: var(--well-hover);
+  color: var(--text);
+}
+
+.chat__queue-remove .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.chat__working {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 14px 36px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.composer__send-mode {
+  margin-left: 2px;
+}
+
+.composer__send-mode > button {
+  padding: 0 9px;
+  font-size: var(--fs-xs);
 }
 
 .message--user .message__bubble {
@@ -836,128 +905,6 @@
   min-width: 16px;
   padding: 0 4px;
   font-size: var(--fs-2xs);
-}
-
-.composer .composer__input {
-  max-height: 190px;
-  overflow-y: auto;
-}
-
-.composer__attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 12px 0;
-}
-
-.composer__attachment {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  height: 24px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--well);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-}
-
-.composer__attachment > .icon {
-  width: 11px;
-  height: 11px;
-  flex: none;
-  color: var(--text-3);
-}
-
-.composer__attachment button {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  border-radius: var(--radius-xs);
-  color: var(--text-3);
-}
-
-.composer__attachment button:hover {
-  background: var(--well-hover);
-  color: var(--text);
-}
-
-.composer__attachment button .icon {
-  width: 10px;
-  height: 10px;
-}
-
-.composer__pill.is-active {
-  background: var(--well-hover);
-}
-
-.composer__mode {
-  margin-left: 2px;
-}
-
-.composer__model {
-  max-width: 200px;
-}
-
-.composer__model span {
-  min-width: 0;
-}
-
-.composer__hint {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 0 14px 8px;
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-
-.composer__hint kbd {
-  height: 15px;
-  min-width: 15px;
-  padding: 0 4px;
-  font-size: var(--fs-2xs);
-}
-
-.composer__menu {
-  position: absolute;
-  left: 8px;
-  bottom: calc(100% + 8px);
-  z-index: var(--z-menu);
-  width: min(300px, calc(100vw - 32px));
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.composer__menu--right {
-  left: auto;
-  right: 8px;
-}
-
-.composer__pop-empty {
-  padding: 8px 10px 10px;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-}
-
-.composer__memory-item {
-  height: auto;
-  min-height: 32px;
-  align-items: center;
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-.composer__memory-text {
-  min-width: 0;
-  max-width: 210px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ctl:disabled {

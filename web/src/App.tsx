@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useApp } from "./lib/store";
+import { useResizable } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
-import { Titlebar } from "./components/Titlebar";
+import { Sidebar } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { ChatView } from "./components/chat/ChatView";
 import { Composer } from "./components/chat/Composer";
@@ -40,10 +42,38 @@ export default function App() {
     setPaletteOpen,
     inspectorOpen,
     setInspectorOpen,
-    narrow,
   } = useApp();
+
+  const left = useResizable({ key: "left", initial: 268, min: 216, max: 420 });
+  const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      const stored = window.localStorage.getItem("subq:sidebar");
+      if (stored === "open" || stored === "closed") return stored === "open";
+    } catch {
+      // Fall through to the viewport default.
+    }
+    return window.innerWidth > 840;
+  });
+  const [compact, setCompact] = useState<boolean>(() => window.matchMedia("(max-width: 840px)").matches);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 840px)");
+    const onChange = (): void => setCompact(query.matches);
+    onChange();
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("subq:sidebar", sidebarOpen ? "open" : "closed");
+    } catch {
+      // Persisting the layout is a convenience.
+    }
+  }, [sidebarOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -63,11 +93,20 @@ export default function App() {
 
   const page = workspacePage ?? "agents";
   const showSheet = page === "agents";
-  const workspaceName = view.workspace?.workspace.name ?? "Workspace";
   const sessionTitle = view.projection?.title ?? view.detail?.summary.title ?? "New session";
   const pendingCount = view.projection?.approvals.length ?? 0;
   const taskCount = view.projection?.todos.length ?? 0;
   const fileCount = view.projection?.files.length ?? 0;
+  const status = view.projection?.status ?? "idle";
+
+  const style = useMemo(
+    () =>
+      ({
+        "--left-w": `${left.size}px`,
+        "--right-w": `${right.size}px`,
+      }) as CSSProperties,
+    [left.size, right.size],
+  );
 
   const share = (): void => {
     const url = window.location.href;
@@ -107,53 +146,58 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
-      <Titlebar
-        view={view}
-        actions={actions}
-        section={section}
-        onSection={onSection}
-        onWorkspacePage={onWorkspacePage}
-        workspacePage={workspacePage}
-        onOpenPalette={() => setPaletteOpen(true)}
-        onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
-        inspectorOpen={inspectorOpen}
-      />
+    <div
+      className={`app-shell${sidebarOpen ? " is-sidebar-open" : " app-shell--no-left"}`}
+      style={style}
+    >
+      {sidebarOpen ? (
+        <Sidebar
+          view={view}
+          actions={actions}
+          page={page}
+          onPage={onWorkspacePage}
+          section={section}
+          onSection={onSection}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
+          inspectorOpen={inspectorOpen}
+          onClose={() => setSidebarOpen(false)}
+        />
+      ) : null}
 
-      <main className={`stage${inspectorOpen ? " is-drawer-open" : " stage--solo"}`}>
+      {sidebarOpen ? (
+        <div
+          className="resizer resizer--left"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          onPointerDown={left.onPointerDown}
+          onDoubleClick={left.reset}
+        />
+      ) : null}
+
+      <main className={`stage${inspectorOpen ? "" : " stage--solo"}`}>
         <section className="sheet" aria-label="Workspace sheet">
           <header className="sheet__head">
-            <div className="crumb">
+            <div className="sheet__lead">
               <button
                 type="button"
-                className="crumb__item"
-                aria-label={`Workspace ${workspaceName}`}
-                onClick={() => onWorkspacePage("agents")}
+                className="btn btn--ghost btn--icon"
+                aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+                aria-pressed={sidebarOpen}
+                onClick={() => setSidebarOpen(!sidebarOpen)}
               >
-                <svg className="icon icon--md" aria-hidden="true">
-                  <use href="#i-folder" />
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-menu" />
                 </svg>
-                <span className="crumb__label">{workspaceName}</span>
               </button>
-              <span className="crumb__sep" aria-hidden="true">
-                /
-              </span>
-              <button
-                type="button"
-                className="crumb__item is-current"
-                aria-label="Switch session"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <span className="tile" aria-hidden="true">
-                  <svg className="icon">
-                    <use href="#i-agents" />
-                  </svg>
+              <div className="sheet__title">
+                <span className="sheet__title-text truncate">{sessionTitle}</span>
+                <span className={`status-pill status-pill--${status}`}>
+                  <i aria-hidden="true" />
+                  {status}
                 </span>
-                <span className="crumb__label">{sessionTitle}</span>
-                <svg className="icon icon--sm" aria-hidden="true">
-                  <use href="#i-down" />
-                </svg>
-              </button>
+              </div>
             </div>
 
             {showSheet ? (
@@ -179,6 +223,27 @@ export default function App() {
             )}
 
             <div className="sheet__actions">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Toggle inspector"
+                aria-pressed={inspectorOpen}
+                onClick={() => setInspectorOpen(!inspectorOpen)}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-panel-right" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                aria-label="Session history"
+                onClick={() => onWorkspacePage("runs")}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-clock" />
+                </svg>
+              </button>
               <button type="button" className="btn btn--ghost btn--icon" aria-label="Share workspace link" onClick={share}>
                 <svg className="icon" aria-hidden="true">
                   <use href="#i-share" />
@@ -199,68 +264,37 @@ export default function App() {
                 </button>
                 {menuOpen ? (
                   <div className="menu sheet-menu" role="menu" aria-label="Session options">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu__item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        actions.forkSession();
-                      }}
-                    >
+                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.forkSession(); }}>
                       Fork session
-                      <svg className="icon icon--md" aria-hidden="true">
-                        <use href="#i-fork" />
-                      </svg>
+                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-fork" /></svg>
                     </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu__item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        actions.archiveSession();
-                      }}
-                    >
+                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.archiveSession(); }}>
                       Archive session
-                      <svg className="icon icon--md" aria-hidden="true">
-                        <use href="#i-file" />
-                      </svg>
+                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-file" /></svg>
                     </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu__item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        copySessionId();
-                      }}
-                    >
+                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); copySessionId(); }}>
                       Copy session ID
-                      <svg className="icon icon--md" aria-hidden="true">
-                        <use href="#i-copy" />
-                      </svg>
+                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-copy" /></svg>
                     </button>
                     <div className="menu__sep" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="menu__item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void actions.refresh();
-                      }}
-                    >
+                    <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); void actions.refresh(); }}>
                       Refresh
-                      <svg className="icon icon--md" aria-hidden="true">
-                        <use href="#i-clock" />
-                      </svg>
+                      <svg className="icon icon--md" aria-hidden="true"><use href="#i-clock" /></svg>
                     </button>
                   </div>
                 ) : null}
               </div>
             </div>
           </header>
+
+          {view.readOnly ? (
+            <div className="readonly-banner" role="status">
+              <svg className="icon" aria-hidden="true"><use href="#i-alert" /></svg>
+              <span>
+                This session belongs to <b>{view.detail?.summary.cwd}</b>. Open that folder to continue it; you can still read it here.
+              </span>
+            </div>
+          ) : null}
 
           <div className="view-pane">{renderBody()}</div>
 
@@ -271,16 +305,27 @@ export default function App() {
           ) : null}
         </section>
 
-        {narrow ? (
+        {inspectorOpen ? (
           <div
-            className={`drawer-backdrop${inspectorOpen ? " is-open" : ""}`}
-            aria-hidden="true"
-            onClick={() => setInspectorOpen(false)}
+            className="resizer resizer--right"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize inspector"
+            onPointerDown={right.onPointerDown}
+            onDoubleClick={right.reset}
           />
         ) : null}
 
-        <Inspector view={view} actions={actions} />
+        <Inspector view={view} actions={actions} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
       </main>
+
+      {sidebarOpen && compact ? (
+        <div
+          className="drawer-backdrop is-open"
+          aria-hidden="true"
+          onClick={() => setSidebarOpen(false)}
+        />
+      ) : null}
 
       <CommandPalette
         open={paletteOpen}
@@ -295,3 +340,4 @@ export default function App() {
     </div>
   );
 }
+

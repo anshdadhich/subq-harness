@@ -1,0 +1,429 @@
+.message__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.message__copy {
+  display: inline-flex;
+}
+
+.message__copy-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  opacity: 0.65;
+}
+
+.message__copy:hover .message__copy-btn,
+.message__copy:focus-within .message__copy-btn {
+  opacity: 1;
+}
+
+.message__copy .tip__content {
+  bottom: calc(100% + 4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .message {
+    animation: motion-message-in 180ms var(--ease-out) both;
+  }
+
+  .chat__streaming .md > :last-child::after {
+    animation: motion-caret 1s steps(2, jump-none) infinite;
+  }
+
+  .view-pane > * {
+    animation: motion-view-in 180ms var(--ease-out) both;
+  }
+
+  .step-list > .step {
+    animation: motion-step-in 200ms var(--ease-out) both;
+  }
+
+  .step-list .step:not(:last-child)::after {
+    transform-origin: 50% 0;
+    animation: motion-line-y 260ms var(--ease-out) both;
+  }
+
+  .step .node {
+    animation: motion-pop 240ms var(--ease-out) both;
+  }
+
+  .step.is-live .spinner {
+    border-radius: 50%;
+    animation:
+      spin 1.3s linear infinite,
+      motion-ring 1.8s var(--ease-out) infinite;
+  }
+
+  .checks {
+    animation: motion-reveal 180ms var(--ease-out) both;
+  }
+
+  .checks li {
+    animation: motion-step-in 180ms var(--ease-out) both;
+  }
+
+  .checks li:nth-child(2) {
+    animation-delay: 50ms;
+  }
+
+  .step__body,
+  .tool-card__body,
+  .reasoning__body {
+    transform-origin: top;
+    animation: motion-reveal 190ms var(--ease-out) both;
+  }
+
+  .tool-card {
+    animation: motion-step-in 200ms var(--ease-out) both;
+  }
+
+  .tool-card__chevron {
+    transition: transform 180ms var(--ease);
+  }
+
+  .tool-card.is-running .dots i {
+    animation-duration: 1s;
+  }
+
+  .tool-running .dots {
+    animation: motion-reveal 220ms var(--ease-out) both;
+  }
+
+  .tab {
+    transition:
+      color 160ms var(--ease),
+      border-color 160ms var(--ease);
+  }
+
+  .tab.is-active {
+    animation: motion-tab-in 200ms var(--ease-out) both;
+  }
+
+  .seg > button {
+    transition:
+      color 160ms var(--ease),
+      background-color 160ms var(--ease),
+      box-shadow 160ms var(--ease),
+      transform 160ms var(--ease);
+  }
+
+  .seg > button:active {
+    transform: scale(0.97);
+  }
+
+  .seg > button.is-active {
+    animation: motion-pill-in 200ms var(--ease-out) both;
+  }
+
+  .approval {
+    animation: motion-approval-in 260ms var(--ease-out) both;
+  }
+
+  .approval__icon {
+    animation: motion-pop 260ms var(--ease-out) both;
+  }
+
+  .approval__reason {
+    animation: motion-reveal 220ms var(--ease-out) both;
+  }
+
+  .chat__dock {
+    animation: motion-dock-in 180ms var(--ease-out) both;
+  }
+
+  .chat__queue-chip {
+    animation: motion-slide-in 180ms var(--ease-out) both;
+  }
+
+  .toast {
+    animation: motion-toast-in 220ms var(--ease-out) both;
+  }
+
+  .bell-dot {
+    animation: motion-bell 2.4s var(--ease-out) infinite;
+  }
+
+  .timeline__segment {
+    transform-origin: left center;
+    animation: motion-line-x 220ms var(--ease-out) both;
+  }
+
+  .timeline__event {
+    transition:
+      background var(--dur-fast),
+      box-shadow var(--dur-fast),
+      transform 140ms var(--ease);
+    animation: motion-marker-in 200ms var(--ease-out) both;
+  }
+
+  .timeline__event:hover {
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+
+  .timeline__event.is-bar:hover {
+    transform: translateY(-50%) scaleY(1.2);
+  }
+
+  .timeline__band {
+    transition:
+      left 240ms var(--ease),
+      width 240ms var(--ease);
+  }
+
+  .timeline__now {
+    transition: left 240ms var(--ease);
+  }
+
+  .timeline__probe,
+  .timeline__readout {
+    transition:
+      transform 70ms var(--ease),
+      opacity 120ms var(--ease);
+  }
+
+  .timeline__lane:hover .timeline__lane-label {
+    color: var(--text);
+  }
+
+  .session {
+    position: relative;
+    transition:
+      background 150ms var(--ease),
+      color 150ms var(--ease),
+      box-shadow 150ms var(--ease);
+  }
+
+  .session.is-active::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    width: 2px;
+    height: 12px;
+    margin-top: -6px;
+    border-radius: 1px;
+    background: var(--ink);
+    animation: motion-indicator-in 200ms var(--ease-out) both;
+  }
+
+  .session.is-active .dot {
+    animation: motion-pop 240ms var(--ease-out) both;
+  }
+
+  .new-chat .icon {
+    transition: transform 200ms var(--ease);
+  }
+
+  .new-chat:hover .icon {
+    transform: rotate(90deg) scale(1.08);
+  }
+
+  .new-chat:active {
+    transform: translateY(0.5px);
+  }
+
+  .project__chev {
+    transition: transform 180ms var(--ease);
+  }
+
+  .project__row:hover .project__chev:not(.is-open) {
+    transform: translateX(1px);
+  }
+
+  .send {
+    transition:
+      transform 140ms var(--ease),
+      filter 140ms var(--ease),
+      box-shadow 180ms var(--ease);
+  }
+
+  .send:hover:not(:disabled) {
+    box-shadow:
+      var(--shadow-ink),
+      0 0 0 3px var(--running-soft);
+  }
+
+  .send:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  .message__copy-btn {
+    transition:
+      opacity 150ms var(--ease),
+      background 150ms var(--ease),
+      color 150ms var(--ease);
+  }
+
+  .message__copy-btn .icon {
+    transition: transform 160ms var(--ease);
+  }
+
+  .message__copy-btn:active .icon {
+    transform: scale(0.82);
+  }
+
+  .message__copy-btn.is-copied .icon {
+    animation: motion-pop 240ms var(--ease-out) both;
+  }
+}
+
+@keyframes motion-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes motion-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes motion-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes motion-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes motion-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--running-soft);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@keyframes motion-line-y {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+}
+
+@keyframes motion-line-x {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes motion-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-tab-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(1px);
+  }
+}
+
+@keyframes motion-pill-in {
+  from {
+    transform: scale(0.96);
+  }
+}
+
+@keyframes motion-approval-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0 0 0 var(--live-soft),
+      0 10px 26px -18px var(--live);
+  }
+  55% {
+    opacity: 1;
+    transform: none;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0 0 5px var(--live-soft),
+      0 10px 26px -18px var(--live);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0 0 0 transparent,
+      0 10px 26px -18px var(--live);
+  }
+}
+
+@keyframes motion-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes motion-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@keyframes motion-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes motion-bell {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--live-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@keyframes motion-marker-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-indicator-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+}

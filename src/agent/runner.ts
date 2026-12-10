@@ -66,6 +66,26 @@ export class SessionRunner {
     this.notify(sessionId, state);
   }
 
+  steerQueued(sessionId: string, messageId: string): boolean {
+    const state = this.states.get(sessionId);
+    const item = state?.queue.find((entry) => entry.id === messageId);
+    if (!state || !item || !state.loop?.isRunning) return false;
+    state.loop.steer(item.text);
+    state.queue = state.queue.filter((entry) => entry.id !== messageId);
+    this.notify(sessionId, state);
+    return true;
+  }
+
+  removeQueued(sessionId: string, messageId: string): boolean {
+    const state = this.states.get(sessionId);
+    if (!state) return false;
+    const before = state.queue.length;
+    state.queue = state.queue.filter((entry) => entry.id !== messageId || entry.status === "running");
+    const removed = state.queue.length !== before;
+    if (removed) this.notify(sessionId, state);
+    return removed;
+  }
+
   async wait(sessionId: string): Promise<void> {
     const state = this.states.get(sessionId);
     if (state) await state.done;

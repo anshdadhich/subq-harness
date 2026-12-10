@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../lib/contracts";
+import { removeQueuedMessage, steerQueuedMessage } from "../../lib/api";
 import { ApprovalCard } from "./ApprovalCard";
 import { AgentAvatar, Markdown, Message, Reasoning } from "./Message";
 import { prefillComposer } from "./Composer";
@@ -40,7 +41,24 @@ export function ChatView({ view, actions }: ViewProps) {
   const approval = view.pendingApproval;
   const streamingActive = view.streaming.active;
   const streamingText = view.streaming.text;
-  const empty = messages.length === 0 && !streamingActive;
+  const running = streamingActive || view.projection?.status === "running";
+  const empty = messages.length === 0 && !streamingActive && !running;
+
+  const steerMessage = (messageId: string) => {
+    const sessionId = view.activeSessionId;
+    if (!sessionId) return;
+    void steerQueuedMessage(sessionId, messageId).then((result) => {
+      if (!result.ok) actions.toast(result.error ?? "Failed to steer message");
+    });
+  };
+
+  const removeMessage = (messageId: string) => {
+    const sessionId = view.activeSessionId;
+    if (!sessionId) return;
+    void removeQueuedMessage(sessionId, messageId).then((result) => {
+      if (!result.ok) actions.toast(result.error ?? "Failed to remove message");
+    });
+  };
 
   const onScroll = () => {
     const element = scrollRef.current;
@@ -62,6 +80,7 @@ export function ChatView({ view, actions }: ViewProps) {
     view.streaming.reasoning,
     queue.length,
     approval?.approvalId,
+    running,
   ]);
 
   useLayoutEffect(() => {
@@ -115,6 +134,13 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
+            {running && !streamingActive && (
+              <div className="chat__working" aria-live="polite">
+                <Spinner />
+                <span>Working…</span>
+              </div>
+            )}
+
             {(queue.length > 0 || approval || !atBottom) && (
               <div className="chat__dock">
                 {!atBottom && (
@@ -128,15 +154,36 @@ export function ChatView({ view, actions }: ViewProps) {
                 {queue.length > 0 && (
                   <div className="chat__queue" aria-label="Queued messages">
                     {queue.map((item) => (
-                      <span className="chat__queue-chip" key={item.id} title={item.text}>
-                        <span className={`badge ${item.status === "running" ? "badge--live" : "badge--warn"}`}>
-                          {item.status}
+                      <div className="chat__queue-chip" key={item.id}>
+                        {item.status === "running" && <span className="badge badge--live">running</span>}
+                        <span className="chat__queue-text truncate" title={item.text}>
+                          {item.text}
                         </span>
-                        <span className="truncate">{item.text}</span>
                         {item.attachments && item.attachments.length > 0 && (
                           <span className="chat__queue-count">+{item.attachments.length}</span>
                         )}
-                      </span>
+                        <span className="chat__queue-actions">
+                          <button
+                            type="button"
+                            className="chat__queue-steer"
+                            aria-label={`Steer queued message: ${item.text}`}
+                            disabled={!running}
+                            onClick={() => steerMessage(item.id)}
+                          >
+                            Steer
+                          </button>
+                          <button
+                            type="button"
+                            className="chat__queue-remove"
+                            aria-label={`Remove queued message: ${item.text}`}
+                            onClick={() => removeMessage(item.id)}
+                          >
+                            <svg className="icon" aria-hidden="true">
+                              <use href="#i-close" />
+                            </svg>
+                          </button>
+                        </span>
+                      </div>
                     ))}
                   </div>
                 )}

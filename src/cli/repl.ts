@@ -306,6 +306,15 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
         }
         break;
       }
+      case "effort": {
+        if (argument) {
+          runtime.updateSession(active.id, { effort: argument });
+          print(style.gray(`reasoning effort → ${argument}`));
+        } else {
+          print(style.gray(`effort: ${projection().effort ?? runtime.config.reasoningEffort ?? "default"} (low | medium | high)`));
+        }
+        break;
+      }
       case "status": {
         const p = projection();
         print(heading("status"));
@@ -560,6 +569,7 @@ const COMMANDS: [string, string][] = [
   ["/mode [build|plan]", "Show or switch build/plan mode"],
   ["/permission [mode]", "ask, auto, or full access"],
   ["/autonomy [0-4]", "How much runs without asking"],
+  ["/effort [level]", "Reasoning effort: low, medium, high"],
   ["/status", "Session summary"],
   ["/context", "Context window breakdown"],
   ["/compact", "Summarize history to free context"],

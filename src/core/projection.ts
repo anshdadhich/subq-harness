@@ -98,6 +98,7 @@ export interface SessionProjection {
   id: string;
   title: string;
   model: string;
+  effort?: string;
   mode: "build" | "plan";
   permission: "ask" | "auto" | "full";
   autonomy: number;
@@ -173,6 +174,7 @@ export function projectSession(events: readonly SessionEvent[]): SessionProjecti
         break;
       case "session/model":
         projection.model = event.data.model;
+        if (event.data.effort !== undefined) projection.effort = event.data.effort;
         break;
       case "session/mode":
         projection.mode = event.data.mode;

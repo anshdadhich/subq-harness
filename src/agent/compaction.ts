@@ -114,7 +114,7 @@ async function summarizeInChunks(
   budget: ContextBudget,
   signal: AbortSignal,
 ): Promise<string | undefined> {
-  const chunkBudget = Math.max(8_000, Math.floor(budget.window * 0.45));
+  const chunkBudget = Math.max(8_000, Math.min(Math.floor(budget.window * 0.45), 200_000));
   const chunks: ChatMessage[][] = [];
   let current: ChatMessage[] = [];
   let currentTokens = 0;

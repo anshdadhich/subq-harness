@@ -34,6 +34,8 @@ export interface HarnessApi {
   sessionDetail(id: string): SessionDetail | undefined;
   sendMessage(id: string, input: SendMessageInput): Promise<{ queued: boolean; steered: boolean }>;
   interrupt(id: string): boolean;
+  steerQueued(id: string, messageId: string): boolean;
+  removeQueued(id: string, messageId: string): boolean;
   resolveApproval(
     sessionId: string,
     approvalId: string,

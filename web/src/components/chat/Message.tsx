@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import { StepList } from "./StepList";
@@ -27,8 +27,49 @@ export function Message({ message }: { message: UiMessage }) {
             {message.durationMs !== undefined && <span>{formatDuration(message.durationMs)}</span>}
           </footer>
         )}
+        {message.text && (
+          <div className="message__actions">
+            <ResponseCopy text={message.text} />
+          </div>
+        )}
       </div>
     </article>
+  );
+}
+
+function ResponseCopy({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const copy = () => {
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        window.clearTimeout(timer.current);
+        setCopied(true);
+        timer.current = window.setTimeout(() => setCopied(false), 1600);
+      },
+      () => undefined,
+    );
+  };
+
+  return (
+    <span className="tip message__copy">
+      <button
+        type="button"
+        className={`copy-btn message__copy-btn${copied ? " is-copied" : ""}`}
+        aria-label={copied ? "Copied" : "Copy response"}
+        onClick={copy}
+      >
+        <svg className="icon" aria-hidden="true">
+          <use href={copied ? "#i-check" : "#i-copy"} />
+        </svg>
+      </button>
+      <span className="tip__content" role="tooltip">
+        {copied ? "Copied" : "Copy response"}
+      </span>
+    </span>
   );
 }
 

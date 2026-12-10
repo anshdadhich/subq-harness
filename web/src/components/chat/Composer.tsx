@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
-import type { Attachment } from "@harness/protocol";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
+import type { Attachment, MemoryEntry } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
+import "../../styles/composer.css";
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 200 * 1024;
+const MAX_INPUT_HEIGHT = 9 * 22 + 14;
+const MEMORY_PREVIEW_LINES = 40;
+
+const WEB_SEARCH_ATTACHMENT: Attachment = {
+  name: "web-search",
+  content:
+    "The user enabled web search for this message. Use web_search and web_fetch when they would improve the answer, and cite the URLs you used.",
+};
 
 export interface ComposerProps {
   view: AppView;
@@ -20,41 +29,58 @@ export function prefillComposer(text: string): void {
   window.dispatchEvent(new CustomEvent(COMPOSER_PREFILL_EVENT, { detail: text }));
 }
 
+interface MemoryGroup {
+  source: string;
+  entries: MemoryEntry[];
+}
+
 export function Composer({ view, actions, draft, onDraftChange, focusToken }: ComposerProps) {
   const [internalDraft, setInternalDraft] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [popover, setPopover] = useState<"tools" | "memory" | "model" | null>(null);
+  const [popover, setPopover] = useState<"memory" | "model" | null>(null);
+  const [expandedMemory, setExpandedMemory] = useState<string | null>(null);
+  const [webSearch, setWebSearch] = useState(false);
+  const [sendMode, setSendMode] = useState<"steer" | "queue">("steer");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const memoryButtonRef = useRef<HTMLButtonElement>(null);
+  const modelButtonRef = useRef<HTMLButtonElement>(null);
 
   const running = view.streaming.active || view.projection?.status === "running";
   const loading = view.loading;
+  const readOnly = view.readOnly;
+  const locked = loading || readOnly;
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
   const currentModel = view.projection?.model || view.workspace?.config.model || "Model";
   const models = Array.from(
     new Set(
-      [view.projection?.model, view.detail?.summary.model, view.workspace?.config.model].filter(
-        (value): value is string => Boolean(value),
-      ),
+      [view.projection?.model, view.workspace?.config.model].filter((value): value is string => Boolean(value)),
     ),
   );
-  const tools = (view.workspace?.tools ?? []).filter((tool) => tool.enabled);
-  const memory = view.workspace?.memory ?? [];
+  const memory = view.workspace?.memory;
+  const memoryGroups = useMemo(() => groupMemory(memory ?? []), [memory]);
+  const cwd = view.detail?.summary.cwd ?? view.workspace?.workspace.path ?? "";
   const draftValue = draft ?? internalDraft;
   const updateDraft = onDraftChange ?? setInternalDraft;
-  const canSend = !loading && (draftValue.trim().length > 0 || attachments.length > 0);
+  const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
+  const placeholder = readOnly
+    ? "Read-only session - open its folder to continue."
+    : !running
+      ? "Describe a task…"
+      : sendMode === "steer"
+        ? "Steer the run…"
+        : "Queue a message…";
 
   useEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
     element.style.height = "auto";
-    const max = 8 * 22 + 14;
-    element.style.height = `${Math.min(element.scrollHeight, max)}px`;
+    element.style.height = `${Math.min(element.scrollHeight, MAX_INPUT_HEIGHT)}px`;
   }, [draftValue]);
 
   useEffect(() => {
-    if (focusToken) textareaRef.current?.focus();
-  }, [focusToken]);
+    if (focusToken && !locked) textareaRef.current?.focus();
+  }, [focusToken, locked]);
 
   useEffect(() => {
     const onPrefill = (event: Event) => {
@@ -68,26 +94,31 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     return () => window.removeEventListener(COMPOSER_PREFILL_EVENT, onPrefill);
   }, [onDraftChange]);
 
-  const closePopover = useCallback(() => setPopover(null), []);
+  const closePopover = useCallback(() => {
+    setPopover(null);
+    setExpandedMemory(null);
+  }, []);
 
-  const submit = (sendMode?: "queue" | "steer") => {
+  const submit = () => {
     const text = draftValue.trim();
-    if (loading || (!text && attachments.length === 0)) return;
+    if (locked || (!text && attachments.length === 0)) return;
+    const outgoing = webSearch ? [...attachments, WEB_SEARCH_ATTACHMENT] : attachments;
+    const outgoingMode = running ? sendMode : undefined;
     actions.send({
       text,
-      ...(attachments.length > 0 ? { attachments } : {}),
-      ...(sendMode ? { mode: sendMode } : {}),
+      ...(outgoing.length > 0 ? { attachments: outgoing } : {}),
+      ...(outgoingMode ? { mode: outgoingMode } : {}),
     });
     updateDraft("");
     setAttachments([]);
+    setWebSearch(false);
+    setPopover(null);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
-    if (loading) return;
-    if (running) submit(event.ctrlKey || event.metaKey ? "queue" : "steer");
-    else submit();
+    submit();
   };
 
   const attachFiles = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -111,22 +142,41 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
   return (
     <div className="composer-shell">
-      <div className="composer">
+      <div className={`composer${readOnly ? " is-readonly" : ""}`}>
         {attachments.length > 0 && (
           <div className="composer__attachments">
             {attachments.map((attachment, index) => (
               <span className="composer__attachment" key={`${attachment.name}-${index}`}>
-                <FileIcon />
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-file" />
+                </svg>
                 <span className="truncate">{attachment.name}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${attachment.name}`}
+                  disabled={locked}
                   onClick={() => setAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))}
                 >
-                  <CloseIcon />
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#i-close" />
+                  </svg>
                 </button>
               </span>
             ))}
+          </div>
+        )}
+
+        {readOnly && (
+          <div className="composer__readonly">
+            <svg className="icon icon--sm" aria-hidden="true">
+              <use href="#i-folder" />
+            </svg>
+            <span>Read-only session</span>
+            {cwd && (
+              <span className="composer__readonly-path truncate" title={cwd}>
+                {cwd}
+              </span>
+            )}
           </div>
         )}
 
@@ -135,9 +185,9 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           className="composer__input"
           rows={1}
           value={draftValue}
-          placeholder={running ? "Steer the run…" : "Describe a task…"}
+          placeholder={placeholder}
           aria-label="Message the agent"
-          disabled={loading}
+          disabled={locked}
           onChange={(event) => updateDraft(event.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -153,38 +203,45 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           />
           <button
             type="button"
-            className="ctl ctl--icon"
+            className="ctl ctl--icon composer__ctl"
             aria-label="Attach files"
-            disabled={loading}
+            title="Attach files"
+            disabled={locked}
             onClick={() => fileRef.current?.click()}
           >
-            <PlusIcon />
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-plus" />
+            </svg>
           </button>
 
           <button
+            ref={memoryButtonRef}
             type="button"
-            className={`ctl composer__pill${popover === "tools" ? " is-active" : ""}`}
-            aria-haspopup="dialog"
-            aria-expanded={popover === "tools"}
-            disabled={loading}
-            onClick={() => setPopover(popover === "tools" ? null : "tools")}
-          >
-            <ToolsIcon />
-            <span>{tools.length} tools</span>
-            <ChevronDown />
-          </button>
-
-          <button
-            type="button"
-            className={`ctl composer__pill${popover === "memory" ? " is-active" : ""}`}
+            className={`ctl ctl--icon composer__ctl${popover === "memory" ? " is-active" : ""}`}
+            aria-label="Project memory"
+            title="Project memory"
             aria-haspopup="dialog"
             aria-expanded={popover === "memory"}
-            disabled={loading}
+            disabled={locked}
             onClick={() => setPopover(popover === "memory" ? null : "memory")}
           >
-            <MemoryIcon />
-            <span>Memory</span>
-            <ChevronDown />
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-memory" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={`ctl ctl--icon composer__ctl${webSearch ? " is-on" : ""}`}
+            aria-label="Web search"
+            title="Web search"
+            aria-pressed={webSearch}
+            disabled={locked}
+            onClick={() => setWebSearch((value) => !value)}
+          >
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-globe" />
+            </svg>
           </button>
 
           <div className="seg composer__mode" role="group" aria-label="Agent mode">
@@ -194,7 +251,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 type="button"
                 className={mode === value ? "is-active" : ""}
                 aria-pressed={mode === value}
-                disabled={loading}
+                disabled={locked}
                 onClick={() => {
                   if (mode !== value) actions.updateSession({ mode: value });
                 }}
@@ -207,74 +264,117 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           <span className="grow" />
 
           <button
+            ref={modelButtonRef}
             type="button"
             className={`ctl composer__model${popover === "model" ? " is-active" : ""}`}
             aria-haspopup="dialog"
             aria-expanded={popover === "model"}
             title={currentModel}
-            disabled={loading}
+            disabled={locked}
             onClick={() => setPopover(popover === "model" ? null : "model")}
           >
-            <ModelIcon />
+            <svg className="composer__logo" viewBox="0 0 20 20" aria-hidden="true">
+              <use href="#i-subq-logo" />
+            </svg>
             <span className="truncate">{currentModel}</span>
-            <ChevronDown />
+            <svg className="icon icon--sm" aria-hidden="true">
+              <use href="#i-down" />
+            </svg>
           </button>
+
+          {running && (
+            <div className="seg composer__send-mode" role="group" aria-label="Delivery mode">
+              {(["steer", "queue"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={sendMode === value ? "is-active" : ""}
+                  aria-pressed={sendMode === value}
+                  disabled={locked}
+                  onClick={() => setSendMode(value)}
+                >
+                  {value === "steer" ? "Steer" : "Queue"}
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             type="button"
-            className="send"
-            aria-label={running ? "Steer the run" : "Send message"}
+            className="send composer__send"
+            aria-label={running ? (sendMode === "steer" ? "Steer the run" : "Queue message") : "Send message"}
             disabled={!canSend}
-            onClick={() => submit(running ? "steer" : undefined)}
+            onClick={submit}
           >
-            <SendIcon />
+            <svg className="icon" aria-hidden="true">
+              <use href="#i-arrow-up" />
+            </svg>
           </button>
         </div>
 
-        {running && (
-          <div className="composer__hint">
-            <span>Enter steers</span>
-            <span aria-hidden="true">·</span>
-            <kbd>Ctrl</kbd>
-            <span>Enter queues</span>
-            <span aria-hidden="true">·</span>
-            <span>Shift+Enter newline</span>
+        <Popover
+          open={popover === "memory"}
+          onClose={closePopover}
+          label="Project memory"
+          anchor={memoryButtonRef}
+        >
+          <div className="composer__mem-head">
+            <svg className="icon icon--sm" aria-hidden="true">
+              <use href="#i-memory" />
+            </svg>
+            <span>Project memory</span>
+            <span className="composer__mem-count">{memory?.length ?? 0}</span>
           </div>
-        )}
-
-        <Popover open={popover === "tools"} onClose={closePopover} label="Enabled tools">
-          <div className="menu__label">Enabled tools</div>
-          {tools.length === 0 ? (
-            <p className="composer__pop-empty">No tools enabled.</p>
+          {memoryGroups.length === 0 ? (
+            <div className="composer__mem-empty">
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-memory" />
+              </svg>
+              <p>No project memory yet</p>
+              <span>Instruction files and MEMORY.md notes appear here.</span>
+            </div>
           ) : (
-            <ul>
-              {tools.map((tool) => (
-                <li key={tool.name} className="menu__item">
-                  <span className="truncate">{tool.name}</span>
-                  <span className="menu__sub">{tool.source}</span>
-                </li>
-              ))}
+            <ul className="composer__mem-list">
+              {memoryGroups.map((group) => {
+                const { base, dir } = splitSource(group.source);
+                const open = expandedMemory === group.source;
+                return (
+                  <li key={group.source} className={`composer__mem-group${open ? " is-open" : ""}`}>
+                    <button
+                      type="button"
+                      className="composer__mem-row"
+                      aria-expanded={open}
+                      onClick={() => setExpandedMemory(open ? null : group.source)}
+                    >
+                      <svg className="icon icon--sm" aria-hidden="true">
+                        <use href="#i-file" />
+                      </svg>
+                      <span className="composer__mem-name truncate">{base}</span>
+                      {dir && (
+                        <span className="composer__mem-dir truncate" title={dir}>
+                          {dir}
+                        </span>
+                      )}
+                      <span className="composer__mem-badge">{group.entries.length}</span>
+                      <svg className="icon icon--sm composer__mem-chevron" aria-hidden="true">
+                        <use href="#i-down" />
+                      </svg>
+                    </button>
+                    {open && <pre className="composer__mem-preview">{memoryPreview(group.entries)}</pre>}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Popover>
 
-        <Popover open={popover === "memory"} onClose={closePopover} label="Project memory">
-          <div className="menu__label">Project memory</div>
-          {memory.length === 0 ? (
-            <p className="composer__pop-empty">No memory entries.</p>
-          ) : (
-            <ul>
-              {memory.map((entry) => (
-                <li key={entry.id} className="menu__item composer__memory-item">
-                  <span className="composer__memory-text">{entry.text}</span>
-                  <span className="menu__sub">{entry.source}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Popover>
-
-        <Popover open={popover === "model"} onClose={closePopover} align="right" label="Model">
+        <Popover
+          open={popover === "model"}
+          onClose={closePopover}
+          align="right"
+          label="Model"
+          anchor={modelButtonRef}
+        >
           <div className="menu__label">Model</div>
           {models.length === 0 ? (
             <p className="composer__pop-empty">No model configured.</p>
@@ -290,7 +390,11 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 }}
               >
                 <span className="truncate">{model}</span>
-                {model === currentModel && <CheckIcon />}
+                {model === currentModel && (
+                  <svg className="icon icon--sm" aria-hidden="true">
+                    <use href="#i-check" />
+                  </svg>
+                )}
               </button>
             ))
           )}
@@ -305,16 +409,19 @@ interface PopoverProps {
   onClose: () => void;
   align?: "left" | "right";
   label: string;
+  anchor?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
-export function Popover({ open, onClose, align = "left", label, children }: PopoverProps) {
+export function Popover({ open, onClose, align = "left", label, anchor, children }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onClose();
+      const target = event.target as Node;
+      if (ref.current?.contains(target) || anchor?.current?.contains(target)) return;
+      onClose();
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -325,7 +432,7 @@ export function Popover({ open, onClose, align = "left", label, children }: Popo
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, anchor]);
 
   if (!open) return null;
   return (
@@ -340,78 +447,28 @@ export function Popover({ open, onClose, align = "left", label, children }: Popo
   );
 }
 
-function PlusIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 3.3v9.4M3.3 8h9.4" />
-    </svg>
-  );
+function groupMemory(entries: MemoryEntry[]): MemoryGroup[] {
+  const groups = new Map<string, MemoryEntry[]>();
+  for (const entry of entries) {
+    const list = groups.get(entry.source);
+    if (list) list.push(entry);
+    else groups.set(entry.source, [entry]);
+  }
+  return [...groups].map(([source, grouped]) => ({ source, entries: grouped }));
 }
 
-function ToolsIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M6 2.2v2.6M10 2.2v2.6M4.3 4.8h7.4v2.4a3.7 3.7 0 0 1-7.4 0V4.8ZM8 10.9v3" />
-    </svg>
-  );
+function splitSource(source: string): { base: string; dir: string } {
+  const normalized = source.replace(/\\/g, "/");
+  const index = normalized.lastIndexOf("/");
+  if (index === -1) return { base: normalized, dir: "" };
+  return { base: normalized.slice(index + 1), dir: normalized.slice(0, index) };
 }
 
-function MemoryIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <ellipse cx="8" cy="4.2" rx="4.8" ry="2" />
-      <path d="M3.2 4.2v7.6c0 1.1 2.15 2 4.8 2s4.8-.9 4.8-2V4.2M3.2 8c0 1.1 2.15 2 4.8 2s4.8-.9 4.8-2" />
-    </svg>
-  );
-}
-
-function ModelIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2.6" y="3.4" width="10.8" height="7.2" rx="1.6" />
-      <path d="M8 10.6v2.2M5.4 12.8h5.2M5.4 6h.2M10.4 6h.2M8 6h.2M5.4 8h.2M8 8h.2M10.4 8h.2" />
-    </svg>
-  );
-}
-
-function ChevronDown() {
-  return (
-    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4.5 6.5 8 10l3.5-3.5" />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M13.7 2.3 2.5 6.6c-.3.12-.3.54 0 .66l4.3 1.7 1.7 4.3c.12.3.54.3.66 0L13.7 2.3Z" />
-      <path d="m6.9 8.9 2.7-2.7" />
-    </svg>
-  );
-}
-
-function FileIcon() {
-  return (
-    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4.4 2.2h4.5l3.3 3.3v7.1c0 .66-.54 1.2-1.2 1.2H4.4c-.66 0-1.2-.54-1.2-1.2V3.4c0-.66.54-1.2 1.2-1.2Z" />
-      <path d="M8.8 2.4v2.2c0 .55.45 1 1 1H12" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m3.8 8.4 2.7 2.7 5.7-6" />
-    </svg>
-  );
+function memoryPreview(entries: MemoryEntry[]): string {
+  return entries
+    .map((entry) => entry.text)
+    .join("\n")
+    .split(/\r?\n/)
+    .slice(0, MEMORY_PREVIEW_LINES)
+    .join("\n");
 }

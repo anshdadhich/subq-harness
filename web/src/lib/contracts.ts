@@ -31,6 +31,7 @@ export interface AppView {
   pendingApproval?: ApprovalView;
   loading: boolean;
   error?: string;
+  readOnly: boolean;
 }
 
 export interface AppActions {

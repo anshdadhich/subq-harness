@@ -6,10 +6,11 @@ interface ToastEntry {
   id: number;
   text: string;
   tone: ToastTone;
+  detail?: string;
 }
 
 interface ToastContextValue {
-  toast(text: string, tone?: ToastTone): void;
+  toast(text: string, tone?: ToastTone, detail?: string): void;
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
@@ -19,12 +20,16 @@ let nextToastId = 0;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
 
-  const toast = useCallback((text: string, tone: ToastTone = "default") => {
+  const dismiss = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((entry) => entry.id !== id));
+  }, []);
+
+  const toast = useCallback((text: string, tone: ToastTone = "default", detail?: string) => {
     const id = ++nextToastId;
-    setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
+    setToasts((prev) => [...prev.slice(-3), { id, text, tone, ...(detail ? { detail } : {}) }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((entry) => entry.id !== id));
-    }, 3200);
+    }, 4200);
   }, []);
 
   const value = useMemo<ToastContextValue>(() => ({ toast }), [toast]);
@@ -38,7 +43,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={entry.id}
             className={`toast${entry.tone === "ok" ? " toast--ok" : entry.tone === "danger" ? " toast--danger" : ""}`}
           >
-            {entry.text}
+            <div className="toast__body">
+              <div className="toast__title">{entry.text}</div>
+              {entry.detail ? <div className="toast__preview">{entry.detail}</div> : null}
+            </div>
+            <button type="button" className="toast__pin" aria-label="Dismiss notification" onClick={() => dismiss(entry.id)}>
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-pin" />
+              </svg>
+            </button>
           </div>
         ))}
       </div>

@@ -113,6 +113,7 @@ export interface SendMessageInput {
 export interface UpdateSessionInput {
   title?: string;
   model?: string;
+  effort?: string;
   mode?: AgentMode;
   permission?: PermissionMode;
   autonomy?: number;

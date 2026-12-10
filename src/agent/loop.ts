@@ -94,6 +94,7 @@ export class AgentLoop {
     const turnId = newId("turn");
     const mode = options.mode ?? sessionMode(session);
     const model = sessionModel(session, config);
+    const effort = sessionEffort(session, config);
     const permission = sessionPermission(session, config);
     services.permissions.setAutonomy(permission.autonomy);
 
@@ -103,6 +104,7 @@ export class AgentLoop {
     let stopReason = "stop";
     let steps = 0;
     let continuations = 0;
+    let overflowRetries = 0;
 
     session.append("turn/start", { turnId });
     if (prompt.trim()) {
@@ -131,7 +133,23 @@ export class AgentLoop {
         const request = await this.assembleRequest(session, { mode, model, signal });
         this.emitContextSnapshot(session, request);
         const started = Date.now();
-        const assistant = await this.callModel(request.messages, request.tools, model, session, signal);
+        let assistant: AssembledAssistant;
+        try {
+          assistant = await this.callModel(request.messages, request.tools, model, effort, session, signal);
+        } catch (error) {
+          if (overflowRetries < 2 && isContextOverflow(error)) {
+            overflowRetries++;
+            const limit = parseContextLimit(error instanceof Error ? error.message : String(error));
+            if (limit) this.options.config.contextWindow = limit;
+            session.append("system/notice", {
+              text: `Context limit reached${limit ? ` (${limit} tokens)` : ""}; compacting and retrying.`,
+              level: "warn",
+            });
+            await compactNow({ config: this.options.config, llm: this.options.llm }, session, signal, { manual: true });
+            continue;
+          }
+          throw error;
+        }
         const durationMs = Date.now() - started;
 
         if (assistant.usage) usage = addUsage(usage, assistant.usage);
@@ -263,6 +281,7 @@ export class AgentLoop {
     messages: ChatMessage[],
     tools: ToolSpec[],
     model: string,
+    effort: string | undefined,
     session: Session,
     signal: AbortSignal,
   ): Promise<AssembledAssistant> {
@@ -282,6 +301,7 @@ export class AgentLoop {
           messages,
           tools,
           ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+          ...(effort ? { reasoningEffort: effort } : {}),
           maxTokens: config.maxOutputTokens,
         },
         signal,
@@ -400,6 +420,21 @@ function toToolSpec(tool: ToolDefinition): ToolSpec {
 function sessionModel(session: Session, config: HarnessConfig): string {
   const event = lastEvent(session, "session/model");
   return event?.data.model ?? config.model;
+}
+
+function sessionEffort(session: Session, config: HarnessConfig): string | undefined {
+  const event = lastEvent(session, "session/model");
+  return event?.data.effort ?? config.reasoningEffort;
+}
+
+function isContextOverflow(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /context[_ ](length|window)|context_length_exceeded|too many tokens|maximum context/i.test(message);
+}
+
+function parseContextLimit(message: string): number | undefined {
+  const match = /context window of (\d+) tokens/i.exec(message);
+  return match?.[1] ? Number(match[1]) : undefined;
 }
 
 function sessionMode(session: Session): "build" | "plan" {

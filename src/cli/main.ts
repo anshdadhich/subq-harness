@@ -2,6 +2,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { HarnessRuntime } from "../runtime.js";
+import { SessionStore } from "../core/store.js";
+import { loadConfig } from "../core/config.js";
 import { startRepl } from "./repl.js";
 import { HarnessServer } from "../server/server.js";
 import { projectSession } from "../core/projection.js";
@@ -134,6 +136,8 @@ function configOverrides(flags: Record<string, string | boolean>): Partial<Harne
     overrides.autonomy = Math.max(0, Math.min(4, Number(flags.autonomy))) as AutonomyLevel;
   }
   if (typeof flags["max-steps"] === "string") overrides.maxSteps = Number(flags["max-steps"]);
+  if (typeof flags.effort === "string") overrides.reasoningEffort = flags.effort;
+  if (typeof flags["context-window"] === "string") overrides.contextWindow = Number(flags["context-window"]);
   return overrides;
 }
 
@@ -168,7 +172,12 @@ async function runExec(
   positionals: string[],
   flags: Record<string, string | boolean>,
 ): Promise<number> {
-  const runtime = new HarnessRuntime({ cwd, config: overrides });
+  let targetCwd = cwd;
+  if (typeof flags.session === "string") {
+    const meta = new SessionStore(loadConfig(cwd, overrides).dataDir).readMeta(flags.session);
+    if (meta?.cwd) targetCwd = meta.cwd;
+  }
+  const runtime = new HarnessRuntime({ cwd: targetCwd, config: overrides });
   const format = typeof flags["output-format"] === "string" ? flags["output-format"] : "text";
   let session: Session | undefined;
   if (typeof flags.session === "string") session = runtime.openSession(flags.session);
@@ -264,13 +273,15 @@ async function runSessions(cwd: string, overrides: Partial<HarnessConfig>): Prom
 }
 
 async function runResume(cwd: string, overrides: Partial<HarnessConfig>, id: string | undefined): Promise<number> {
-  const runtime = new HarnessRuntime({ cwd, config: overrides });
-  const target = id ?? runtime.listSessions()[0]?.id;
+  const dataDir = loadConfig(cwd, overrides).dataDir;
+  const probeStore = new SessionStore(dataDir);
+  const target = id ?? probeStore.listSessions()[0]?.id;
   if (!target) {
     console.error(style.red("No session to resume."));
-    await runtime.dispose();
     return 1;
   }
+  const meta = probeStore.readMeta(target);
+  const runtime = new HarnessRuntime({ cwd: meta?.cwd ?? cwd, config: overrides });
   const session = runtime.openSession(target);
   if (!session) {
     console.error(style.red(`Session ${target} not found.`));
@@ -458,6 +469,8 @@ Global flags:
   --model <name>     Model override
   --permission <ask|auto|full>
   --autonomy <0-4>
+  --effort <low|medium|high>    Reasoning effort sent to the API
+  --context-window <tokens>     Override the model context window
   --session <id>     Resume a session (exec)
   --continue         Continue the latest session (exec)
   --mode <build|plan>
