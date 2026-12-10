@@ -177,7 +177,7 @@ export function ChatView({ view, actions }: ViewProps) {
                 )}
                 {queue.length > 0 && (
                   <div className="chat__queue" aria-label="Message queue">
-                    {queue.filter((item) => item.status !== "running").map((item) => {
+                    {queue.filter((item) => item.status === "queued").map((item) => {
                       const queuedIds = queue.filter((entry) => entry.status === "queued").map((entry) => entry.id);
                       const position = queuedIds.indexOf(item.id);
                       return (
