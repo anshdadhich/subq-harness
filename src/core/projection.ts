@@ -191,6 +191,7 @@ export function projectSession(events: readonly SessionEvent[]): SessionProjecti
       case "turn/end":
         openTurn = false;
         projection.endedAt = event.ts;
+        projection.approvals = [];
         break;
       case "user/message": {
         projection.messages.push({

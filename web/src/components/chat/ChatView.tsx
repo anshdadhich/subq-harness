@@ -167,7 +167,7 @@ export function ChatView({ view, actions }: ViewProps) {
               </button>
             )}
 
-            {(queue.length > 0 || approval) && (
+            {(queue.some((item) => item.status === "queued") || approval) && (
               <div className="chat__dock">
                 {queue.length > 0 && (
                   <div className="chat__queue" aria-label="Message queue">
