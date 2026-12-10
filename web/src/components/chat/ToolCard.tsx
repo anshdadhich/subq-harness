@@ -165,7 +165,7 @@ export function ToolBody({ call }: { call: UiToolCall }) {
   );
 }
 
-type ToolKind = "file" | "shell" | "edit" | "task" | "default";
+type ToolKind = "file" | "shell" | "edit" | "task" | "web" | "default";
 
 function toolKind(name: string): ToolKind {
   switch (name) {
@@ -185,6 +185,9 @@ function toolKind(name: string): ToolKind {
     case "task":
     case "task_output":
       return "task";
+    case "web_fetch":
+    case "web_search":
+      return "web";
     default:
       return "default";
   }
@@ -200,6 +203,8 @@ function renderOutput(kind: ToolKind, call: UiToolCall, output: string): ReactNo
       return <EditOutput text={output} />;
     case "task":
       return <TaskOutput call={call} />;
+    case "web":
+      return <WebOutput text={output} />;
     default:
       return <PrettyOutput text={output} />;
   }
@@ -528,4 +533,31 @@ function badgeKind(name: string): "search" | "term" | "code" | "web" | "agent" |
   if (["web_fetch", "web_search"].includes(name) || name.startsWith("mcp__")) return "web";
   if (["task", "task_output", "task_list", "task_cancel"].includes(name)) return "agent";
   return "plain";
+}
+
+function WebOutput({ text }: { text: string }) {
+  const urls = Array.from(new Set(text.match(/https?:\/\/[^\s)>\]]+/g) ?? [])).slice(0, 8);
+  return (
+    <div className="tool-web">
+      {urls.length > 0 ? (
+        <div className="cite-row">
+          {urls.map((url) => (
+            <a key={url} className="cite-chip" href={url} target="_blank" rel="noreferrer">
+              <span className="cite-dot" aria-hidden="true" />
+              <span className="truncate">{hostOf(url)}</span>
+            </a>
+          ))}
+        </div>
+      ) : null}
+      <Clamp text={text} maxLines={30} />
+    </div>
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }
