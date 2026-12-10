@@ -1,0 +1,261 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import type { UiMessage } from "@harness/core/projection";
+import { StepList } from "./StepList";
+import { CopyButton, ToolCard, formatDuration } from "./ToolCard";
+
+export function Message({ message }: { message: UiMessage }) {
+  if (message.role === "user") {
+    return (
+      <div className="message message--user">
+        <div className="message__bubble">{message.text}</div>
+      </div>
+    );
+  }
+
+  const tools = message.toolCalls;
+  return (
+    <article className="message message--agent">
+      <AgentAvatar />
+      <div className="message__body">
+        {message.reasoning && <Reasoning text={message.reasoning} durationMs={message.durationMs} />}
+        {message.text && <Markdown text={message.text} />}
+        {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
+        {(message.model || message.durationMs !== undefined) && (
+          <footer className="message__meta">
+            {message.model && <span>{message.model}</span>}
+            {message.durationMs !== undefined && <span>{formatDuration(message.durationMs)}</span>}
+          </footer>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function AgentAvatar() {
+  return (
+    <span className="tile tile--lg message__avatar" aria-hidden="true">
+      <svg className="icon" viewBox="0 0 16 16">
+        <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
+        <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
+      </svg>
+    </span>
+  );
+}
+
+export function Reasoning({ text, durationMs }: { text: string; durationMs?: number }) {
+  const [open, setOpen] = useState(false);
+  const opaque = /^rt\d+\./.test(text.trim());
+  const label = durationMs !== undefined ? `Reasoned for ${formatDuration(durationMs)}` : "Reasoning";
+  if (opaque) {
+    return (
+      <div className="reasoning">
+        <span className="reasoning__toggle">
+          <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 1.8 9.6 6l4.2 1.6-4.2 1.6L8 13.4 6.4 9.2 2.2 7.6 6.4 6 8 1.8Z" />
+          </svg>
+          <span>{label}</span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="reasoning">
+      <button type="button" className="reasoning__toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 1.8 9.6 6l4.2 1.6-4.2 1.6L8 13.4 6.4 9.2 2.2 7.6 6.4 6 8 1.8Z" />
+        </svg>
+        <span>{label}</span>
+        <svg className={`icon icon--sm reasoning__chevron${open ? " is-open" : ""}`} viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.5 6.5 8 10l3.5-3.5" />
+        </svg>
+      </button>
+      {open && <div className="reasoning__body">{text}</div>}
+    </div>
+  );
+}
+
+type Block =
+  | { kind: "code"; lang: string; code: string }
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "paragraph"; text: string }
+  | { kind: "list"; ordered: boolean; items: string[] }
+  | { kind: "quote"; text: string }
+  | { kind: "rule" };
+
+export function Markdown({ text }: { text: string }) {
+  const blocks = parseBlocks(text);
+  return <div className="md">{blocks.map((block, index) => renderBlock(block, index))}</div>;
+}
+
+function parseBlocks(source: string): Block[] {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: Block[] = [];
+  const bullet = /^\s*[-*+]\s+/;
+  const numbered = /^\s*\d+[.)]\s+/;
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    const fence = /^```([\w-]*)\s*$/.exec(line);
+    if (fence) {
+      const lang = fence[1] ?? "";
+      const code: string[] = [];
+      index++;
+      while (index < lines.length && !(lines[index] ?? "").startsWith("```")) {
+        code.push(lines[index] ?? "");
+        index++;
+      }
+      index++;
+      blocks.push({ kind: "code", lang, code: code.join("\n") });
+      continue;
+    }
+    if (!line.trim()) {
+      index++;
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (heading) {
+      blocks.push({ kind: "heading", level: (heading[1] ?? "#").length, text: heading[2] ?? "" });
+      index++;
+      continue;
+    }
+    if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) {
+      blocks.push({ kind: "rule" });
+      index++;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const quote: string[] = [];
+      while (index < lines.length && /^\s*>/.test(lines[index] ?? "")) {
+        quote.push((lines[index] ?? "").replace(/^\s*>\s?/, ""));
+        index++;
+      }
+      blocks.push({ kind: "quote", text: quote.join("\n") });
+      continue;
+    }
+    if (bullet.test(line) || numbered.test(line)) {
+      const ordered = numbered.test(line);
+      const marker = ordered ? numbered : bullet;
+      const items: string[] = [];
+      while (index < lines.length && marker.test(lines[index] ?? "")) {
+        items.push((lines[index] ?? "").replace(marker, ""));
+        index++;
+      }
+      blocks.push({ kind: "list", ordered, items });
+      continue;
+    }
+    const paragraph: string[] = [];
+    while (index < lines.length) {
+      const current = lines[index] ?? "";
+      if (
+        !current.trim() ||
+        /^```/.test(current) ||
+        /^(#{1,4})\s+/.test(current) ||
+        /^\s*>/.test(current) ||
+        bullet.test(current) ||
+        numbered.test(current)
+      ) {
+        break;
+      }
+      paragraph.push(current);
+      index++;
+    }
+    if (paragraph.length > 0) blocks.push({ kind: "paragraph", text: paragraph.join("\n") });
+    else index++;
+  }
+  return blocks;
+}
+
+function renderBlock(block: Block, index: number): ReactNode {
+  switch (block.kind) {
+    case "code":
+      return <CodeBlock key={index} lang={block.lang} code={block.code} />;
+    case "heading": {
+      const Tag = `h${Math.min(block.level, 4)}` as "h1" | "h2" | "h3" | "h4";
+      return <Tag key={index}>{renderInline(block.text)}</Tag>;
+    }
+    case "paragraph":
+      return <p key={index}>{renderLines(block.text)}</p>;
+    case "list":
+      return block.ordered ? (
+        <ol key={index}>
+          {block.items.map((item, itemIndex) => (
+            <li key={itemIndex}>{renderInline(item)}</li>
+          ))}
+        </ol>
+      ) : (
+        <ul key={index}>
+          {block.items.map((item, itemIndex) => (
+            <li key={itemIndex}>{renderInline(item)}</li>
+          ))}
+        </ul>
+      );
+    case "quote":
+      return <blockquote key={index}>{renderLines(block.text)}</blockquote>;
+    case "rule":
+      return <hr key={index} className="md-rule" />;
+    default:
+      return null;
+  }
+}
+
+function renderLines(text: string): ReactNode[] {
+  const lines = text.split("\n");
+  const nodes: ReactNode[] = [];
+  lines.forEach((line, index) => {
+    if (index > 0) nodes.push(<br key={`br-${index}`} />);
+    nodes.push(...renderInline(line));
+  });
+  return nodes;
+}
+
+const INLINE =
+  /(`[^`\n]+`|\*\*[^*\n]+\*\*|(?<![\w])__[^_\n]+__(?![\w])|\*[^*\n]+\*|(?<![\w])_[^_\n]+_(?![\w])|\[[^\]\n]+\]\([^)\s]+\))/g;
+
+function renderInline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(INLINE)) {
+    const token = match[0];
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(text.slice(last, start));
+    const key = `${start}-${token.length}`;
+    if (token.startsWith("`")) {
+      nodes.push(
+        <code className="code-chip" key={key}>
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith("**") || token.startsWith("__")) {
+      nodes.push(<strong key={key}>{renderInline(token.slice(2, -2))}</strong>);
+    } else if (token.startsWith("[")) {
+      const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+      nodes.push(
+        <a key={key} href={link?.[2] ?? "#"} target="_blank" rel="noreferrer noopener">
+          {link?.[1] ?? token}
+        </a>,
+      );
+    } else {
+      nodes.push(<em key={key}>{renderInline(token.slice(1, -1))}</em>);
+    }
+    last = start + token.length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  return (
+    <div className="code md-codeblock">
+      <div className="code__head">
+        <span>{lang || "code"}</span>
+        <span className="grow" />
+        <CopyButton text={code} />
+      </div>
+      <pre className="code__body">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}

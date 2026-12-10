@@ -1,0 +1,437 @@
+import type { HarnessConfig } from "../core/config.js";
+import type { Session } from "../core/session.js";
+import type { Attachment, SessionEvent } from "../core/events.js";
+import type { ChatMessage, LlmProvider, ToolCall, ToolSpec, Usage } from "../llm/types.js";
+import type { LiveFrame } from "../protocol.js";
+import type { ToolServices } from "../core/contracts.js";
+import type { ToolDefinition, ToolRegistry } from "../tools/types.js";
+import { executeToolBatch } from "../tools/execute.js";
+import { deriveModelContext } from "../core/projection.js";
+import { buildSystemPrompt } from "./prompt.js";
+import { compactNow, computeContextBudget, shouldCompact } from "./compaction.js";
+import { estimateRequestTokens } from "../llm/tokens.js";
+import { estimateTokens } from "../shared/text.js";
+import { StreamAssembler, type AssembledAssistant } from "./stream.js";
+import { newId } from "../core/ids.js";
+import { anySignal, sleep } from "../shared/deferred.js";
+import { AbortedError, LlmCallError } from "../shared/errors.js";
+
+export interface AgentLoopOptions {
+  config: HarnessConfig;
+  llm: LlmProvider;
+  tools: ToolRegistry;
+  services: ToolServices;
+  cwd: string;
+  onLive?: (frame: LiveFrame) => void;
+  isSubagent?: boolean;
+  subagentType?: string;
+  availableSubagents?: string[];
+}
+
+export interface RunOptions {
+  signal?: AbortSignal;
+  attachments?: Attachment[];
+  mode?: "build" | "plan";
+}
+
+export interface RunResult {
+  turnId: string;
+  text: string;
+  toolCalls: number;
+  usage: Usage;
+  stopReason: string;
+}
+
+const PLAN_TOOLS = new Set([
+  "read",
+  "glob",
+  "grep",
+  "todo_write",
+  "skill",
+  "tool_search",
+  "submit_plan",
+  "web_fetch",
+  "web_search",
+]);
+
+const MAX_REPEATED_CALLS = 5;
+const MAX_EMPTY_RETRIES = 3;
+
+export class AgentLoop {
+  private readonly options: AgentLoopOptions;
+  private readonly steering: string[] = [];
+  private controller: AbortController | undefined;
+  private running = false;
+  private recentCalls: string[] = [];
+
+  constructor(options: AgentLoopOptions) {
+    this.options = options;
+  }
+
+  get isRunning(): boolean {
+    return this.running;
+  }
+
+  steer(text: string): void {
+    const trimmed = text.trim();
+    if (trimmed) this.steering.push(trimmed);
+  }
+
+  interrupt(reason = "Interrupted by user"): void {
+    this.controller?.abort(new Error(reason));
+  }
+
+  pendingSteering(): string[] {
+    return [...this.steering];
+  }
+
+  async run(session: Session, prompt: string, options: RunOptions = {}): Promise<RunResult> {
+    if (this.running) throw new Error("This agent loop is already running a turn.");
+    this.running = true;
+    const { config, services, cwd } = this.options;
+    this.controller = new AbortController();
+    const signal = anySignal([options.signal, this.controller.signal]);
+    const turnId = newId("turn");
+    const mode = options.mode ?? sessionMode(session);
+    const model = sessionModel(session, config);
+    const permission = sessionPermission(session, config);
+    services.permissions.setAutonomy(permission.autonomy);
+
+    let toolCallCount = 0;
+    let usage: Usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 };
+    let finalText = "";
+    let stopReason = "stop";
+    let steps = 0;
+    let continuations = 0;
+
+    session.append("turn/start", { turnId });
+    if (prompt.trim()) {
+      session.append("user/message", {
+        text: prompt,
+        ...(options.attachments && options.attachments.length > 0 ? { attachments: options.attachments } : {}),
+      });
+    }
+
+    try {
+      await services.hooks.run("UserPromptSubmit", {
+        session_id: session.id,
+        cwd,
+        prompt,
+        permission_mode: permission.permission,
+      }, signal);
+
+      while (true) {
+        if (signal.aborted) throw new AbortedError();
+        if (steps >= config.maxSteps) {
+          stopReason = "max-steps";
+          session.append("system/notice", { text: `Stopped after ${config.maxSteps} steps. Send a message to continue.`, level: "warn" });
+          break;
+        }
+
+        const request = await this.assembleRequest(session, { mode, model, signal });
+        this.emitContextSnapshot(session, request);
+        const started = Date.now();
+        const assistant = await this.callModel(request.messages, request.tools, model, session, signal);
+        const durationMs = Date.now() - started;
+
+        if (assistant.usage) usage = addUsage(usage, assistant.usage);
+        if (assistant.text) finalText = assistant.text;
+        stopReason = assistant.stopReason;
+
+        const empty = !assistant.text && assistant.toolCalls.length === 0 && !assistant.reasoning;
+        if (empty) {
+          session.append("assistant/attempt", {
+            attempt: steps + 1,
+            error: "The model returned an empty response.",
+            durationMs,
+            retryable: true,
+          });
+          steps++;
+          continue;
+        }
+
+        const toolCalls = assistant.stopReason === "max-tokens" ? [] : assistant.toolCalls;
+        session.append("assistant/message", {
+          text: assistant.text,
+          ...(assistant.reasoning ? { reasoning: assistant.reasoning } : {}),
+          toolCalls: toolCalls.map((call) => ({ id: call.id, name: call.name, arguments: call.arguments })),
+          model,
+          stopReason: assistant.stopReason,
+          ...(assistant.usage ? { usage: assistant.usage } : {}),
+          durationMs,
+        });
+        steps++;
+
+        if (assistant.stopReason === "max-tokens" && continuations < 3) {
+          continuations++;
+          session.append("user/message", {
+            text: "Your previous response hit the output limit. Continue from where you stopped, more concisely.",
+          });
+          continue;
+        }
+
+        if (toolCalls.length > 0) {
+          const loopVerdict = this.trackLoop(toolCalls, session);
+          if (loopVerdict === "stop") {
+            stopReason = "loop-detected";
+            break;
+          }
+          const snapshot = this.snapshotTools(mode, config);
+          const executed = await executeToolBatch({
+            calls: toolCalls,
+            tools: snapshot,
+            cwd,
+            session,
+            signal,
+            config,
+            services,
+          });
+          toolCallCount += executed.length;
+          if (mode === "plan" && toolCalls.some((call) => call.name === "submit_plan")) {
+            stopReason = "plan-submitted";
+            break;
+          }
+        }
+
+        const steered = this.drainSteering(session);
+        if (toolCalls.length === 0 && !steered) break;
+      }
+
+      session.append("turn/end", {
+        turnId,
+        reason: { kind: stopReason === "max-steps" || stopReason === "loop-detected" ? "max-steps" : "completed" },
+      });
+      return { turnId, text: finalText, toolCalls: toolCallCount, usage, stopReason };
+    } catch (error) {
+      const aborted = signal.aborted || error instanceof AbortedError;
+      const message = error instanceof Error ? error.message : String(error);
+      session.append("turn/end", {
+        turnId,
+        reason: aborted ? { kind: "aborted", message } : { kind: "error", message },
+      });
+      if (aborted) return { turnId, text: finalText, toolCalls: toolCallCount, usage, stopReason: "aborted" };
+      throw error;
+    } finally {
+      this.running = false;
+      this.controller = undefined;
+      this.recentCalls = [];
+      try {
+        await services.hooks.run("Stop", { session_id: session.id, cwd, stop_hook_active: false });
+      } catch {
+        // Hooks must never mask the turn outcome.
+      }
+    }
+  }
+
+  private async assembleRequest(
+    session: Session,
+    state: { mode: "build" | "plan"; model: string; signal: AbortSignal },
+  ): Promise<{ messages: ChatMessage[]; tools: ToolSpec[]; system: string }> {
+    const { config, services, cwd } = this.options;
+    let context = deriveModelContext(session.all);
+    const toolMap = this.snapshotTools(state.mode, config);
+    const specs = [...toolMap.values()].filter((tool) => !tool.hidden).map(toToolSpec);
+    const basePrompt = buildSystemPrompt({
+      config,
+      cwd,
+      model: state.model,
+      mode: state.mode,
+      permission: sessionPermission(session, config).permission,
+      autonomy: sessionPermission(session, config).autonomy,
+      skills: services.skills,
+      memory: services.memory,
+      tools: specs,
+      ...(this.options.isSubagent ? { isSubagent: true, subagentType: this.options.subagentType } : {}),
+      ...(this.options.availableSubagents ? { availableSubagents: this.options.availableSubagents } : {}),
+    });
+
+    let system = withSummary(basePrompt, context.summary);
+    let tokens = estimateRequestTokens(system, context.messages, specs);
+    if (shouldCompact(config, tokens)) {
+      const compacted = await compactNow({ config, llm: this.options.llm }, session, state.signal);
+      if (compacted) {
+        context = deriveModelContext(session.all);
+        system = withSummary(basePrompt, context.summary);
+        tokens = estimateRequestTokens(system, context.messages, specs);
+      }
+    }
+    void tokens;
+    return { messages: [{ role: "system", content: system }, ...context.messages], tools: specs, system };
+  }
+
+  private async callModel(
+    messages: ChatMessage[],
+    tools: ToolSpec[],
+    model: string,
+    session: Session,
+    signal: AbortSignal,
+  ): Promise<AssembledAssistant> {
+    const { config } = this.options;
+    let attempts = 0;
+    let emptyRetries = 0;
+
+    while (true) {
+      if (signal.aborted) throw new AbortedError();
+      const assembler = new StreamAssembler();
+      let failure: { message: string; retryable: boolean; retryAfterMs?: number } | undefined;
+      const started = Date.now();
+
+      for await (const event of this.options.llm.stream(
+        {
+          model,
+          messages,
+          tools,
+          ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+          maxTokens: config.maxOutputTokens,
+        },
+        signal,
+      )) {
+        assembler.push(event);
+        if (event.type === "text-delta") {
+          this.options.onLive?.({ sessionId: session.id, type: "text", text: event.text });
+        } else if (event.type === "reasoning-delta") {
+          this.options.onLive?.({ sessionId: session.id, type: "reasoning", text: event.text });
+        } else if (event.type === "error") {
+          failure = event;
+        }
+      }
+
+      const assembled = assembler.assemble();
+      const durationMs = Date.now() - started;
+
+      if (!failure) {
+        const empty = !assembled.text && assembled.toolCalls.length === 0 && !assembled.reasoning;
+        if (empty && emptyRetries < MAX_EMPTY_RETRIES && !signal.aborted) {
+          emptyRetries++;
+          session.append("assistant/attempt", {
+            attempt: attempts + emptyRetries,
+            error: "The model returned an empty response.",
+            durationMs,
+            retryable: true,
+          });
+          continue;
+        }
+        return assembled;
+      }
+
+      if (!failure.retryable || signal.aborted || attempts >= config.maxRetries) {
+        throw new LlmCallError(failure.message);
+      }
+      attempts++;
+      this.options.onLive?.({ sessionId: session.id, type: "attempt", attempt: attempts, error: failure.message });
+      session.append("assistant/attempt", {
+        attempt: attempts,
+        error: failure.message,
+        durationMs,
+        retryable: true,
+      });
+      const backoff = Math.min(10_000, 500 * 2 ** (attempts - 1)) * (1 + Math.random() * 0.1);
+      await sleep(failure.retryAfterMs ?? backoff, signal);
+    }
+  }
+
+  private snapshotTools(mode: "build" | "plan", config: HarnessConfig): Map<string, ToolDefinition> {
+    const all = this.options.tools.snapshot();
+    const enabled = config.tools.enabled;
+    const disabled = new Set(config.tools.disabled ?? []);
+    const filtered = new Map<string, ToolDefinition>();
+    for (const [name, tool] of all) {
+      if (disabled.has(name)) continue;
+      if (enabled && enabled.length > 0 && !enabled.includes(name)) continue;
+      if (mode === "plan" && !PLAN_TOOLS.has(name)) continue;
+      filtered.set(name, tool);
+    }
+    return filtered;
+  }
+
+  private emitContextSnapshot(session: Session, request: { messages: ChatMessage[]; tools: ToolSpec[]; system: string }): void {
+    const budget = computeContextBudget(this.options.config);
+    const systemTokens = estimateTokens(request.system);
+    const toolsTokens = request.tools.reduce((total, tool) => total + estimateTokens(JSON.stringify(tool)), 0);
+    const messagesTokens = request.messages
+      .filter((message) => message.role !== "system")
+      .reduce((total, message) => total + estimateTokens(message.content) + 4, 0);
+    session.append("context/snapshot", {
+      systemTokens,
+      toolsTokens,
+      messagesTokens,
+      totalTokens: systemTokens + toolsTokens + messagesTokens,
+      maxTokens: budget.window,
+      toolCount: request.tools.length,
+    });
+  }
+
+  private drainSteering(session: Session): boolean {
+    if (this.steering.length === 0) return false;
+    const text = this.steering.shift();
+    if (text) session.append("user/message", { text });
+    return true;
+  }
+
+  private trackLoop(calls: ToolCall[], session: Session): "continue" | "stop" {
+    for (const call of calls) this.recentCalls.push(`${call.name}:${call.arguments}`);
+    this.recentCalls = this.recentCalls.slice(-MAX_REPEATED_CALLS);
+    const last = this.recentCalls[this.recentCalls.length - 1];
+    let consecutive = 0;
+    for (let i = this.recentCalls.length - 1; i >= 0 && this.recentCalls[i] === last; i--) consecutive++;
+    if (consecutive === 3) {
+      session.append("system/notice", {
+        text: "The same tool call has repeated three times. Change approach or explain what is blocking progress.",
+        level: "warn",
+      });
+    }
+    if (consecutive >= MAX_REPEATED_CALLS) {
+      session.append("error", { message: "Stopped: the agent repeated the same tool call five times.", code: "LOOP_DETECTED" });
+      return "stop";
+    }
+    return "continue";
+  }
+}
+
+function withSummary(base: string, summary: string | undefined): string {
+  if (!summary) return base;
+  return `${base}\n\n# Context summary of earlier work\n${summary}`;
+}
+
+function toToolSpec(tool: ToolDefinition): ToolSpec {
+  return { name: tool.name, description: tool.description, parameters: tool.parameters };
+}
+
+function sessionModel(session: Session, config: HarnessConfig): string {
+  const event = lastEvent(session, "session/model");
+  return event?.data.model ?? config.model;
+}
+
+function sessionMode(session: Session): "build" | "plan" {
+  const event = lastEvent(session, "session/mode");
+  if (event) return event.data.mode;
+  const created = lastEvent(session, "session/created");
+  return created?.data.mode ?? "build";
+}
+
+function sessionPermission(session: Session, config: HarnessConfig): { permission: HarnessConfig["permission"]; autonomy: number } {
+  const event = lastEvent(session, "session/permission");
+  const created = lastEvent(session, "session/created");
+  return {
+    permission: event?.data.permission ?? created?.data.permission ?? config.permission,
+    autonomy: event?.data.autonomy ?? config.autonomy,
+  };
+}
+
+function lastEvent<T extends SessionEvent["type"]>(session: Session, type: T): Extract<SessionEvent, { type: T }> | undefined {
+  const events = session.all;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event && event.type === type) return event as Extract<SessionEvent, { type: T }>;
+  }
+  return undefined;
+}
+
+function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    cachedTokens: a.cachedTokens + b.cachedTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    reasoningTokens: (a.reasoningTokens ?? 0) + (b.reasoningTokens ?? 0),
+  };
+}

@@ -1,0 +1,584 @@
+import path from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import type { SessionEvent } from "./core/events.js";
+import type { HarnessConfig } from "./core/config.js";
+import { loadConfig } from "./core/config.js";
+import { SessionStore } from "./core/store.js";
+import type { Session } from "./core/session.js";
+import { SessionHub } from "./core/hub.js";
+import { bootstrapSession } from "./core/lifecycle.js";
+import type { MemoryEntry, McpServerStatus, SkillSummary, ToolServices } from "./core/contracts.js";
+import { projectSession } from "./core/projection.js";
+import { unifiedDiff } from "./shared/diff.js";
+import { OpenAiCompatibleProvider } from "./llm/openai.js";
+import type { LlmProvider } from "./llm/types.js";
+import { ToolRegistry } from "./tools/types.js";
+import { fsTools } from "./tools/fs.js";
+import { globTool, grepTool } from "./tools/search.js";
+import { shellTool } from "./tools/shell.js";
+import { webTools } from "./tools/web.js";
+import { mcpTools, mcpToolDefinitions } from "./tools/mcp.js";
+import { taskTools } from "./tools/task.js";
+import { todoWriteTool, TodoStoreImpl } from "./tools/todo.js";
+import { skillTool } from "./tools/skill.js";
+import { memoryTool } from "./tools/memory.js";
+import { submitPlanTool } from "./tools/plan.js";
+import { ptcTools } from "./tools/run-code.js";
+import { JobManagerImpl } from "./jobs/manager.js";
+import { McpManagerImpl } from "./mcp/manager.js";
+import { SkillRegistryImpl } from "./skills/registry.js";
+import { MemoryServiceImpl } from "./memory/service.js";
+import { HookRunnerImpl } from "./hooks/runner.js";
+import { PermissionServiceImpl } from "./permissions/service.js";
+import { ruleContent } from "./permissions/service.js";
+import { PluginHost } from "./plugins/host.js";
+import { SubagentManagerImpl } from "./agent/subagents.js";
+import { SessionRunner } from "./agent/runner.js";
+import { AgentLoop } from "./agent/loop.js";
+import type { LiveFrame, QueuedMessage } from "./protocol.js";
+import type {
+  FileView,
+  HarnessApi,
+  RewindResult,
+  SendMessageInput,
+  SessionDetail,
+  SessionSummary,
+  ToolInfo,
+  UpdateSessionInput,
+  WorkspaceState,
+} from "./server/api.js";
+
+export interface RuntimeOptions {
+  cwd: string;
+  config?: Partial<HarnessConfig>;
+}
+
+const DEFERRED_MCP_TOKEN_BUDGET = 27_500;
+const DEFERRED_MCP_TOOL_COUNT = 64;
+
+export class HarnessRuntime implements HarnessApi {
+  readonly cwd: string;
+  readonly config: HarnessConfig;
+  readonly store: SessionStore;
+  readonly hub: SessionHub;
+  readonly llm: LlmProvider;
+  readonly tools: ToolRegistry;
+  readonly services: ToolServices;
+  readonly permissions: PermissionServiceImpl;
+  readonly jobs: JobManagerImpl;
+  readonly mcp: McpManagerImpl;
+  readonly skills: SkillRegistryImpl;
+  readonly memory: MemoryServiceImpl;
+  readonly todos: TodoStoreImpl;
+  readonly hooks: HookRunnerImpl;
+  readonly subagents: SubagentManagerImpl;
+  readonly runner: SessionRunner;
+  readonly plugins: PluginHost;
+
+  private readonly sessions = new Map<string, Session>();
+  private readonly liveListeners = new Set<(frame: LiveFrame) => void>();
+  private readonly queueListeners = new Set<(sessionId: string, queue: QueuedMessage[]) => void>();
+  private readonly mcpDisposers: (() => void)[] = [];
+  private readonly bootReady: Promise<void>;
+
+  constructor(options: RuntimeOptions) {
+    this.cwd = path.resolve(options.cwd);
+    this.config = loadConfig(this.cwd, options.config);
+    this.store = new SessionStore(this.config.dataDir);
+    this.hub = new SessionHub();
+
+    this.llm = new OpenAiCompatibleProvider({
+      baseUrl: this.config.baseUrl,
+      apiKey: this.config.apiKey,
+    });
+
+    this.permissions = new PermissionServiceImpl({ config: this.config });
+    this.plugins = new PluginHost({ cwd: this.cwd, dataDir: this.config.dataDir });
+    const pluginConfig = this.plugins.declarativeConfig();
+    const mergedHooks = { ...this.config.hooks };
+    for (const [event, matchers] of Object.entries(pluginConfig.hooks)) {
+      mergedHooks[event] = [...(mergedHooks[event] ?? []), ...matchers];
+    }
+    this.hooks = new HookRunnerImpl({ ...this.config, hooks: mergedHooks });
+    this.skills = new SkillRegistryImpl({
+      cwd: this.cwd,
+      home: this.config.dataDir,
+      extraDirs: [...(this.config.skills.dirs ?? []), ...pluginConfig.skillsDirs],
+    });
+    this.memory = new MemoryServiceImpl({ cwd: this.cwd, dataDir: this.config.dataDir });
+    this.todos = new TodoStoreImpl();
+    this.jobs = new JobManagerImpl();
+    this.mcp = new McpManagerImpl({ ...this.config.mcpServers, ...pluginConfig.mcpServers }, this.cwd);
+    this.tools = new ToolRegistry();
+
+    for (const tool of [
+      ...fsTools,
+      globTool,
+      grepTool,
+      shellTool,
+      ...webTools,
+      ...taskTools,
+      ...mcpTools,
+      todoWriteTool,
+      skillTool,
+      memoryTool,
+      submitPlanTool,
+      ...ptcTools,
+    ]) {
+      this.tools.register(tool);
+    }
+
+    this.subagents = new SubagentManagerImpl({
+      config: this.config,
+      cwd: this.cwd,
+      llm: this.llm,
+      tools: this.tools,
+      store: this.store,
+      hub: this.hub,
+      onLive: (frame) => this.emitLive(frame),
+    });
+
+    this.services = {
+      permissions: this.permissions,
+      store: this.store,
+      jobs: this.jobs,
+      subagents: this.subagents,
+      mcp: this.mcp,
+      skills: this.skills,
+      memory: this.memory,
+      todos: this.todos,
+      hooks: this.hooks,
+      llm: this.llm,
+    };
+    this.subagents.bind(this.services);
+
+    this.runner = new SessionRunner({
+      createLoop: (session) => this.createLoop(session),
+      onQueueChange: (sessionId, queue) => {
+        for (const listener of this.queueListeners) listener(sessionId, queue);
+      },
+    });
+
+    const plugins = this.plugins;
+    const tools = this.tools;
+    this.bootReady = (async () => {
+      await plugins.activate({ tools, commands: plugins.commands });
+      await this.setupMcp();
+    })();
+  }
+
+  async dispose(): Promise<void> {
+    for (const job of this.jobs.list()) {
+      if (job.running) this.jobs.stop(job.id);
+    }
+    this.plugins.dispose();
+    await this.mcp.close().catch(() => undefined);
+  }
+
+  createLoop(_session: Session): AgentLoop {
+    return new AgentLoop({
+      config: this.config,
+      llm: this.llm,
+      tools: this.tools,
+      services: this.services,
+      cwd: this.cwd,
+      onLive: (frame) => this.emitLive(frame),
+      availableSubagents: ["explore", "worker", "verifier", "general"],
+    });
+  }
+
+  createSession(input: { title?: string; model?: string } = {}): Session {
+    const session = this.store.createSession({
+      cwd: this.cwd,
+      model: input.model ?? this.config.model,
+      ...(input.title ? { title: input.title } : {}),
+    });
+    this.attach(session);
+    bootstrapSession(session, {
+      title: input.title ?? "New session",
+      cwd: this.cwd,
+      model: input.model ?? this.config.model,
+      permission: this.config.permission,
+      mode: "build",
+    });
+    return session;
+  }
+
+  openSession(id: string): Session | undefined {
+    const cached = this.sessions.get(id);
+    if (cached) return cached;
+    const session = this.store.openSession(id);
+    if (!session) return undefined;
+    this.attach(session);
+    return session;
+  }
+
+  listSessions(): SessionSummary[] {
+    const summaries = new Map<string, SessionSummary>();
+    const metas = this.store.listSessions(this.store.projectSlug(this.cwd));
+    let openBudget = 12;
+    for (const meta of metas) {
+      if (this.sessions.has(meta.id)) continue;
+      if (openBudget-- <= 0) break;
+      const opened = this.store.openSession(meta.id, { repair: false });
+      if (opened) this.attach(opened);
+    }
+    for (const meta of metas) {
+      const cached = this.sessions.get(meta.id);
+      if (cached) summaries.set(meta.id, this.summaryOf(cached, meta.title));
+      else summaries.set(meta.id, {
+        id: meta.id,
+        title: meta.title,
+        model: meta.model,
+        cwd: meta.cwd,
+        createdAt: meta.createdAt,
+        status: "idle",
+        turnCount: 0,
+        lastSeq: 0,
+        ...(meta.parentSessionId ? { parentSessionId: meta.parentSessionId } : {}),
+        ...(meta.archived ? { archived: true } : {}),
+      });
+    }
+    for (const [id, session] of this.sessions) {
+      if (!summaries.has(id)) {
+        const meta = this.store.readMeta(id);
+        summaries.set(id, this.summaryOf(session, meta?.title ?? "Session"));
+      }
+    }
+    return [...summaries.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  sessionDetail(id: string): SessionDetail | undefined {
+    const session = this.openSession(id);
+    if (!session) return undefined;
+    const meta = this.store.readMeta(id);
+    return {
+      summary: this.summaryOf(session, meta?.title ?? "Session"),
+      projection: projectSession(session.all),
+      queue: this.runner.queued(id),
+    };
+  }
+
+  async sendMessage(id: string, input: SendMessageInput): Promise<{ queued: boolean; steered: boolean }> {
+    await this.bootReady;
+    const session = this.openSession(id);
+    if (!session) throw new Error(`Session ${id} not found`);
+    if (!input.text.trim()) throw new Error("Message text is empty");
+    this.maybeAutoTitle(session, input.text);
+
+    if (input.mode === "steer" && this.runner.steer(session, input.text)) {
+      return { queued: false, steered: true };
+    }
+    void this.runner.submit(session, input.text, input.attachments);
+    return { queued: true, steered: false };
+  }
+
+  interrupt(id: string): boolean {
+    const session = this.openSession(id);
+    return session ? this.runner.interrupt(session) : false;
+  }
+
+  resolveApproval(
+    sessionId: string,
+    approvalId: string,
+    decision: "approved" | "denied",
+    scope: "once" | "session" | "always",
+  ): boolean {
+    const session = this.openSession(sessionId);
+    if (!session) return false;
+    const request = session.all.find(
+      (event): event is Extract<SessionEvent, { type: "approval/request" }> =>
+        event.type === "approval/request" && event.data.approvalId === approvalId,
+    );
+    const call = request
+      ? session.all.find(
+          (event): event is Extract<SessionEvent, { type: "tool/call" }> =>
+            event.type === "tool/call" && event.data.callId === request.data.callId,
+        )
+      : undefined;
+    const toolName = request?.data.toolName ?? "";
+    const content = call ? ruleContentOf(toolName, call.data.input) : "";
+    return this.permissions.resolve(approvalId, { outcome: decision, scope }, toolName, content);
+  }
+
+  updateSession(id: string, patch: UpdateSessionInput): void {
+    const session = this.openSession(id);
+    if (!session) return;
+    if (patch.title !== undefined && patch.title.trim()) {
+      session.append("session/title", { title: patch.title.trim() });
+      this.store.updateMeta(id, { title: patch.title.trim() });
+    }
+    if (patch.model !== undefined && patch.model.trim()) {
+      session.append("session/model", { model: patch.model.trim() });
+      this.store.updateMeta(id, { model: patch.model.trim() });
+      this.config.model = patch.model.trim();
+    }
+    if (patch.mode !== undefined) session.append("session/mode", { mode: patch.mode });
+    if (patch.permission !== undefined || patch.autonomy !== undefined) {
+      const current = projectSession(session.all);
+      session.append("session/permission", {
+        permission: patch.permission ?? current.permission,
+        autonomy: (patch.autonomy ?? current.autonomy) as HarnessConfig["autonomy"],
+      });
+      if (patch.permission) this.config.permission = patch.permission;
+      if (patch.autonomy !== undefined) this.config.autonomy = patch.autonomy as HarnessConfig["autonomy"];
+    }
+  }
+
+  forkSession(id: string, seq?: number): Session {
+    const session = this.openSession(id);
+    if (!session) throw new Error(`Session ${id} not found`);
+    const at = seq ?? session.lastSeq;
+    const child = this.store.forkSession(session, at, { cwd: this.cwd });
+    this.attach(child);
+    this.announceFork(child, session, at);
+    return child;
+  }
+
+  rewindSession(id: string, seq: number): RewindResult {
+    const session = this.openSession(id);
+    if (!session) throw new Error(`Session ${id} not found`);
+    const restored: string[] = [];
+    const skipped: string[] = [];
+    const changes = session.all.filter(
+      (event): event is Extract<SessionEvent, { type: "file/change" }> =>
+        event.type === "file/change" && event.seq > seq,
+    );
+    for (const change of [...changes].reverse()) {
+      try {
+        const target = path.isAbsolute(change.data.path) ? change.data.path : path.join(this.cwd, change.data.path);
+        if (change.data.kind === "add") {
+          if (existsSync(target)) rmSync(target, { force: true });
+          restored.push(change.data.path);
+          continue;
+        }
+        if (!change.data.beforeHash) {
+          skipped.push(change.data.path);
+          continue;
+        }
+        const blob = this.store.readBlob(change.data.beforeHash);
+        if (!blob) {
+          skipped.push(change.data.path);
+          continue;
+        }
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, blob);
+        restored.push(change.data.path);
+      } catch {
+        skipped.push(change.data.path);
+      }
+    }
+    const child = this.forkSession(id, seq);
+    return { session: child, restored, skipped };
+  }
+
+  archiveSession(id: string): void {
+    const session = this.openSession(id);
+    if (!session) return;
+    session.append("session/archived", { archived: true });
+    this.store.updateMeta(id, { archived: true });
+  }
+
+  fileView(id: string, filePath: string): FileView | undefined {
+    const session = this.openSession(id);
+    if (!session) return undefined;
+    const changes = session.all.filter(
+      (event): event is Extract<SessionEvent, { type: "file/change" }> =>
+        event.type === "file/change" && (event.data.path === filePath || event.data.path.endsWith(filePath)),
+    );
+    if (changes.length === 0) return undefined;
+    const first = changes[0];
+    const last = changes[changes.length - 1];
+    if (!first || !last) return undefined;
+    const absolute = path.isAbsolute(filePath) ? filePath : path.join(this.cwd, filePath);
+    const content = existsSync(absolute) ? readFileSync(absolute, "utf8") : "";
+    const original = first.data.beforeHash ? this.store.readBlob(first.data.beforeHash)?.toString("utf8") : undefined;
+    const diff = original !== undefined ? unifiedDiff(original, content, first.data.path).unified : last.data.diff;
+    return {
+      path: first.data.path,
+      content,
+      ...(original !== undefined ? { original } : {}),
+      ...(diff ? { diff } : {}),
+    };
+  }
+
+  setToolEnabled(name: string, enabled: boolean): void {
+    const disabled = new Set(this.config.tools.disabled ?? []);
+    if (enabled) disabled.delete(name);
+    else disabled.add(name);
+    this.config.tools.disabled = [...disabled];
+    this.persistToolSettings();
+  }
+
+  mcpStatus(): McpServerStatus[] {
+    return this.mcp.servers();
+  }
+
+  async reloadMcp(): Promise<void> {
+    await this.setupMcp();
+  }
+
+  skillList(): SkillSummary[] {
+    return this.skills.list();
+  }
+
+  memoryList(): MemoryEntry[] {
+    return this.memory.entries();
+  }
+
+  addMemory(text: string): MemoryEntry {
+    return this.memory.add(text);
+  }
+
+  removeMemory(id: string): boolean {
+    return this.memory.remove(id);
+  }
+
+  async listModels(): Promise<string[]> {
+    try {
+      const models = await this.llm.listModels?.();
+      return models && models.length > 0 ? models : [this.config.model];
+    } catch {
+      return [this.config.model];
+    }
+  }
+
+  listTools(): ToolInfo[] {
+    const disabled = new Set(this.config.tools.disabled ?? []);
+    return this.tools.list().map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      source: tool.name.startsWith("mcp__") || tool.name === "mcp_invoke" || tool.name === "tool_search" ? "mcp" : "builtin",
+      enabled: !disabled.has(tool.name),
+      parameters: tool.parameters,
+    }));
+  }
+
+  subscribe(listener: (event: { sessionId: string; event: SessionEvent }) => void): () => void {
+    return this.hub.subscribe(listener);
+  }
+
+  subscribeLive(listener: (frame: LiveFrame) => void): () => void {
+    this.liveListeners.add(listener);
+    return () => this.liveListeners.delete(listener);
+  }
+
+  subscribeQueue(listener: (sessionId: string, queue: QueuedMessage[]) => void): () => void {
+    this.queueListeners.add(listener);
+    return () => this.queueListeners.delete(listener);
+  }
+
+  async workspaceState(): Promise<WorkspaceState> {
+    await this.bootReady;
+    const sessions = this.listSessions();
+    const primary = sessions.find((session) => !session.archived);
+    return {
+      workspace: { name: path.basename(this.cwd), path: this.cwd },
+      config: {
+        model: this.config.model,
+        baseUrl: this.config.baseUrl,
+        hasApiKey: this.config.apiKey.length > 0,
+        contextWindow: this.config.contextWindow,
+        maxOutputTokens: this.config.maxOutputTokens,
+        permission: this.config.permission,
+        autonomy: this.config.autonomy,
+        mode: "build",
+        compactionTrigger: this.config.compactionTrigger,
+        theme: this.config.theme,
+        maxSteps: this.config.maxSteps,
+      },
+      sessions,
+      tools: this.listTools(),
+      mcp: this.mcpStatus(),
+      skills: this.skillList(),
+      memory: this.memoryList(),
+      ...(primary ? { primarySessionId: primary.id } : {}),
+      version: "0.1.0",
+    };
+  }
+
+  private attach(session: Session): void {
+    this.sessions.set(session.id, session);
+    session.subscribe((event) => this.hub.publish(session.id, event));
+  }
+
+  private announceFork(child: Session, parent: Session, seq: number): void {
+    const meta = this.store.readMeta(parent.id);
+    child.append("session/created", {
+      sessionId: child.id,
+      title: `${meta?.title ?? "Session"} (fork)`,
+      cwd: this.cwd,
+      model: meta?.model ?? this.config.model,
+      permission: this.config.permission,
+      mode: "build",
+      forkedFrom: { sessionId: parent.id, seq },
+    });
+  }
+
+  private summaryOf(session: Session, title: string): SessionSummary {
+    const projection = projectSession(session.all);
+    const meta = this.store.readMeta(session.id);
+    return {
+      id: session.id,
+      title: projection.title && projection.title !== "New session" ? projection.title : title,
+      model: projection.model || this.config.model,
+      cwd: projection.cwd || this.cwd,
+      createdAt: meta?.createdAt ?? projection.startedAt ?? Date.now(),
+      status: projection.status,
+      turnCount: projection.turnCount,
+      lastSeq: session.lastSeq,
+      tokens: projection.usage.inputTokens + projection.usage.outputTokens,
+      ...(meta?.parentSessionId ? { parentSessionId: meta.parentSessionId } : {}),
+      ...(meta?.archived ? { archived: true } : {}),
+    };
+  }
+
+  private maybeAutoTitle(session: Session, text: string): void {
+    const projection = projectSession(session.all);
+    if (projection.messages.some((message) => message.role === "user")) return;
+    const firstLine = text.trim().split("\n")[0] ?? "";
+    if (!firstLine) return;
+    const title = firstLine.length > 70 ? `${firstLine.slice(0, 70)}…` : firstLine;
+    session.append("session/title", { title });
+    this.store.updateMeta(session.id, { title });
+  }
+
+  private emitLive(frame: LiveFrame): void {
+    for (const listener of this.liveListeners) listener(frame);
+  }
+
+  private async setupMcp(): Promise<void> {
+    for (const dispose of this.mcpDisposers.splice(0)) dispose();
+    try {
+      await this.mcp.reload();
+    } catch {
+      return;
+    }
+    const tools = this.mcp.listTools();
+    if (tools.length === 0) return;
+    const schemaTokens = tools.reduce((total, tool) => total + JSON.stringify(tool.inputSchema).length / 4, 0);
+    const budget = Math.min(DEFERRED_MCP_TOKEN_BUDGET, this.config.contextWindow * 0.15);
+    const deferred = tools.length > DEFERRED_MCP_TOOL_COUNT || schemaTokens > budget;
+    if (!deferred) {
+      for (const tool of mcpToolDefinitions(this.mcp, tools)) {
+        this.mcpDisposers.push(this.tools.register(tool));
+      }
+    }
+  }
+
+  private persistToolSettings(): void {
+    const file = path.join(this.cwd, ".subq", "config.json");
+    try {
+      const current = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : {};
+      const tools = (current.tools ?? {}) as Record<string, unknown>;
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify({ ...current, tools: { ...tools, disabled: this.config.tools.disabled ?? [] } }, null, 2));
+    } catch {
+      // Persisting is best-effort; the in-memory setting still applies to this process.
+    }
+  }
+}
+
+function ruleContentOf(toolName: string, input: unknown): string {
+  return ruleContent(toolName, input);
+}

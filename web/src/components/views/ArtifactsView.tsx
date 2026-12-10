@@ -1,0 +1,282 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import type { ViewProps } from "../../lib/contracts";
+import type { FileView } from "../../lib/contracts";
+import "../../styles/views.css";
+
+interface DiffRow {
+  kind: "hunk" | "add" | "del" | "ctx" | "meta";
+  oldNo?: number;
+  newNo?: number;
+  text: string;
+}
+
+function parseDiff(diff: string): DiffRow[] {
+  const rows: DiffRow[] = [];
+  let oldNo = 0;
+  let newNo = 0;
+  let inHunk = false;
+  const lines = diff.endsWith("\n") ? diff.slice(0, -1).split("\n") : diff.split("\n");
+  for (const raw of lines) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      oldNo = Number(hunk[1] ?? 0);
+      newNo = Number(hunk[2] ?? 0);
+      inHunk = true;
+      rows.push({ kind: "hunk", text: raw });
+      continue;
+    }
+    if (!inHunk || raw.startsWith("\\")) {
+      rows.push({ kind: "meta", text: raw });
+      continue;
+    }
+    if (raw.startsWith("+")) {
+      rows.push({ kind: "add", newNo, text: raw.slice(1) });
+      newNo += 1;
+    } else if (raw.startsWith("-")) {
+      rows.push({ kind: "del", oldNo, text: raw.slice(1) });
+      oldNo += 1;
+    } else {
+      rows.push({ kind: "ctx", oldNo, newNo, text: raw.startsWith(" ") ? raw.slice(1) : raw });
+      oldNo += 1;
+      newNo += 1;
+    }
+  }
+  return rows;
+}
+
+function kindLetter(kind: "add" | "modify" | "delete"): string {
+  return kind === "add" ? "A" : kind === "delete" ? "D" : "M";
+}
+
+function kindBadge(kind: "add" | "modify" | "delete"): string {
+  return kind === "add" ? "badge--ok" : kind === "delete" ? "badge--danger" : "badge--live";
+}
+
+function CopyIcon() {
+  return (
+    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+      <path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" />
+    </svg>
+  );
+}
+
+export function ArtifactsView({ view, actions }: ViewProps) {
+  const files = view.projection?.files ?? [];
+  const [selected, setSelected] = useState<string>();
+  const [file, setFile] = useState<FileView>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
+  const [nonce, setNonce] = useState(0);
+  const baseId = useId();
+
+  const activePath = selected && files.some((entry) => entry.path === selected) ? selected : files[0]?.path;
+  const activeIndex = files.findIndex((entry) => entry.path === activePath);
+  const current = activeIndex >= 0 ? files[activeIndex] : undefined;
+
+  const loadFileRef = useRef(actions.loadFile);
+  useEffect(() => {
+    loadFileRef.current = actions.loadFile;
+  }, [actions.loadFile]);
+
+  useEffect(() => {
+    if (!activePath) {
+      setFile(undefined);
+      setError(undefined);
+      setLoading(false);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    setError(undefined);
+    setFile(undefined);
+    loadFileRef
+      .current(activePath)
+      .then((result) => {
+        if (!live) return;
+        if (!result) {
+          setError(`“${activePath}” could not be loaded. It may have been moved or deleted.`);
+          return;
+        }
+        setFile(result);
+      })
+      .catch((cause: unknown) => {
+        if (!live) return;
+        setError(cause instanceof Error ? cause.message : "The file could not be loaded.");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [activePath, nonce]);
+
+  const totals = files.reduce(
+    (acc, entry) => ({ additions: acc.additions + entry.additions, deletions: acc.deletions + entry.deletions }),
+    { additions: 0, deletions: 0 },
+  );
+
+  async function copyPatch() {
+    const text = file?.diff ?? file?.content;
+    if (!text) return;
+    if (!navigator.clipboard) {
+      actions.toast("Clipboard is not available in this browser context");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      actions.toast(`Copied ${activePath ?? "file"} to the clipboard`);
+    } catch {
+      actions.toast("Could not copy to the clipboard");
+    }
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = files.length - 1;
+    let next: number;
+    if (event.key === "ArrowRight") next = index === last ? 0 : index + 1;
+    else if (event.key === "ArrowLeft") next = index === 0 ? last : index - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    else return;
+    event.preventDefault();
+    const target = files[next];
+    if (!target) return;
+    setSelected(target.path);
+    const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[next]?.focus();
+  }
+
+  const diffRows = file?.diff ? parseDiff(file.diff) : [];
+
+  return (
+    <div className="view">
+      <header className="view__head">
+        <div className="view__title-group">
+          <h2 className="view__title">Artifacts &amp; diffs</h2>
+          <p className="view__sub">
+            {files.length === 0
+              ? "No files changed yet."
+              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions}`}
+          </p>
+        </div>
+        <button className="btn btn--sm" type="button" onClick={copyPatch} disabled={!file || loading}>
+          <CopyIcon />
+          Copy patch
+        </button>
+      </header>
+
+      {files.length === 0 ? (
+        <div className="empty">
+          <span className="empty__icon" aria-hidden="true">
+            <svg className="icon" viewBox="0 0 16 16">
+              <path d="M9 1.5H4.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5Z" />
+              <path d="M9 1.5V5h3.5M6 8.5h4M6 11h4" />
+            </svg>
+          </span>
+          <span className="empty__title">No artifacts yet</span>
+          <p className="empty__text">Files the agent creates, edits, or deletes show up here with their diffs.</p>
+        </div>
+      ) : (
+        <>
+          <div className="artifact-tabs" role="tablist" aria-label="Changed files">
+            {files.map((entry, index) => {
+              const active = entry.path === activePath;
+              return (
+                <button
+                  key={entry.path}
+                  type="button"
+                  role="tab"
+                  id={`${baseId}-tab-${index}`}
+                  aria-selected={active}
+                  aria-controls={`${baseId}-panel`}
+                  tabIndex={active ? 0 : -1}
+                  className={`artifact-tab ${active ? "is-active" : ""}`}
+                  onClick={() => setSelected(entry.path)}
+                  onKeyDown={(event) => onTabKeyDown(event, index)}
+                  title={entry.path}
+                >
+                  <span className={`badge ${kindBadge(entry.kind)}`}>{kindLetter(entry.kind)}</span>
+                  <span className="artifact-tab__path">{entry.path}</span>
+                  <span className="artifact-tab__stats num">
+                    +{entry.additions} −{entry.deletions}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            id={`${baseId}-panel`}
+            className="artifact-panel"
+            role="tabpanel"
+            aria-labelledby={activeIndex >= 0 ? `${baseId}-tab-${activeIndex}` : undefined}
+          >
+            {loading ? (
+              <div className="artifact-loading" aria-busy="true">
+                <span className="sr-only">Loading file…</span>
+                <div className="skeleton skeleton--title" />
+                <div className="skeleton skeleton--block" />
+                <div className="skeleton skeleton--text" />
+              </div>
+            ) : error ? (
+              <div className="empty">
+                <span className="empty__title">Could not load this artifact</span>
+                <p className="empty__text">{error}</p>
+                <div className="empty__actions">
+                  <button className="btn btn--sm" type="button" onClick={() => setNonce((value) => value + 1)}>
+                    Retry
+                  </button>
+                </div>
+              </div>
+            ) : file ? (
+              file.diff ? (
+                <div className="diff artifact-diff">
+                  <div className="diff__head">
+                    <span className="diff__file" title={file.path}>
+                      {file.path}
+                    </span>
+                    <span className="row">
+                      {current ? <span className="badge">{kindLetter(current.kind)}</span> : null}
+                      {current ? (
+                        <span className="badge num">
+                          +{current.additions} −{current.deletions}
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="diff__code">
+                    {diffRows.map((row, index) => (
+                      <div
+                        key={index}
+                        className={`diff__line diff__line--dual ${row.kind === "meta" ? "is-meta" : `is-${row.kind}`}`}
+                      >
+                        <span className="diff__ln">{row.oldNo ?? ""}</span>
+                        <span className="diff__ln">{row.newNo ?? ""}</span>
+                        <span className="diff__sign">
+                          {row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "ctx" ? " " : ""}
+                        </span>
+                        <span className="diff__text">{row.text || " "}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="code artifact-raw">
+                  <div className="code__head">
+                    <span className="mono">{file.path}</span>
+                    <span className="grow" />
+                    <span>{file.content.split("\n").length} lines</span>
+                  </div>
+                  <pre className="code__body">{file.content || "(empty file)"}</pre>
+                </div>
+              )
+            ) : null}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

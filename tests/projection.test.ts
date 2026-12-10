@@ -1,0 +1,118 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { SessionEvent } from "../src/core/events.js";
+import { deriveModelContext, projectSession } from "../src/core/projection.js";
+
+let seq = 0;
+function ev<T extends SessionEvent["type"]>(type: T, data: Extract<SessionEvent, { type: T }>["data"]): SessionEvent {
+  seq++;
+  return { id: `evt_${seq}`, seq, ts: 1000 + seq, type, data } as SessionEvent;
+}
+
+function baseEvents(): SessionEvent[] {
+  seq = 0;
+  return [
+    ev("session/created", { sessionId: "ses_test", title: "Test", cwd: ".", model: "m", permission: "ask", mode: "build" }),
+    ev("turn/start", { turnId: "t1" }),
+    ev("user/message", { text: "Do the thing" }),
+  ];
+}
+
+test("model context orders tool results by the assistant's call order", () => {
+  const events = baseEvents();
+  events.push(
+    ev("assistant/message", {
+      text: "Working",
+      toolCalls: [
+        { id: "call_a", name: "read", arguments: "{}" },
+        { id: "call_b", name: "grep", arguments: "{}" },
+      ],
+      model: "m",
+      stopReason: "tool-calls",
+    }),
+    ev("tool/result", { callId: "call_b", name: "grep", output: "B", isError: false, durationMs: 1 }),
+    ev("tool/result", { callId: "call_a", name: "read", output: "A", isError: false, durationMs: 1 }),
+    ev("turn/end", { turnId: "t1", reason: { kind: "completed" } }),
+  );
+  const { messages } = deriveModelContext(events);
+  assert.deepEqual(messages.map((message) => message.role), ["user", "assistant", "tool", "tool"]);
+  assert.equal(messages[2]?.toolCallId, "call_a");
+  assert.equal(messages[3]?.toolCallId, "call_b");
+});
+
+test("compaction shadows an earlier range and keeps a summary", () => {
+  const events = baseEvents();
+  events.push(
+    ev("assistant/message", { text: "First answer", toolCalls: [], model: "m", stopReason: "stop" }),
+    ev("user/message", { text: "Second question" }),
+    ev("assistant/message", { text: "Second answer", toolCalls: [], model: "m", stopReason: "stop" }),
+  );
+  const replacedThroughSeq = events[3]?.seq ?? 0;
+  events.push(
+    ev("compaction", { summary: "Earlier: did the thing.", replacedThroughSeq, beforeTokens: 100, afterTokens: 20 }),
+    ev("user/message", { text: "Third question" }),
+    ev("assistant/message", { text: "Third answer", toolCalls: [], model: "m", stopReason: "stop" }),
+  );
+  const { messages, summary } = deriveModelContext(events);
+  assert.equal(summary, "Earlier: did the thing.");
+  const texts = messages.map((message) => message.content);
+  assert.ok(!texts.includes("Do the thing"));
+  assert.ok(texts.includes("Second answer"));
+  assert.ok(texts.includes("Third question"));
+});
+
+test("nested PTC tool results stay out of the model surface", () => {
+  const events = baseEvents();
+  events.push(
+    ev("assistant/message", {
+      text: "",
+      toolCalls: [{ id: "call_run", name: "run_code", arguments: "{}" }],
+      model: "m",
+      stopReason: "tool-calls",
+    }),
+    ev("tool/call", { callId: "ptc_1", name: "read", input: {}, parentCallId: "call_run" }),
+    ev("tool/result", { callId: "ptc_1", name: "read", output: "child", isError: false, durationMs: 1, parentCallId: "call_run" }),
+    ev("tool/result", { callId: "call_run", name: "run_code", output: "program result", isError: false, durationMs: 5 }),
+  );
+  const { messages } = deriveModelContext(events);
+  const toolMessages = messages.filter((message) => message.role === "tool");
+  assert.equal(toolMessages.length, 1);
+  assert.equal(toolMessages[0]?.toolCallId, "call_run");
+});
+
+test("session projection settles step status and pairs tool results", () => {
+  const events = baseEvents();
+  events.push(
+    ev("assistant/message", {
+      text: "",
+      toolCalls: [{ id: "call_x", name: "shell", arguments: '{"command":"ls"}' }],
+      model: "m",
+      stopReason: "tool-calls",
+      usage: { inputTokens: 10, cachedTokens: 2, outputTokens: 3 },
+    }),
+    ev("tool/call", { callId: "call_x", name: "shell", input: { command: "ls" } }),
+    ev("tool/result", { callId: "call_x", name: "shell", output: "file.txt", isError: false, durationMs: 12 }),
+    ev("turn/end", { turnId: "t1", reason: { kind: "completed" } }),
+  );
+  const projection = projectSession(events);
+  assert.equal(projection.id, "ses_test");
+  assert.equal(projection.status, "idle");
+  assert.equal(projection.messages.length, 2);
+  const assistant = projection.messages[1];
+  assert.equal(assistant?.toolCalls[0]?.status, "done");
+  assert.equal(assistant?.toolCalls[0]?.output, "file.txt");
+  assert.equal(projection.steps[0]?.status, "done");
+  assert.equal(projection.usage.inputTokens, 10);
+  assert.ok(projection.traces.some((trace) => trace.lane === "tools"));
+});
+
+test("pending approvals surface as waiting", () => {
+  const events = baseEvents();
+  events.push(
+    ev("turn/start", { turnId: "t2" }),
+    ev("approval/request", { approvalId: "apr_1", callId: "call_1", toolName: "shell", summary: "shell npm test" }),
+  );
+  const projection = projectSession(events);
+  assert.equal(projection.status, "waiting");
+  assert.equal(projection.approvals.length, 1);
+});

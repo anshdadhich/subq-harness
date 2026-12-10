@@ -1,0 +1,590 @@
+import type { FileChangeRecord, TodoItem, Usage } from "./events.js";
+import type { SessionEvent } from "./events.js";
+import type { ChatMessage, ToolCall } from "../llm/types.js";
+import { addUsage, emptyUsage } from "../llm/types.js";
+
+export interface UiToolCall {
+  callId: string;
+  name: string;
+  input: unknown;
+  output?: string;
+  isError?: boolean;
+  durationMs?: number;
+  meta?: Record<string, unknown>;
+  status: "running" | "done" | "error";
+}
+
+export interface UiMessage {
+  id: string;
+  seq: number;
+  ts: number;
+  role: "user" | "assistant";
+  text: string;
+  reasoning?: string;
+  model?: string;
+  durationMs?: number;
+  usage?: Usage;
+  stopReason?: string;
+  toolCalls: UiToolCall[];
+}
+
+export type TraceLane = "model" | "tools" | "files" | "human";
+
+export interface TraceEntry {
+  seq: number;
+  ts: number;
+  lane: TraceLane;
+  name: string;
+  detail?: string;
+  durationMs?: number;
+  status?: "ok" | "error" | "running";
+}
+
+export type StepKind = "plan" | "edit" | "shell" | "search" | "delegate" | "verify" | "reason";
+
+export interface StepSummary {
+  id: string;
+  index: number;
+  title: string;
+  kind: StepKind;
+  status: "running" | "done" | "error";
+  startedAt: number;
+  endedAt?: number;
+  items: string[];
+}
+
+export interface FileSummary extends FileChangeRecord {
+  touches: number;
+}
+
+export interface ApprovalView {
+  approvalId: string;
+  callId: string;
+  toolName: string;
+  summary: string;
+  displayReason?: string;
+  expiresAt?: number;
+}
+
+export interface SubagentView {
+  childSessionId: string;
+  description: string;
+  agentType: string;
+  background: boolean;
+  status: "running" | "completed" | "failed" | "cancelled";
+  summary?: string;
+}
+
+export interface JobView {
+  jobId: string;
+  command: string;
+  cwd: string;
+  output: string;
+  status: "running" | "done";
+  exitCode?: number | null;
+  durationMs?: number;
+}
+
+export interface ContextSnapshotView {
+  systemTokens: number;
+  toolsTokens: number;
+  messagesTokens: number;
+  totalTokens: number;
+  maxTokens: number;
+  toolCount: number;
+}
+
+export interface SessionProjection {
+  id: string;
+  title: string;
+  model: string;
+  mode: "build" | "plan";
+  permission: "ask" | "auto" | "full";
+  autonomy: number;
+  cwd: string;
+  status: "idle" | "running" | "waiting" | "error";
+  messages: UiMessage[];
+  traces: TraceEntry[];
+  steps: StepSummary[];
+  files: FileSummary[];
+  todos: TodoItem[];
+  usage: Usage;
+  approvals: ApprovalView[];
+  subagents: SubagentView[];
+  jobs: JobView[];
+  context?: ContextSnapshotView;
+  turnCount: number;
+  stepCount: number;
+  lastSeq: number;
+  startedAt?: number;
+  endedAt?: number;
+  error?: string;
+  notices: { seq: number; ts: number; text: string; level: string }[];
+}
+
+export function projectSession(events: readonly SessionEvent[]): SessionProjection {
+  const projection: SessionProjection = {
+    id: "",
+    title: "New session",
+    model: "",
+    mode: "build",
+    permission: "ask",
+    autonomy: 2,
+    cwd: "",
+    status: "idle",
+    messages: [],
+    traces: [],
+    steps: [],
+    files: [],
+    todos: [],
+    usage: emptyUsage(),
+    approvals: [],
+    subagents: [],
+    jobs: [],
+    turnCount: 0,
+    stepCount: 0,
+    lastSeq: 0,
+    notices: [],
+  };
+
+  const calls = new Map<string, UiToolCall>();
+  const messageByCall = new Map<string, UiMessage>();
+  const stepByMessage = new Map<string, StepSummary>();
+  const fileMap = new Map<string, FileSummary>();
+  const jobMap = new Map<string, JobView>();
+  const subagentMap = new Map<string, SubagentView>();
+  let openTurn = false;
+  let stepIndex = 0;
+
+  for (const event of events) {
+    projection.lastSeq = Math.max(projection.lastSeq, event.seq);
+    switch (event.type) {
+      case "session/created":
+        projection.id = event.data.sessionId;
+        projection.title = event.data.title;
+        projection.cwd = event.data.cwd;
+        projection.model = event.data.model;
+        projection.permission = event.data.permission;
+        projection.mode = event.data.mode;
+        projection.startedAt = event.ts;
+        break;
+      case "session/title":
+        projection.title = event.data.title;
+        break;
+      case "session/model":
+        projection.model = event.data.model;
+        break;
+      case "session/mode":
+        projection.mode = event.data.mode;
+        break;
+      case "session/permission":
+        projection.permission = event.data.permission;
+        if (event.data.autonomy !== undefined) projection.autonomy = event.data.autonomy;
+        break;
+      case "turn/start":
+        openTurn = true;
+        projection.turnCount++;
+        break;
+      case "turn/end":
+        openTurn = false;
+        projection.endedAt = event.ts;
+        break;
+      case "user/message": {
+        projection.messages.push({
+          id: event.id,
+          seq: event.seq,
+          ts: event.ts,
+          role: "user",
+          text: event.data.text,
+          toolCalls: [],
+        });
+        projection.traces.push({ seq: event.seq, ts: event.ts, lane: "human", name: "You", detail: firstLine(event.data.text) });
+        break;
+      }
+      case "assistant/message": {
+        const message: UiMessage = {
+          id: event.id,
+          seq: event.seq,
+          ts: event.ts,
+          role: "assistant",
+          text: event.data.text,
+          ...(event.data.reasoning !== undefined ? { reasoning: event.data.reasoning } : {}),
+          model: event.data.model,
+          ...(event.data.durationMs !== undefined ? { durationMs: event.data.durationMs } : {}),
+          ...(event.data.usage ? { usage: event.data.usage } : {}),
+          ...(event.data.stopReason ? { stopReason: event.data.stopReason } : {}),
+          toolCalls: [],
+        };
+        for (const call of event.data.toolCalls) {
+          const view: UiToolCall = { callId: call.id, name: call.name, input: parseArgs(call.arguments), status: "running" };
+          calls.set(call.id, view);
+          messageByCall.set(call.id, message);
+          message.toolCalls.push(view);
+        }
+        if (event.data.text || message.toolCalls.length > 0 || event.data.reasoning) projection.messages.push(message);
+        if (event.data.usage) projection.usage = addUsage(projection.usage, event.data.usage);
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "model",
+          name: "Model step",
+          detail: `${event.data.model}${event.data.usage ? ` · ${event.data.usage.inputTokens + event.data.usage.outputTokens} tokens` : ""}`,
+          ...(event.data.durationMs !== undefined ? { durationMs: event.data.durationMs } : {}),
+          status: "ok",
+        });
+        projection.steps.push(buildStep(event, stepIndex++));
+        const lastStep = projection.steps[projection.steps.length - 1];
+        if (lastStep) stepByMessage.set(message.id, lastStep);
+        projection.stepCount++;
+        break;
+      }
+      case "assistant/attempt":
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "model",
+          name: `Retry ${event.data.attempt}`,
+          detail: event.data.error,
+          durationMs: event.data.durationMs,
+          status: "error",
+        });
+        break;
+      case "tool/result": {
+        const call = calls.get(event.data.callId);
+        if (call) {
+          call.output = event.data.output;
+          call.isError = event.data.isError;
+          call.durationMs = event.data.durationMs;
+          call.status = event.data.isError ? "error" : "done";
+          if (event.data.meta) call.meta = event.data.meta;
+        }
+        const owningMessage = messageByCall.get(event.data.callId);
+        const owningStep = owningMessage ? stepByMessage.get(owningMessage.id) : undefined;
+        if (owningMessage && owningStep && owningMessage.toolCalls.every((entry) => entry.status !== "running")) {
+          owningStep.status = owningMessage.toolCalls.some((entry) => entry.status === "error") ? "error" : "done";
+          owningStep.endedAt = event.ts;
+        }
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "tools",
+          name: event.data.name,
+          detail: `${event.data.isError ? "failed" : "ok"} · ${event.data.output.length} chars`,
+          durationMs: event.data.durationMs,
+          status: event.data.isError ? "error" : "ok",
+        });
+        break;
+      }
+      case "approval/request":
+        projection.approvals.push({
+          approvalId: event.data.approvalId,
+          callId: event.data.callId,
+          toolName: event.data.toolName,
+          summary: event.data.summary,
+          ...(event.data.displayReason !== undefined ? { displayReason: event.data.displayReason } : {}),
+          ...(event.data.expiresAt !== undefined ? { expiresAt: event.data.expiresAt } : {}),
+        });
+        projection.traces.push({ seq: event.seq, ts: event.ts, lane: "human", name: `Approve ${event.data.toolName}`, detail: event.data.summary, status: "running" });
+        break;
+      case "approval/decision": {
+        projection.approvals = projection.approvals.filter((approval) => approval.approvalId !== event.data.approvalId);
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "human",
+          name: event.data.decision === "approved" ? "Approved" : "Denied",
+          detail: event.data.scope,
+          status: event.data.decision === "approved" ? "ok" : "error",
+        });
+        break;
+      }
+      case "file/change": {
+        const existing = fileMap.get(event.data.path);
+        fileMap.set(event.data.path, {
+          ...event.data,
+          additions: (existing?.additions ?? 0) + event.data.additions,
+          deletions: (existing?.deletions ?? 0) + event.data.deletions,
+          touches: (existing?.touches ?? 0) + 1,
+        });
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "files",
+          name: `${event.data.kind === "add" ? "Create" : event.data.kind === "delete" ? "Delete" : "Edit"} ${event.data.path}`,
+          detail: `+${event.data.additions} −${event.data.deletions}`,
+          status: "ok",
+        });
+        break;
+      }
+      case "todo/update":
+        projection.todos = event.data.todos;
+        break;
+      case "context/snapshot":
+        projection.context = event.data;
+        break;
+      case "compaction":
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "model",
+          name: "Compacted context",
+          detail: `${event.data.beforeTokens} → ${event.data.afterTokens} tokens`,
+          status: "ok",
+        });
+        break;
+      case "subagent/start": {
+        const view: SubagentView = {
+          childSessionId: event.data.childSessionId,
+          description: event.data.description,
+          agentType: event.data.agentType,
+          background: event.data.background,
+          status: "running",
+        };
+        subagentMap.set(view.childSessionId, view);
+        projection.subagents.push(view);
+        projection.traces.push({ seq: event.seq, ts: event.ts, lane: "tools", name: `Subagent · ${event.data.agentType}`, detail: event.data.description, status: "running" });
+        break;
+      }
+      case "subagent/end": {
+        const view = subagentMap.get(event.data.childSessionId);
+        if (view) {
+          view.status = event.data.status;
+          if (event.data.summary !== undefined) view.summary = event.data.summary;
+        }
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "tools",
+          name: `Subagent ${event.data.status}`,
+          detail: event.data.summary ?? "",
+          status: event.data.status === "completed" ? "ok" : "error",
+        });
+        break;
+      }
+      case "job/start": {
+        const view: JobView = { jobId: event.data.jobId, command: event.data.command, cwd: event.data.cwd, output: "", status: "running" };
+        jobMap.set(view.jobId, view);
+        projection.jobs.push(view);
+        break;
+      }
+      case "job/output": {
+        const view = jobMap.get(event.data.jobId);
+        if (view) view.output = tail(view.output + event.data.chunk, 20_000);
+        break;
+      }
+      case "job/end": {
+        const view = jobMap.get(event.data.jobId);
+        if (view) {
+          view.status = "done";
+          view.exitCode = event.data.exitCode;
+          view.durationMs = event.data.durationMs;
+        }
+        break;
+      }
+      case "system/notice":
+        projection.notices.push({ seq: event.seq, ts: event.ts, text: event.data.text, level: event.data.level ?? "info" });
+        break;
+      case "error":
+        projection.error = event.data.message;
+        break;
+      default:
+        break;
+    }
+  }
+
+  projection.files = [...fileMap.values()];
+  projection.jobs = [...jobMap.values()];
+  projection.subagents = [...subagentMap.values()];
+  projection.status = projection.approvals.length > 0
+    ? "waiting"
+    : openTurn
+      ? "running"
+      : projection.error
+        ? "error"
+        : "idle";
+  if (openTurn) {
+    const lastStep = projection.steps[projection.steps.length - 1];
+    if (lastStep && lastStep.status === "running") lastStep.status = "running";
+  } else {
+    for (const step of projection.steps) if (step.status === "running") step.status = "done";
+  }
+  return projection;
+}
+
+export interface ModelEntry {
+  seq: number;
+  message: ChatMessage;
+}
+
+export function deriveModelEntries(events: readonly SessionEvent[]): {
+  entries: ModelEntry[];
+  summary?: string;
+  replacedThrough: number;
+} {
+  let summary: string | undefined;
+  let replacedThrough = 0;
+  let compactionSeq = -1;
+  for (const event of events) {
+    if (event.type === "compaction" && event.seq > compactionSeq) {
+      compactionSeq = event.seq;
+      summary = event.data.summary;
+      replacedThrough = event.data.replacedThroughSeq;
+    }
+  }
+
+  const entries: ModelEntry[] = [];
+  for (const event of events) {
+    if (event.seq <= replacedThrough) continue;
+    switch (event.type) {
+      case "user/message": {
+        const attachments = (event.data.attachments ?? [])
+          .filter((attachment) => attachment.content)
+          .map((attachment) => `<attachment name="${attachment.name}">\n${attachment.content}\n</attachment>`)
+          .join("\n");
+        const content = attachments ? `${event.data.text}\n\n${attachments}` : event.data.text;
+        entries.push({ seq: event.seq, message: { role: "user", content } });
+        break;
+      }
+      case "assistant/message": {
+        if (!event.data.text && event.data.toolCalls.length === 0) break;
+        const toolCalls: ToolCall[] = event.data.toolCalls.map((call) => ({
+          id: call.id,
+          name: call.name,
+          arguments: call.arguments,
+        }));
+        entries.push({
+          seq: event.seq,
+          message: {
+            role: "assistant",
+            content: event.data.text,
+            ...(toolCalls.length > 0 ? { toolCalls } : {}),
+          },
+        });
+        break;
+      }
+      case "tool/result":
+        if (event.data.parentCallId) break;
+        entries.push({
+          seq: event.seq,
+          message: {
+            role: "tool",
+            toolCallId: event.data.callId,
+            name: event.data.name,
+            content: event.data.output,
+          },
+        });
+        break;
+      default:
+        break;
+    }
+  }
+  return { entries: orderToolResults(entries), replacedThrough, ...(summary !== undefined ? { summary } : {}) };
+}
+
+function orderToolResults(entries: ModelEntry[]): ModelEntry[] {
+  const out: ModelEntry[] = [];
+  let index = 0;
+  while (index < entries.length) {
+    const entry = entries[index];
+    if (!entry) break;
+    out.push(entry);
+    index++;
+    if (entry.message.role === "assistant" && entry.message.toolCalls && entry.message.toolCalls.length > 0) {
+      const ids = entry.message.toolCalls.map((call) => call.id);
+      const toolEntries: ModelEntry[] = [];
+      while (index < entries.length && entries[index]?.message.role === "tool") {
+        const toolEntry = entries[index];
+        if (toolEntry) toolEntries.push(toolEntry);
+        index++;
+      }
+      toolEntries.sort(
+        (a, b) => ids.indexOf(a.message.toolCallId ?? "") - ids.indexOf(b.message.toolCallId ?? ""),
+      );
+      out.push(...toolEntries);
+    }
+  }
+  return out;
+}
+
+export function deriveModelContext(events: readonly SessionEvent[]): { messages: ChatMessage[]; summary?: string } {
+  const { entries, summary, replacedThrough } = deriveModelEntries(events);
+  const messages = entries.map((entry) => entry.message);
+  const balanced = replacedThrough > 0 ? dropUnpairedTailHead(messages) : messages;
+  return { messages: mergeConsecutiveUser(balanced), ...(summary !== undefined ? { summary } : {}) };
+}
+
+function dropUnpairedTailHead(messages: ChatMessage[]): ChatMessage[] {
+  let start = 0;
+  while (start < messages.length && messages[start]?.role !== "user") start++;
+  return messages.slice(start);
+}
+
+function mergeConsecutiveUser(messages: ChatMessage[]): ChatMessage[] {
+  const merged: ChatMessage[] = [];
+  for (const message of messages) {
+    const previous = merged[merged.length - 1];
+    if (previous && previous.role === "user" && message.role === "user") {
+      merged[merged.length - 1] = { role: "user", content: `${previous.content}\n\n${message.content}` };
+    } else {
+      merged.push(message);
+    }
+  }
+  return merged;
+}
+
+function buildStep(event: Extract<SessionEvent, { type: "assistant/message" }>, index: number): StepSummary {
+  const names = event.data.toolCalls.map((call) => call.name);
+  const kind = classify(names);
+  const title = {
+    plan: "Plan",
+    edit: "Edit code",
+    shell: "Run command",
+    search: "Explore",
+    delegate: "Delegate",
+    verify: "Verify",
+    reason: "Reason",
+  }[kind];
+  return {
+    id: event.id,
+    index,
+    title,
+    kind,
+    status: event.data.toolCalls.length > 0 ? "running" : "done",
+    startedAt: event.ts,
+    endedAt: event.data.durationMs !== undefined ? event.ts + event.data.durationMs : undefined,
+    items: event.data.toolCalls.map((call) => summarizeCall(call.name, call.arguments)),
+  };
+}
+
+function classify(names: string[]): StepKind {
+  if (names.some((name) => ["edit", "write", "multi_edit", "apply_patch"].includes(name))) return "edit";
+  if (names.includes("task")) return "delegate";
+  if (names.some((name) => ["shell", "background_run", "background_output"].includes(name))) return "shell";
+  if (names.some((name) => ["todo_write", "submit_plan"].includes(name))) return "plan";
+  if (names.some((name) => ["read", "glob", "grep", "web_fetch", "web_search", "tool_search", "skill"].includes(name))) return "search";
+  return "reason";
+}
+
+function summarizeCall(name: string, rawArgs: string): string {
+  const args = parseArgs(rawArgs) as Record<string, unknown>;
+  const target = args.path ?? args.pattern ?? args.query ?? args.url ?? args.command ?? args.description ?? args.prompt;
+  const text = typeof target === "string" ? target : "";
+  return text ? `${name} ${text}` : name;
+}
+
+function parseArgs(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function firstLine(text: string): string {
+  const line = text.split("\n")[0] ?? "";
+  return line.length > 140 ? `${line.slice(0, 140)}…` : line;
+}
+
+function tail(text: string, max: number): string {
+  return text.length <= max ? text : `…${text.slice(text.length - max)}`;
+}

@@ -1,0 +1,220 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { PermissionDecision, PermissionRequest, PermissionService } from "../core/contracts.js";
+import type { HarnessConfig, PermissionRules } from "../core/config.js";
+import { deferred, type Deferred } from "../shared/deferred.js";
+
+const READ_ONLY_TOOLS = new Set([
+  "read",
+  "glob",
+  "grep",
+  "todo_write",
+  "skill",
+  "tool_search",
+  "submit_plan",
+  "background_output",
+  "background_list",
+  "task_output",
+]);
+
+const HARD_DANGER: RegExp[] = [
+  /\brm\s+(-[a-z]*[rf][a-z]*\s+)+(\/|~|\$HOME|\*)(\s|$)/i,
+  /\bmkfs(\.|\s|$)/i,
+  /\bdd\s+if=/i,
+  /:\(\)\s*\{\s*:\|:&\s*\};:/,
+  /\b(shutdown|reboot|halt)\b/i,
+  /\bformat\s+[a-z]:/i,
+  /\bdel\s+\/f\s+\/s\s+\/q\s+[a-z]:\\/i,
+  /\bRemove-Item\b[^\n]*-Recurse[^\n]*-Force[^\n]*[A-Za-z]:\\?(\s|$)/i,
+  /\bgit\s+push\s+(--force|-f)\b/i,
+  /\b(npm|pnpm|yarn)\s+publish\b/i,
+  /\b(curl|wget)\b[^\n|]*\|\s*(sh|bash|zsh)\b/i,
+  /\b(Invoke-Expression|iex)\b/i,
+];
+
+const SENSITIVE_PATH = /(^|[\\/])\.env(\.[\w-]+)?$|id_(rsa|ed25519)|\.ssh[\\/]|credentials|\.npmrc$|\.pypirc$|_token|secret/i;
+
+export interface PermissionServiceOptions {
+  config: HarnessConfig;
+  approvalTimeoutMs?: number;
+}
+
+export class PermissionServiceImpl implements PermissionService {
+  private readonly config: HarnessConfig;
+  private readonly approvalTimeoutMs: number;
+  private readonly grants = new Map<string, "session" | "always">();
+  private readonly pending = new Map<string, Deferred<PermissionDecision>>();
+  private readonly listeners = new Set<(request: PermissionRequest) => void>();
+  private autonomyValue: number;
+
+  constructor(options: PermissionServiceOptions) {
+    this.config = options.config;
+    this.approvalTimeoutMs = options.approvalTimeoutMs ?? 10 * 60_000;
+    this.autonomyValue = options.config.autonomy;
+  }
+
+  get autonomy(): number {
+    return this.autonomyValue;
+  }
+
+  setAutonomy(value: number): void {
+    this.autonomyValue = Math.max(0, Math.min(4, value));
+  }
+
+  authorize(request: PermissionRequest): "allow" | "ask" | "deny" {
+    const rules = this.effectiveRules();
+    const content = ruleContent(request.toolName, request.input);
+
+    if (matchesAny(rules.deny ?? [], request.toolName, content)) return "deny";
+    if (this.isHardDanger(request, content)) return "ask";
+    if (matchesAny(rules.ask ?? [], request.toolName, content)) return "ask";
+    if (matchesAny(rules.allow ?? [], request.toolName, content)) return "allow";
+    if (this.hasGrant(request.toolName, content)) return "allow";
+
+    if (READ_ONLY_TOOLS.has(request.toolName)) return "allow";
+
+    if (this.config.permission === "full") return "allow";
+    if (this.config.permission === "auto") {
+      const category = categoryOf(request.toolName);
+      const needed = category === "edit" ? 1 : category === "shell" ? 2 : category === "network" ? 3 : 1;
+      return this.autonomyValue >= needed ? "allow" : "ask";
+    }
+    return "ask";
+  }
+
+  requestApproval(request: PermissionRequest): Promise<PermissionDecision> {
+    if (this.listeners.size === 0) {
+      return Promise.resolve({ outcome: "denied", reason: "No approval channel is available in this session." });
+    }
+    const handle = deferred<PermissionDecision>();
+    this.pending.set(request.approvalId, handle);
+    const timer = setTimeout(() => {
+      handle.resolve({ outcome: "denied", reason: "Approval request expired." });
+    }, this.approvalTimeoutMs);
+    request.signal?.addEventListener(
+      "abort",
+      () => handle.resolve({ outcome: "denied", reason: "Approval cancelled." }),
+      { once: true },
+    );
+    for (const listener of this.listeners) listener(request);
+    return handle.promise.finally(() => {
+      clearTimeout(timer);
+      this.pending.delete(request.approvalId);
+    });
+  }
+
+  resolve(approvalId: string, decision: PermissionDecision, toolName?: string, content?: string): boolean {
+    const handle = this.pending.get(approvalId);
+    if (!handle || handle.settled) return false;
+    handle.resolve(decision);
+    if (decision.outcome === "approved" && decision.scope && decision.scope !== "once" && toolName) {
+      const key = grantKey(toolName, content ?? "");
+      this.grants.set(key, decision.scope);
+      if (decision.scope === "always") this.persistGrant(toolName, content ?? "");
+    }
+    return true;
+  }
+
+  onApprovalRequest(listener: (request: PermissionRequest) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  pendingApprovals(): PermissionRequest[] {
+    return [];
+  }
+
+  private effectiveRules(): PermissionRules {
+    const base = this.config.permissions;
+    const allow = [...(base.allow ?? [])];
+    for (const key of this.grants.keys()) {
+      const [tool, ...rest] = key.split("\u0000");
+      if (tool) allow.push(rest.length > 0 ? `${tool}:${rest.join("\u0000")}` : tool);
+    }
+    return { ...base, allow };
+  }
+
+  private hasGrant(tool: string, content: string): boolean {
+    for (const key of this.grants.keys()) {
+      const [grantTool, grantContent] = key.split("\u0000");
+      if (grantTool === tool && (!grantContent || globMatch(grantContent, content))) return true;
+    }
+    return false;
+  }
+
+  private isHardDanger(request: PermissionRequest, content: string): boolean {
+    if (request.toolName === "shell" || request.toolName === "run_code") {
+      return HARD_DANGER.some((pattern) => pattern.test(content));
+    }
+    if (["read", "write", "edit", "multi_edit", "glob", "grep"].includes(request.toolName)) {
+      return SENSITIVE_PATH.test(content);
+    }
+    return false;
+  }
+
+  private persistGrant(tool: string, content: string): void {
+    const file = path.join(this.config.dataDir, "permissions.json");
+    try {
+      const current: PermissionRules = existsSync(file)
+        ? (JSON.parse(readFileSync(file, "utf8")) as PermissionRules)
+        : {};
+      const allow = new Set(current.allow ?? []);
+      allow.add(content ? `${tool}:${content}` : tool);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify({ ...current, allow: [...allow] }, null, 2));
+    } catch {
+      // A failed persistence write leaves the in-memory grant in place for this session.
+    }
+  }
+}
+
+function grantKey(tool: string, content: string): string {
+  return `${tool}\u0000${content}`;
+}
+
+export function ruleContent(toolName: string, input: unknown): string {
+  const record = input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const pick = (key: string): string | undefined => (typeof record[key] === "string" ? (record[key] as string) : undefined);
+  if (toolName === "shell") return pick("command") ?? "";
+  if (["read", "write", "edit", "multi_edit", "glob"].includes(toolName)) return pick("path") ?? pick("pattern") ?? "";
+  if (toolName === "grep") return pick("pattern") ?? "";
+  if (toolName === "web_fetch") return pick("url") ?? "";
+  if (toolName === "web_search") return pick("query") ?? "";
+  if (toolName === "task") return pick("description") ?? pick("prompt") ?? "";
+  if (toolName === "mcp_invoke") return pick("tool_name") ?? "";
+  if (toolName.startsWith("mcp__")) return toolName;
+  if (toolName === "skill") return pick("name") ?? "";
+  try {
+    return JSON.stringify(input).slice(0, 500);
+  } catch {
+    return "";
+  }
+}
+
+function categoryOf(toolName: string): "edit" | "shell" | "network" | "other" {
+  if (["write", "edit", "multi_edit"].includes(toolName)) return "edit";
+  if (toolName === "shell" || toolName === "background_run") return "shell";
+  if (["web_fetch", "web_search", "mcp_invoke"].includes(toolName) || toolName.startsWith("mcp__")) return "network";
+  return "other";
+}
+
+function matchesAny(rules: string[], tool: string, content: string): boolean {
+  return rules.some((rule) => {
+    const separator = rule.indexOf(":");
+    const name = separator === -1 ? rule : rule.slice(0, separator);
+    const pattern = separator === -1 ? "" : rule.slice(separator + 1);
+    if (name !== "*" && name !== tool) return false;
+    if (!pattern) return true;
+    return globMatch(pattern, content);
+  });
+}
+
+export function globMatch(pattern: string, text: string): boolean {
+  if (pattern === "*") return true;
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  try {
+    return new RegExp(`^${escaped}$`, "i").test(text);
+  } catch {
+    return pattern.toLowerCase() === text.toLowerCase();
+  }
+}

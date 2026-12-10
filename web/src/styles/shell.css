@@ -1,0 +1,86 @@
+.ws-switcher {
+  position: relative;
+  flex: none;
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-menu);
+  width: 264px;
+  max-width: calc(100vw - 24px);
+}
+
+.sheet-menu-wrap {
+  position: relative;
+}
+
+.sheet-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-menu);
+  width: 224px;
+}
+
+.fleet-dots {
+  display: grid;
+  grid-template-columns: repeat(6, 4px);
+  gap: 3px;
+}
+
+.fleet-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-3);
+  opacity: 0.55;
+}
+
+.fleet-dots i.is-running {
+  background: var(--running);
+  opacity: 1;
+}
+
+.fleet-dots i.is-waiting {
+  background: var(--live);
+  opacity: 1;
+}
+
+.fleet-dots i.is-error {
+  background: var(--danger);
+  opacity: 1;
+}
+
+.view-pane .view-pane {
+  padding: 0;
+  overflow: visible;
+}
+
+.composer-wrap .composer-wrap {
+  padding: 0;
+  background: none;
+}
+
+.composer-wrap .composer-wrap::before {
+  display: none;
+}
+
+.stage--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stage--solo .inspector {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .stage--solo .inspector {
+    display: flex;
+  }
+
+  .stage.is-drawer-open .inspector {
+    transform: none;
+  }
+}

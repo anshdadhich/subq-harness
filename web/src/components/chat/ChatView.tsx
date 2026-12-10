@@ -1,0 +1,194 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ViewProps } from "../../lib/contracts";
+import { ApprovalCard } from "./ApprovalCard";
+import { AgentAvatar, Markdown, Message, Reasoning } from "./Message";
+import { prefillComposer } from "./Composer";
+import { Dots, Spinner } from "./ToolCard";
+import "../../styles/chat.css";
+
+const SUGGESTIONS = [
+  {
+    title: "Explain this codebase",
+    hint: "Map the architecture and main entry points",
+    prompt: "Explain the architecture of this codebase and where the main entry points are.",
+  },
+  {
+    title: "Find and fix a bug",
+    hint: "Trace a failure and patch it",
+    prompt: "Find the most likely bug in my current changes, explain it, and fix it.",
+  },
+  {
+    title: "Write tests",
+    hint: "Cover the last change and run them",
+    prompt: "Write tests for the last change and run them.",
+  },
+  {
+    title: "Review my diff",
+    hint: "Check correctness and edge cases",
+    prompt: "Review my uncommitted changes for correctness, edge cases, and style.",
+  },
+];
+
+export function ChatView({ view, actions }: ViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atBottomRef = useRef(true);
+  const [atBottom, setAtBottom] = useState(true);
+
+  const messages = view.projection?.messages ?? [];
+  const lastMessage = messages[messages.length - 1];
+  const queue = view.queue;
+  const approval = view.pendingApproval;
+  const streamingActive = view.streaming.active;
+  const streamingText = view.streaming.text;
+  const empty = messages.length === 0 && !streamingActive;
+
+  const onScroll = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 56;
+    atBottomRef.current = nearBottom;
+    setAtBottom(nearBottom);
+  };
+
+  useLayoutEffect(() => {
+    if (!atBottomRef.current && lastMessage?.role !== "user") return;
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [
+    view.projection?.lastSeq,
+    lastMessage,
+    streamingText,
+    streamingActive,
+    view.streaming.reasoning,
+    queue.length,
+    approval?.approvalId,
+  ]);
+
+  useLayoutEffect(() => {
+    atBottomRef.current = true;
+    setAtBottom(true);
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [view.activeSessionId]);
+
+  const jumpToLatest = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    atBottomRef.current = true;
+    setAtBottom(true);
+    element.scrollTop = element.scrollHeight;
+  };
+
+  return (
+    <div className="chat">
+      <div className="chat__main">
+        <div className="chat__scroll" ref={scrollRef} onScroll={onScroll} aria-label="Conversation">
+          <div className="col chat__col">
+            {view.error && (
+              <div className="chat__error" role="alert">
+                {view.error}
+              </div>
+            )}
+
+            {empty && view.loading && <LoadingState />}
+            {empty && !view.loading && <EmptyState onPick={prefillComposer} />}
+
+            {messages.map((message) => (
+              <Message key={message.id} message={message} />
+            ))}
+
+            {streamingActive && (
+              <div className="message message--agent chat__streaming" aria-live="polite">
+                <AgentAvatar />
+                <div className="message__body">
+                  {view.streaming.reasoning && <Reasoning text={view.streaming.reasoning} />}
+                  {streamingText ? (
+                    <Markdown text={streamingText} />
+                  ) : (
+                    <div className="chat__thinking">
+                      <Spinner />
+                      <span>Thinking</span>
+                      <Dots />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {(queue.length > 0 || approval || !atBottom) && (
+              <div className="chat__dock">
+                {!atBottom && (
+                  <button type="button" className="chat__jump" onClick={jumpToLatest}>
+                    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M4.5 6.5 8 10l3.5-3.5" />
+                    </svg>
+                    <span>Jump to latest</span>
+                  </button>
+                )}
+                {queue.length > 0 && (
+                  <div className="chat__queue" aria-label="Queued messages">
+                    {queue.map((item) => (
+                      <span className="chat__queue-chip" key={item.id} title={item.text}>
+                        <span className={`badge ${item.status === "running" ? "badge--live" : "badge--warn"}`}>
+                          {item.status}
+                        </span>
+                        <span className="truncate">{item.text}</span>
+                        {item.attachments && item.attachments.length > 0 && (
+                          <span className="chat__queue-count">+{item.attachments.length}</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {approval && <ApprovalCard approval={approval} actions={actions} />}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <div className="chat__empty">
+      <span className="empty__icon" aria-hidden="true">
+        <svg className="icon" viewBox="0 0 16 16">
+          <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
+          <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
+        </svg>
+      </span>
+      <h2 className="empty__title">What are we building?</h2>
+      <p className="empty__text">
+        Describe a task, paste an error, or pick a starting point. The agent can read files, run commands, and edit
+        code in this workspace.
+      </p>
+      <div className="chat__suggestions">
+        {SUGGESTIONS.map((suggestion) => (
+          <button
+            type="button"
+            className="chat__suggestion"
+            key={suggestion.title}
+            onClick={() => onPick(suggestion.prompt)}
+          >
+            <span className="chat__suggestion-title">{suggestion.title}</span>
+            <span className="chat__suggestion-hint">{suggestion.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="chat__loading" aria-label="Loading conversation">
+      <span className="skeleton skeleton--text" />
+      <span className="skeleton skeleton--text" />
+      <span className="skeleton skeleton--text" />
+    </div>
+  );
+}
+
+export default ChatView;
