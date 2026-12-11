@@ -144,9 +144,12 @@ export class PermissionServiceImpl implements PermissionService {
     if (!handle || handle.settled) return false;
     handle.resolve(decision);
     if (decision.outcome === "approved" && decision.scope && decision.scope !== "once" && toolName) {
-      const key = grantKey(toolName, content ?? "");
-      this.grants.set(key, decision.scope);
-      if (decision.scope === "always") this.persistGrant(toolName, content ?? "");
+      const granted = (decision.pattern ?? content ?? "").trim();
+      if (granted && granted !== "*") {
+        const key = grantKey(toolName, granted);
+        this.grants.set(key, decision.scope);
+        if (decision.scope === "always") this.persistGrant(toolName, granted);
+      }
     }
     return true;
   }

@@ -150,8 +150,12 @@ export function resolveApproval(
   approvalId: string,
   decision: "approved" | "denied",
   scope: "once" | "session" | "always",
+  pattern?: string,
 ): Promise<ApiResult<{ resolved: boolean }>> {
-  return request(`/api/sessions/${seg(id)}/approvals/${seg(approvalId)}`, jsonInit("POST", { decision, scope }));
+  return request(
+    `/api/sessions/${seg(id)}/approvals/${seg(approvalId)}`,
+    jsonInit("POST", { decision, scope, ...(pattern ? { pattern } : {}) }),
+  );
 }
 
 export function answerQuestion(

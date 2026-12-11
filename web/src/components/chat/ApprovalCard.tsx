@@ -19,17 +19,17 @@ const SCOPE_LABEL: Record<Scope, string> = {
 };
 
 export function ApprovalCard({ approval, actions, primary = false }: ApprovalCardProps) {
-  const [choice, setChoice] = useState<{ decision: Decision; scope: Scope } | undefined>(undefined);
+  const [choice, setChoice] = useState<{ decision: Decision; scope: Scope; pattern?: string } | undefined>(undefined);
   const [phase, setPhase] = useState<"idle" | "resolving" | "resolved">("idle");
   const [error, setError] = useState<string | undefined>(undefined);
 
   const decide = useCallback(
-    (decision: Decision, scope: Scope) => {
+    (decision: Decision, scope: Scope, pattern?: string) => {
       if (phase !== "idle") return;
-      setChoice({ decision, scope });
+      setChoice({ decision, scope, ...(pattern ? { pattern } : {}) });
       setPhase("resolving");
       setError(undefined);
-      void actions.resolveApproval(approval.approvalId, decision, scope).then((ok) => {
+      void actions.resolveApproval(approval.approvalId, decision, scope, pattern).then((ok) => {
         if (ok) {
           setPhase("resolved");
           return;
@@ -62,6 +62,7 @@ export function ApprovalCard({ approval, actions, primary = false }: ApprovalCar
   const resolving = phase === "resolving";
   const resolved = phase === "resolved";
   const denied = choice?.decision === "denied";
+  const suggested = approval.toolName === "shell" && approval.detail ? suggestPattern(approval.detail) : undefined;
 
   return (
     <section
@@ -115,7 +116,7 @@ export function ApprovalCard({ approval, actions, primary = false }: ApprovalCar
       {resolved && choice ? (
         <div className={`approval__state${denied ? " is-denied" : ""}`}>
           {denied ? <XIcon /> : <CheckIcon />}
-          <span>{denied ? "Denied" : `Allowed ${SCOPE_LABEL[choice.scope]}`}</span>
+          <span>{denied ? "Denied" : choice.pattern ? `Allowed ${choice.pattern}` : `Allowed ${SCOPE_LABEL[choice.scope]}`}</span>
         </div>
       ) : (
         <div className="approval__actions">
@@ -134,6 +135,17 @@ export function ApprovalCard({ approval, actions, primary = false }: ApprovalCar
           <button type="button" className="btn btn--sm" disabled={resolving} onClick={() => decide("approved", "always")}>
             Always allow
           </button>
+          {suggested && (
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={resolving}
+              title={`Always allow commands matching ${suggested}`}
+              onClick={() => decide("approved", "always", suggested)}
+            >
+              Allow <code className="approval__pattern">{suggested}</code>
+            </button>
+          )}
           {resolving && (
             <span className="approval__resolving" aria-live="polite">
               <Spinner />
@@ -165,4 +177,12 @@ function XIcon() {
       <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
     </svg>
   );
+}
+
+function suggestPattern(command: string): string | undefined {
+  const trimmed = command.trim();
+  const tokens = trimmed.split(/\s+/);
+  if (tokens.length < 2) return undefined;
+  const prefix = tokens.slice(0, 2).join(" ");
+  return prefix === trimmed ? undefined : `${prefix}*`;
 }

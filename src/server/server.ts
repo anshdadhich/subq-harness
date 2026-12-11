@@ -315,10 +315,10 @@ export class HarnessServer {
     });
 
     this.router.post("/api/sessions/:id/approvals/:approvalId", async (ctx) => {
-      const body = await ctx.body<{ decision?: "approved" | "denied"; scope?: "once" | "session" | "always" }>();
+      const body = await ctx.body<{ decision?: "approved" | "denied"; scope?: "once" | "session" | "always"; pattern?: string }>();
       const decision = body.decision ?? "denied";
       const scope = body.scope ?? "once";
-      const resolved = api.resolveApproval(id(ctx), ctx.params.approvalId ?? "", decision, scope);
+      const resolved = api.resolveApproval(id(ctx), ctx.params.approvalId ?? "", decision, scope, body.pattern);
       sendJson(ctx.res, 200, { resolved });
       return true;
     });

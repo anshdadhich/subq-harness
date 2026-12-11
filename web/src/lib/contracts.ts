@@ -40,6 +40,7 @@ export interface AppActions {
     approvalId: string,
     decision: "approved" | "denied",
     scope: "once" | "session" | "always",
+    pattern?: string,
   ): Promise<boolean>;
   answerQuestion(questionId: string, answers: string[]): Promise<boolean>;
   newSession(cwd?: string): void;

@@ -351,6 +351,7 @@ export class HarnessRuntime implements HarnessApi {
     approvalId: string,
     decision: "approved" | "denied",
     scope: "once" | "session" | "always",
+    pattern?: string,
   ): boolean {
     const session = this.openSession(sessionId);
     if (!session) return false;
@@ -366,7 +367,7 @@ export class HarnessRuntime implements HarnessApi {
       : undefined;
     const toolName = request?.data.toolName ?? "";
     const content = call ? ruleContentOf(toolName, call.data.input) : "";
-    return this.permissions.resolve(approvalId, { outcome: decision, scope }, toolName, content);
+    return this.permissions.resolve(approvalId, { outcome: decision, scope, ...(pattern ? { pattern } : {}) }, toolName, content);
   }
 
   answerQuestion(sessionId: string, questionId: string, answers: string[]): boolean {

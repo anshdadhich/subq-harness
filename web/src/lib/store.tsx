@@ -412,10 +412,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const resolveApproval = useCallback(
-    (approvalId: string, decision: "approved" | "denied", scope: "once" | "session" | "always"): Promise<boolean> => {
+    (
+      approvalId: string,
+      decision: "approved" | "denied",
+      scope: "once" | "session" | "always",
+      pattern?: string,
+    ): Promise<boolean> => {
       const id = activeIdRef.current;
       if (!id) return Promise.resolve(false);
-      return api.resolveApproval(id, approvalId, decision, scope).then((result) => {
+      return api.resolveApproval(id, approvalId, decision, scope, pattern).then((result) => {
         if (!result.ok) {
           toast(result.error ?? "Failed to resolve approval");
           return false;

@@ -1731,3 +1731,8 @@
 .question__option:active:not(:disabled) {
   transform: scale(0.97);
 }
+
+.approval__pattern {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}

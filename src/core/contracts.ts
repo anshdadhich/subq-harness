@@ -20,6 +20,7 @@ export interface PermissionRequest {
 export interface PermissionDecision {
   outcome: "approved" | "denied";
   scope?: "once" | "session" | "always";
+  pattern?: string;
   reason?: string;
 }
 
