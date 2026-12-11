@@ -349,6 +349,7 @@ function ShellOutput({ call, text }: { call: UiToolCall; text: string }) {
   const command = inputString(call.input, "command");
   return (
     <div className="tool-shell">
+      <CopyButton text={body.join("\n")} label="Copy output" iconOnly className="tool-shell__copy" />
       {command && (
         <>
           <span className="tool-shell__label">{"// input"}</span>
@@ -362,8 +363,6 @@ function ShellOutput({ call, text }: { call: UiToolCall; text: string }) {
         ) : (
           <span className="tool-shell__status">{call.status}</span>
         )}
-        <span className="grow" />
-        <CopyButton text={body.join("\n")} label="Copy output" iconOnly className="tool-shell__copy" />
       </div>
       <Clamp
         text={body.join("\n")}

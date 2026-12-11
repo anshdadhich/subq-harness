@@ -670,3 +670,8 @@
   background: var(--well);
   color: var(--text);
 }
+
+.inspector__close .icon {
+  width: 18px;
+  height: 18px;
+}

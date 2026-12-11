@@ -267,7 +267,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
             </button>
           </span>
           {onClose && (
-            <button className="btn btn--ghost btn--icon btn--sm inspector__close" onClick={onClose} aria-label="Close inspector">
+            <button className="btn btn--ghost btn--icon inspector__close" onClick={onClose} aria-label="Close inspector">
               <CloseIcon />
             </button>
           )}

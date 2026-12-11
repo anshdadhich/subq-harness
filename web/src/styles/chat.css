@@ -712,11 +712,27 @@
 }
 
 .tool-shell {
+  position: relative;
   margin: 4px 8px 8px;
   border-radius: 8px;
   background: var(--well);
   padding: 5px 10px 6px;
   overflow: hidden;
+}
+
+.tool-shell__copy {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.tool-shell__copy .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .tool-shell__meta {
@@ -1213,10 +1229,6 @@
 
 .tool-card__drawer .tool-body {
   margin-top: 4px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-control);
-  overflow: hidden;
 }
 .message--user {
   flex-direction: column;
