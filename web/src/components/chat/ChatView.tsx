@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
@@ -11,7 +11,8 @@ const BANNER_DISMISS_MS = 7000;
 
 export function ChatView({ view, actions }: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const atBottomRef = useRef(true);
+  const stickRef = useRef(true);
+  const programmaticRef = useRef(false);
   const [atBottom, setAtBottom] = useState(true);
 
   const messages = view.projection?.messages ?? [];
@@ -74,16 +75,61 @@ export function ChatView({ view, actions }: ViewProps) {
 
   const onScroll = () => {
     const element = scrollRef.current;
-    if (!element) return;
+    if (!element || programmaticRef.current) return;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 56;
-    atBottomRef.current = nearBottom;
+    stickRef.current = nearBottom;
     setAtBottom(nearBottom);
   };
 
-  useLayoutEffect(() => {
-    if (!atBottomRef.current && lastMessage?.role !== "user") return;
+  const scrollToBottom = useCallback((): void => {
     const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    programmaticRef.current = true;
+    element.scrollTop = element.scrollHeight;
+    requestAnimationFrame(() => {
+      programmaticRef.current = false;
+    });
+  }, []);
+
+  const releaseStick = useCallback((): void => {
+    stickRef.current = false;
+    setAtBottom(false);
+  }, []);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent): void => {
+      if (event.deltaY < 0) releaseStick();
+    };
+    let lastTouchY: number | undefined;
+    const onTouchStart = (event: TouchEvent): void => {
+      lastTouchY = event.touches[0]?.clientY;
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      const y = event.touches[0]?.clientY;
+      if (lastTouchY !== undefined && y !== undefined && y > lastTouchY) releaseStick();
+      lastTouchY = y;
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") releaseStick();
+    };
+    element.addEventListener("wheel", onWheel, { passive: true });
+    element.addEventListener("touchstart", onTouchStart, { passive: true });
+    element.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("touchstart", onTouchStart);
+      element.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [releaseStick]);
+
+  useLayoutEffect(() => {
+    if (lastMessage?.role === "user") stickRef.current = true;
+    if (!stickRef.current) return;
+    scrollToBottom();
   }, [
     view.projection?.lastSeq,
     lastMessage,
@@ -92,21 +138,19 @@ export function ChatView({ view, actions }: ViewProps) {
     approvals[0]?.approvalId,
     questions[0]?.questionId,
     running,
+    scrollToBottom,
   ]);
 
   useLayoutEffect(() => {
-    atBottomRef.current = true;
+    stickRef.current = true;
     setAtBottom(true);
-    const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [view.activeSessionId]);
+    scrollToBottom();
+  }, [view.activeSessionId, scrollToBottom]);
 
   const jumpToLatest = () => {
-    const element = scrollRef.current;
-    if (!element) return;
-    atBottomRef.current = true;
+    stickRef.current = true;
     setAtBottom(true);
-    element.scrollTop = element.scrollHeight;
+    scrollToBottom();
   };
 
   return (

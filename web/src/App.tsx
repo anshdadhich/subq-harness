@@ -253,7 +253,7 @@ export default function App() {
                       <motion.span
                         layoutId="sheet-tab-thumb"
                         className="seg__thumb"
-                        transition={{ duration: 0.18, ease: EASE }}
+                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
                       />
                     ) : null}
                     <span className="seg__label">{tab.label}</span>
@@ -364,9 +364,18 @@ export default function App() {
             </div>
           </header>
 
-          <div key={`${page}:${section}`} className="view-pane">
-            {renderBody()}
-          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${page}:${section}`}
+              className="view-pane"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -2 }}
+              transition={{ duration: 0.14, ease: EASE }}
+            >
+              {renderBody()}
+            </motion.div>
+          </AnimatePresence>
 
           {showSheet && section === "chat" ? (
             <footer className="composer-wrap">
