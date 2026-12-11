@@ -1,0 +1,103 @@
+import path from "node:path";
+import { app, BrowserWindow, shell } from "electron";
+import { HarnessRuntime } from "../runtime.js";
+import { HarnessServer } from "../server/server.js";
+
+const PORT = Number(process.env.SUBQ_DESKTOP_PORT ?? 3080);
+const EXTERNAL_URL = process.env.SUBQ_DESKTOP_URL;
+
+let mainWindow: BrowserWindow | undefined;
+let runtime: HarnessRuntime | undefined;
+let server: HarnessServer | undefined;
+
+function isAppUrl(target: string, appUrl: string): boolean {
+  try {
+    return new URL(target).origin === new URL(appUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+function createWindow(url: string): void {
+  const window = new BrowserWindow({
+    width: 1320,
+    height: 880,
+    minWidth: 960,
+    minHeight: 640,
+    show: false,
+    title: "subq",
+    backgroundColor: "#ecedf0",
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  mainWindow = window;
+  window.once("ready-to-show", () => window.show());
+  window.on("closed", () => {
+    if (mainWindow === window) mainWindow = undefined;
+  });
+  window.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (isAppUrl(target, url)) return { action: "allow" };
+    void shell.openExternal(target);
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event, target) => {
+    if (isAppUrl(target, url)) return;
+    event.preventDefault();
+    void shell.openExternal(target);
+  });
+  void window.loadURL(url);
+}
+
+async function reachable(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${url}/api/state`, { signal: AbortSignal.timeout(1500) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function boot(): Promise<string> {
+  if (EXTERNAL_URL) return EXTERNAL_URL;
+  const base = `http://127.0.0.1:${PORT}`;
+  if (await reachable(base)) return base;
+  runtime = new HarnessRuntime({ cwd: process.env.SUBQ_DESKTOP_CWD ?? process.cwd() });
+  runtime.permissions.setApprovalAvailable(true);
+  server = new HarnessServer(runtime, {
+    port: PORT,
+    open: false,
+    webRoot: path.join(app.getAppPath(), "web", "dist"),
+  });
+  return server.start();
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+
+  void app.whenReady().then(async () => {
+    const url = await boot();
+    createWindow(url);
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow(url);
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+
+  app.on("will-quit", () => {
+    if (server) void server.stop();
+    if (runtime) void runtime.dispose();
+  });
+}

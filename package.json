@@ -7,6 +7,7 @@
   "bin": {
     "subq": "./bin/subq.mjs"
   },
+  "main": "dist/desktop/main.js",
   "scripts": {
     "dev": "tsx src/cli/main.ts",
     "build": "tsc -p tsconfig.json && vite build --config web/vite.config.ts",
@@ -19,7 +20,9 @@
     "smoke:web": "tsx --tsconfig web/tsconfig.json scripts/render-web-smoke.tsx",
     "probe:llm": "tsx scripts/probe-llm.ts",
     "start": "node dist/cli/main.js",
-    "web": "node dist/cli/main.js web"
+    "web": "node dist/cli/main.js web",
+    "desktop": "npm run build && electron .",
+    "desktop:run": "electron ."
   },
   "engines": {
     "node": ">=22"
@@ -37,6 +40,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
     "eslint": "^9.39.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
