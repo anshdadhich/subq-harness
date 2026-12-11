@@ -47,10 +47,11 @@ The dependency direction is one-way: `core` and `shared` know nothing about `age
 ## Code conventions
 
 - TypeScript strict, ESM, `verbatimModuleSyntax`. No `any` when a precise type is possible. Type-only imports use `import type`.
-- **No comments.** Do not write comments in code: no explanations, no section banners, no TODO/FIXME placeholders, no commented-out code.
+- **No comments.** Do not write comments in code: no explanations, no section banners, no TODO/FIXME placeholders, no commented-out code. When an existing comment goes stale, delete it instead of updating it.
 - **No em dashes.** Never use the em dash character in code, docs, commit messages, or replies. Use a period, comma, colon, or parentheses.
 - **Be direct and complete.** State what changed, what was verified, what failed, and what is still open. Do not hide details behind vague summaries.
-- No unnecessary unit tests. Tests exist only for real invariants (event replay, diff correctness, tool safety) and live in `tests/`.
+- No unnecessary unit tests. Tests exist only for real invariants (event replay, diff correctness, tool safety) and live in `tests/`. When in doubt, skip the test and verify with a probe or by running the app.
+- **Ask when it matters.** If a request is ambiguous, two requirements conflict, or a change could destroy user work, ask the user a focused question instead of guessing.
 - Errors in tools become `ToolExecutionResult` with `isError: true`, never thrown exceptions. Errors in the runtime carry a stable `code`.
 - File changes go through the tools pipeline so they are logged, diffed, and backed up as blobs.
 - Every new capability gets a seam: a contract in `core/contracts.ts` (or `tools/types.ts`), one implementation, and a consumer. No hidden globals.
