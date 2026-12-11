@@ -479,6 +479,17 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
             <Timeline view={view} actions={actions} onOpenFile={openFile} />
           </div>
+        ) : view.activeSessionId ? (
+          <div className="empty" aria-busy="true">
+            <span className="empty__icon">
+              <svg className="spinner spinner--sm" viewBox="0 0 16 16" aria-hidden="true">
+                <circle className="spinner__track" cx="8" cy="8" r="6.1" />
+                <circle className="spinner__head" cx="8" cy="8" r="6.1" />
+              </svg>
+            </span>
+            <span className="empty__title">Loading run</span>
+            <span className="empty__text">Fetching this session's events.</span>
+          </div>
         ) : (
           <div className="empty">
             <span className="empty__icon">
