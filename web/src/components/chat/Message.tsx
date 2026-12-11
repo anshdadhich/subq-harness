@@ -116,13 +116,10 @@ function formatSpeed(value: number): string {
 }
 
 export function ReasoningBlock({ text, live = false }: { text: string; live?: boolean }) {
-  const [open, setOpen] = useState(live);
+  const [open, setOpen] = useState(false);
   return (
     <div className={`reasoning${open ? " is-open" : ""}`}>
       <button type="button" className="reasoning__head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <svg className="icon icon--sm reasoning__spark" viewBox="0 0 16 16" aria-hidden="true">
-          <use href="#i-spark" />
-        </svg>
         <span>Thought process</span>
         {live && <Spinner />}
         <svg className="icon icon--sm reasoning__chev" viewBox="0 0 16 16" aria-hidden="true">

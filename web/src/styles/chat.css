@@ -737,8 +737,8 @@
 
 .tool-shell {
   margin: 4px 8px 8px;
-  border-radius: var(--radius-sm);
-  background: #1f2025;
+  border-radius: 8px;
+  background: var(--well);
   padding: 5px 10px 6px;
   overflow: hidden;
 }
@@ -752,43 +752,43 @@
 }
 
 .tool-shell__label {
-  color: #9ca3af;
+  color: var(--text-3);
   font-size: var(--fs-xs);
 }
 
 .tool-shell .copy-btn {
-  color: #9ca3af;
+  color: var(--text-3);
 }
 
 .tool-shell .copy-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e5e7eb;
+  background: var(--well-hover);
+  color: var(--text);
 }
 
 .tool-shell .copy-btn.is-copied {
-  color: #6ee7b7;
+  color: var(--ok-ink);
 }
 
 .tool-shell .tool-out--shell {
   padding: 2px 0 0;
-  color: #e5e7eb;
+  color: var(--text-2);
 }
 
 .tool-shell .tool-more {
-  color: #93c5fd;
+  color: var(--running-ink);
 }
 
 .tool-shell .tool-more:hover {
-  color: #bfdbfe;
+  text-decoration: underline;
 }
 
 .shell-line.is-cmd {
-  color: #a7f3d0;
+  color: var(--text);
   font-weight: 500;
 }
 
 .shell-line.is-err {
-  color: #fca5a5;
+  color: var(--danger-ink);
 }
 
 .shell-line.is-warn {

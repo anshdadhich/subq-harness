@@ -64,7 +64,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [newModel, setNewModel] = useState({ model: "", baseUrl: "", apiKey: "", name: "" });
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | undefined>(undefined);
-  const [addEffort, setAddEffort] = useState<boolean | undefined>(undefined);
   const [providers, setProviders] = useState<ProviderModelInfo[]>([]);
   const [editingModel, setEditingModel] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: "", baseUrl: "", apiKey: "" });
@@ -182,6 +181,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   useEffect(() => {
     if (!panel) return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (addingModel || editingModel) return;
       const target = event.target as Node;
       if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
       if (accessButtonRef.current?.contains(target)) return;
@@ -192,6 +192,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (addingModel || editingModel) {
+        setAddingModel(false);
+        setEditingModel(null);
+        setAddError(undefined);
+        setEditError(undefined);
+        return;
+      }
       closePanel();
       const target = panel === "memory" ? memoryButtonRef : panel === "model" ? modelButtonRef : accessButtonRef;
       target.current?.focus();
@@ -202,14 +209,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [panel, closePanel]);
+  }, [panel, closePanel, addingModel, editingModel]);
 
   const resetAddModel = () => {
     setAddingModel(false);
     setNewModel({ model: "", baseUrl: "", apiKey: "", name: "" });
     setAddBusy(false);
     setAddError(undefined);
-    setAddEffort(undefined);
     setEditingModel(null);
     setEditForm({ name: "", baseUrl: "", apiKey: "" });
     setEditError(undefined);
@@ -342,7 +348,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     const model = newModel.model.trim();
     setAddBusy(true);
     setAddError(undefined);
-    setAddEffort(undefined);
     const result = await addModel({
       model,
       baseUrl: newModel.baseUrl.trim(),
@@ -354,9 +359,8 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       setAddError(result.error ?? "Could not add model");
       return;
     }
-    actions.toast(`Added ${model}`);
+    actions.toast(`Added ${model}${readEffortSupported(result.data) ? " · reasoning effort supported" : ""}`);
     setNewModel({ model: "", baseUrl: "", apiKey: "", name: "" });
-    setAddEffort(readEffortSupported(result.data));
     setAddingModel(false);
     refreshProviders();
   };
@@ -822,84 +826,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                   )}
                 </div>
 
-                {editingModel && (
-                  <form
-                    className="mpop__edit"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      submitEditModel();
-                    }}
-                  >
-                    <div className="mpop__edit-head">
-                      <span className="mpop__edit-title">
-                        <svg className="icon icon--sm" aria-hidden="true">
-                          <use href="#i-pencil" />
-                        </svg>
-                        <span className="truncate">{editingModel}</span>
-                      </span>
-                      <button type="button" className="m-edit is-static" aria-label="Close" onClick={() => setEditingModel(null)}>
-                        <svg className="icon" aria-hidden="true">
-                          <use href="#i-close" />
-                        </svg>
-                      </button>
-                    </div>
-                    <label className="mpop__add-field">
-                      <span>Display name</span>
-                      <input
-                        className="input input--sm input--well"
-                        value={editForm.name}
-                        placeholder={editingModel}
-                        disabled={editBusy}
-                        onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))}
-                      />
-                    </label>
-                    <label className="mpop__add-field">
-                      <span>Base URL</span>
-                      <input
-                        className="input input--sm input--well"
-                        type="url"
-                        value={editForm.baseUrl}
-                        placeholder="https://api.example.com/v1"
-                        disabled={editBusy}
-                        onChange={(event) => setEditForm((current) => ({ ...current, baseUrl: event.target.value }))}
-                      />
-                    </label>
-                    <label className="mpop__add-field">
-                      <span>API key</span>
-                      <input
-                        className="input input--sm input--well"
-                        type="password"
-                        value={editForm.apiKey}
-                        placeholder="Leave blank to keep the current key"
-                        autoComplete="off"
-                        disabled={editBusy}
-                        onChange={(event) => setEditForm((current) => ({ ...current, apiKey: event.target.value }))}
-                      />
-                    </label>
-                    {editError && (
-                      <p className="mpop__add-error" role="alert">
-                        {editError}
-                      </p>
-                    )}
-                    <div className="mpop__add-actions">
-                      <button type="button" className="btn btn--ghost btn--sm" disabled={editBusy} onClick={() => setEditingModel(null)}>
-                        Cancel
-                      </button>
-                      <button type="submit" className="btn btn--primary btn--sm" disabled={editBusy}>
-                        {editBusy ? "Saving…" : "Save"}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
                 <div className="mpop__add">
                   <button
                     type="button"
                     className="mpop__add-row"
-                    aria-expanded={addingModel}
-                    aria-controls={addingModel ? "mpop-add-form" : undefined}
                     onClick={() => {
-                      setAddingModel((open) => !open);
+                      setAddingModel(true);
+                      setEditingModel(null);
                       setAddError(undefined);
                     }}
                   >
@@ -908,82 +841,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                     </svg>
                     <span>Add model</span>
                   </button>
-                  {addingModel && (
-                    <form
-                      id="mpop-add-form"
-                      className="mpop__add-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void submitModel();
-                      }}
-                    >
-                      <label className="mpop__add-field">
-                        <span>Model ID</span>
-                        <input
-                          className="input input--sm input--well"
-                          value={newModel.model}
-                          placeholder="savant-1.4"
-                          autoFocus
-                          disabled={addBusy}
-                          onChange={(event) => setNewModel((current) => ({ ...current, model: event.target.value }))}
-                        />
-                      </label>
-                      <label className="mpop__add-field">
-                        <span>Base URL</span>
-                        <input
-                          className="input input--sm input--well"
-                          type="url"
-                          value={newModel.baseUrl}
-                          placeholder="https://api.example.com/v1"
-                          disabled={addBusy}
-                          onChange={(event) => setNewModel((current) => ({ ...current, baseUrl: event.target.value }))}
-                        />
-                      </label>
-                      <label className="mpop__add-field">
-                        <span>API key</span>
-                        <input
-                          className="input input--sm input--well"
-                          type="password"
-                          value={newModel.apiKey}
-                          placeholder="sk-…"
-                          autoComplete="off"
-                          disabled={addBusy}
-                          onChange={(event) => setNewModel((current) => ({ ...current, apiKey: event.target.value }))}
-                        />
-                      </label>
-                      <label className="mpop__add-field">
-                        <span>Display name (optional)</span>
-                        <input
-                          className="input input--sm input--well"
-                          value={newModel.name}
-                          placeholder="My model"
-                          disabled={addBusy}
-                          onChange={(event) => setNewModel((current) => ({ ...current, name: event.target.value }))}
-                        />
-                      </label>
-                      {addError && (
-                        <p className="mpop__add-error" role="alert">
-                          {addError}
-                        </p>
-                      )}
-                      <div className="mpop__add-actions">
-                        <button type="button" className="btn btn--ghost btn--sm" disabled={addBusy} onClick={resetAddModel}>
-                          Cancel
-                        </button>
-                        <button type="submit" className="btn btn--primary btn--sm" disabled={!canAddModel}>
-                          {addBusy ? "Adding…" : "Add"}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                  {addEffort !== undefined && (
-                    <p className="mpop__add-note" role="status">
-                      <svg className="icon icon--sm" aria-hidden="true">
-                        <use href={addEffort ? "#i-spark" : "#i-alert"} />
-                      </svg>
-                      {addEffort ? "This provider supports reasoning effort" : "Effort is ignored by this provider"}
-                    </p>
-                  )}
                 </div>
 
                 <div className="mpop__effort">
@@ -1037,6 +894,156 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 <span>
                   {formatWindow(contextWindow)} context · effort {effortLevel ? effortLevel.label.toLowerCase() : "default"}
                 </span>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {addingModel || editingModel
+        ? createPortal(
+            <div
+              className="palette"
+              role="presentation"
+              onPointerDown={(event) => {
+                if (event.target === event.currentTarget) resetAddModel();
+              }}
+            >
+              <div
+                className="palette__dialog model-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={editingModel ? `Edit ${editingModel}` : "Add model"}
+              >
+                <div className="palette__input-wrap">
+                  <svg className="icon" aria-hidden="true">
+                    <use href={editingModel ? "#i-pencil" : "#i-plus"} />
+                  </svg>
+                  <span className="model-dialog__title truncate">{editingModel ?? "Add model"}</span>
+                  <kbd>Esc</kbd>
+                </div>
+                {editingModel ? (
+                  <form
+                    className="model-dialog__form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      submitEditModel();
+                    }}
+                  >
+                    <label className="mpop__add-field">
+                      <span>Display name</span>
+                      <input
+                        className="input input--sm input--well"
+                        value={editForm.name}
+                        placeholder={editingModel}
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>Base URL</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="url"
+                        value={editForm.baseUrl}
+                        placeholder="https://api.example.com/v1"
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, baseUrl: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>API key</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="password"
+                        value={editForm.apiKey}
+                        placeholder="Leave blank to keep the current key"
+                        autoComplete="off"
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, apiKey: event.target.value }))}
+                      />
+                    </label>
+                    {editError && (
+                      <p className="mpop__add-error" role="alert">
+                        {editError}
+                      </p>
+                    )}
+                    <div className="model-dialog__actions">
+                      <button type="button" className="btn btn--ghost" disabled={editBusy} onClick={resetAddModel}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn--primary" disabled={editBusy}>
+                        {editBusy ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form
+                    className="model-dialog__form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void submitModel();
+                    }}
+                  >
+                    <label className="mpop__add-field">
+                      <span>Model ID</span>
+                      <input
+                        className="input input--sm input--well"
+                        value={newModel.model}
+                        placeholder="savant-1.4"
+                        autoFocus
+                        disabled={addBusy}
+                        onChange={(event) => setNewModel((current) => ({ ...current, model: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>Base URL</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="url"
+                        value={newModel.baseUrl}
+                        placeholder="https://api.example.com/v1"
+                        disabled={addBusy}
+                        onChange={(event) => setNewModel((current) => ({ ...current, baseUrl: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>API key</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="password"
+                        value={newModel.apiKey}
+                        placeholder="sk-…"
+                        autoComplete="off"
+                        disabled={addBusy}
+                        onChange={(event) => setNewModel((current) => ({ ...current, apiKey: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>Display name (optional)</span>
+                      <input
+                        className="input input--sm input--well"
+                        value={newModel.name}
+                        placeholder="My model"
+                        disabled={addBusy}
+                        onChange={(event) => setNewModel((current) => ({ ...current, name: event.target.value }))}
+                      />
+                    </label>
+                    {addError && (
+                      <p className="mpop__add-error" role="alert">
+                        {addError}
+                      </p>
+                    )}
+                    <div className="model-dialog__actions">
+                      <button type="button" className="btn btn--ghost" disabled={addBusy} onClick={resetAddModel}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn--primary" disabled={!canAddModel}>
+                        {addBusy ? "Adding…" : "Add"}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>,
             document.body,
