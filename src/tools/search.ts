@@ -201,24 +201,60 @@ async function* targetEntries(
 }
 
 export async function findFiles(root: string, query: string, limit = 20): Promise<string[]> {
-  const needle = query.trim().toLowerCase();
-  const controller = new AbortController();
-  const matches: Array<{ relative: string; score: number }> = [];
+  const terms = query
+    .trim()
+    .toLowerCase()
+    .split(/[\\/]+/)
+    .filter(Boolean);
+  const results: Array<{ relative: string; score: number }> = [];
   let visited = 0;
-  for await (const entry of walkDirectory(root, root, controller.signal, () => false)) {
-    visited += 1;
-    if (visited > 4000) break;
-    const lower = entry.relative.toLowerCase();
-    const baseIndex = basename(lower).indexOf(needle);
-    const pathIndex = lower.indexOf(needle);
-    if (needle && pathIndex === -1) continue;
-    matches.push({ relative: entry.relative, score: baseIndex === -1 ? 1000 + pathIndex : baseIndex });
-    if (matches.length >= limit * 10) break;
-  }
-  return matches
+  const walk = async (dir: string): Promise<void> => {
+    if (visited > 4000) return;
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      if (visited > 4000) return;
+      const absolute = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (DEFAULT_IGNORES.has(entry.name)) continue;
+        visited += 1;
+        const relative = `${toPosix(path.relative(root, absolute))}/`;
+        const score = scorePath(relative, terms);
+        if (score !== undefined) results.push({ relative, score });
+        await walk(absolute);
+      } else if (entry.isFile()) {
+        visited += 1;
+        const relative = toPosix(path.relative(root, absolute));
+        const score = scorePath(relative, terms);
+        if (score !== undefined) results.push({ relative, score });
+      }
+    }
+  };
+  await walk(root);
+  return results
     .sort((a, b) => a.score - b.score || a.relative.localeCompare(b.relative))
     .slice(0, limit)
     .map((match) => match.relative);
+}
+
+function scorePath(relative: string, terms: string[]): number | undefined {
+  if (terms.length === 0) return 0;
+  const lower = relative.toLowerCase();
+  let cursor = 0;
+  for (const term of terms) {
+    const index = lower.indexOf(term, cursor);
+    if (index === -1) return undefined;
+    cursor = index + term.length;
+  }
+  const baseStart = lower.lastIndexOf("/", lower.endsWith("/") ? lower.length - 2 : lower.length) + 1;
+  const lastTerm = terms[terms.length - 1] ?? "";
+  const inBase = lower.indexOf(lastTerm, baseStart);
+  return inBase === -1 ? 1000 + cursor : inBase - baseStart;
 }
 
 function errnoCode(error: unknown): string | undefined {

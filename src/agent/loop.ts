@@ -55,6 +55,8 @@ const PLAN_TOOLS = new Set([
 ]);
 
 const MAX_REPEATED_CALLS = 5;
+
+const EDIT_TOOLS = new Set(["edit", "write", "multi_edit", "apply_patch"]);
 const MAX_EMPTY_RETRIES = 3;
 
 export class AgentLoop {
@@ -82,6 +84,9 @@ export class AgentLoop {
     this.controller = new AbortController();
     const signal = anySignal([options.signal, this.controller.signal]);
     const turnId = newId("turn");
+    const turnStartSeq = session.lastSeq;
+    let editedThisTurn = false;
+    let finishNudges = 0;
     const mode = options.mode ?? sessionMode(session);
     const model = sessionModel(session, config);
     const effort = sessionEffort(session, config);
@@ -216,13 +221,24 @@ export class AgentLoop {
             services,
           });
           toolCallCount += executed.length;
+          if (executed.some((entry) => EDIT_TOOLS.has(entry.name))) editedThisTurn = true;
           if (mode === "plan" && toolCalls.some((call) => call.name === "submit_plan")) {
             stopReason = "plan-submitted";
             break;
           }
         }
 
-        if (toolCalls.length === 0) break;
+        if (toolCalls.length === 0) {
+          const changed = session.all.some((entry) => entry.type === "file/change" && entry.seq > turnStartSeq);
+          if (editedThisTurn && !changed && finishNudges < 1) {
+            finishNudges += 1;
+            session.append("user/message", {
+              text: "You made edit calls this turn but no file in the project actually changed. Check the errors, write the change to the real project files, then finish. If it cannot be done, say what is still wrong.",
+            });
+            continue;
+          }
+          break;
+        }
       }
 
       session.append("turn/end", {

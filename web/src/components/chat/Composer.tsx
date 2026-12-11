@@ -530,26 +530,33 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
         {mention && mentionFiles.length > 0 ? (
           <div className="composer__slash composer__mention" role="listbox" aria-label="Files">
-            {mentionFiles.map((file, index) => (
-              <button
-                key={file}
-                type="button"
-                role="option"
-                aria-selected={index === mentionIndex}
-                className={`composer__slash-item${index === mentionIndex ? " is-active" : ""}`}
-                onMouseEnter={() => setMentionIndex(index)}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  pickMention(file);
-                }}
-              >
-                <svg className="icon icon--sm" aria-hidden="true">
-                  <use href="#i-file" />
-                </svg>
-                <span className="composer__slash-name">{file.split("/").pop()}</span>
-                <span className="composer__slash-desc truncate">{file}</span>
-              </button>
-            ))}
+            {mentionFiles.map((file, index) => {
+              const isFolder = file.endsWith("/");
+              const name = file.split("/").filter(Boolean).pop() ?? file;
+              return (
+                <button
+                  key={file}
+                  type="button"
+                  role="option"
+                  aria-selected={index === mentionIndex}
+                  className={`composer__slash-item${index === mentionIndex ? " is-active" : ""}`}
+                  onMouseEnter={() => setMentionIndex(index)}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    pickMention(file);
+                  }}
+                >
+                  <svg className="icon icon--sm" aria-hidden="true">
+                    <use href={isFolder ? "#i-folder" : "#i-file"} />
+                  </svg>
+                  <span className="composer__slash-name">
+                    {name}
+                    {isFolder ? "/" : ""}
+                  </span>
+                  <span className="composer__slash-desc truncate">{file}</span>
+                </button>
+              );
+            })}
           </div>
         ) : null}
 

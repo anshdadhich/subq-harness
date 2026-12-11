@@ -1,0 +1,56 @@
+flowchart TB
+  subgraph Server["Server: append-only session log"]
+    A["agent loop appends tool/call"] --> B["tools/execute.ts runs the tool"]
+    B --> C["tool/result appended<br/>output, isError, durationMs, meta"]
+    B -. "files are NOT copied into meta" .-> C
+    D["approval/request appended"] --> E["approval/decision appended"]
+  end
+
+  subgraph API["src/runtime.ts + server"]
+    R1["SSE event frames"]
+    R2["queue frames<br/>queued / running / completed / failed"]
+    R3["session detail + approvals"]
+  end
+
+  C --> R1
+  E --> R1
+  R2 --> S2
+  R3 --> S3
+
+  subgraph Web["web/src store.tsx -> projection"]
+    S1["projectSession(events)"]
+    S2["state.queue"]
+    S3["projection.approvals[]"]
+  end
+
+  R1 --> S1
+  S1 --> P["UiMessage / UiToolCall / ApprovalView"]
+
+  subgraph Chat["ChatView.tsx"]
+    M["Message -> StepList / ToolCard"]
+    Q{"queue.some(queued)<br/>or approval?"}
+    QD["queue dock maps<br/>only queued items"]
+    AP["ApprovalCard<br/>approvals[0] only"]
+    ST["StepTag reads<br/>meta.additions"]
+  end
+
+  P --> M
+  P --> Q
+  S2 --> Q
+  Q -->|yes| QD
+  S3 --> AP
+  M --> ST
+
+  ST --> G1["GAP: edit delta hidden"]
+  QD --> G2["GAP: failed / running / completed<br/>queue items never render"]
+  AP --> G3["GAP: 2nd approval invisible,<br/>no data-approval-id"]
+
+  subgraph Inspector["Inspector.tsx / Timeline.tsx"]
+    I1["AutonomySlider 3 levels"]
+    I2["Timeline popover"]
+    I3["revealApproval queries<br/>[data-approval-id]"]
+  end
+
+  S3 --> I3
+  I3 -. "no match in chat" .-> G3
+  I1 --> G4["GAP: mock has 5 autonomy levels<br/>and model + effort rows"]
