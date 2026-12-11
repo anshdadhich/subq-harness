@@ -526,11 +526,12 @@ export class HarnessRuntime implements HarnessApi {
       const name = provider?.name ?? listing.name;
       const baseUrl = provider?.baseUrl ?? this.config.baseUrl;
       const hasApiKey = Boolean(provider?.apiKey ?? this.config.apiKey);
+      const contextWindow = provider?.contextWindow ?? listing.contextWindow;
       return {
         id: listing.id,
         ...(name ? { name } : {}),
         ...(listing.ownedBy ? { ownedBy: listing.ownedBy } : {}),
-        ...(listing.contextWindow ? { contextWindow: listing.contextWindow } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
         ...(baseUrl ? { baseUrl } : {}),
         hasApiKey,
       };
@@ -553,13 +554,15 @@ export class HarnessRuntime implements HarnessApi {
     const apiKey = input.apiKey.trim();
     const name = input.name?.trim();
     const provider = new OpenAiCompatibleProvider({ baseUrl, apiKey });
+    let contextWindow: number | undefined;
     try {
-      await provider.listModels();
+      const listings = await provider.listModels();
+      contextWindow = listings.find((entry) => entry.id === model)?.contextWindow;
     } catch (error) {
       throw new Error(`Could not validate credentials for ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`);
     }
     const effortSupported = await probeEffortSupport(provider, model);
-    const entry = { baseUrl, apiKey, ...(name ? { name } : {}) };
+    const entry = { baseUrl, apiKey, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) };
     saveProviderConfig(this.config.dataDir, model, entry);
     this.routing.setModelProvider(model, entry);
     this.config.providers = { ...(this.config.providers ?? {}), [model]: entry };
@@ -574,13 +577,15 @@ export class HarnessRuntime implements HarnessApi {
     const apiKey = patch.apiKey?.trim() || current?.apiKey || this.config.apiKey;
     const name = patch.name?.trim();
     const provider = new OpenAiCompatibleProvider({ baseUrl, apiKey });
+    let contextWindow = current?.contextWindow;
     try {
-      await provider.listModels();
+      const listings = await provider.listModels();
+      contextWindow = listings.find((entry) => entry.id === id)?.contextWindow ?? contextWindow;
     } catch (error) {
       throw new Error(`Could not validate credentials for ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`);
     }
     const effortSupported = await probeEffortSupport(provider, id);
-    const entry = { baseUrl, apiKey, ...(name ? { name } : {}) };
+    const entry = { baseUrl, apiKey, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}) };
     saveProviderConfig(this.config.dataDir, id, entry);
     this.routing.setModelProvider(id, entry);
     this.config.providers = { ...(this.config.providers ?? {}), [id]: entry };

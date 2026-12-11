@@ -799,9 +799,12 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                               </span>
                             </span>
                             <span className="m-specs">
-                              {model.contextWindow ? (
-                                <span className="m-ctx">{formatWindow(model.contextWindow)} ctx</span>
-                              ) : null}
+                              <span
+                                className="m-ctx"
+                                title={model.contextWindow ? "Context window reported by the provider" : "Workspace context window"}
+                              >
+                                {formatWindow(model.contextWindow ?? contextWindow)} ctx
+                              </span>
                             </span>
                             {selected ? (
                               <svg className="icon icon--sm" aria-hidden="true">

@@ -8,6 +8,7 @@ export interface ProviderConfig {
   baseUrl?: string;
   apiKey?: string;
   name?: string;
+  contextWindow?: number;
 }
 
 export interface McpServerConfig {

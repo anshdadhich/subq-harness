@@ -45,6 +45,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const streamingReasoning = view.streaming.reasoning;
   const running = streamingActive || view.projection?.status === "running";
   const empty = messages.length === 0 && !streamingActive && !running;
+  const sessionPending = !view.projection && !view.error;
   const activity = runningActivity(messages) ?? (streamingActive ? "Reasoning" : "Waiting for the model");
 
   let lastUserIndex = -1;
@@ -138,8 +139,8 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
-            {empty && view.loading && <LoadingState />}
-            {empty && !view.loading && <EmptyState onPick={prefillComposer} />}
+            {empty && (view.loading || sessionPending) && <LoadingState />}
+            {empty && !view.loading && !sessionPending && <EmptyState onPick={prefillComposer} />}
 
             {messages.map((message) => (
               <Message key={message.id} message={message} />
