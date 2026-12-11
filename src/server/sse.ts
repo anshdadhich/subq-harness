@@ -1,5 +1,7 @@
 import type { ServerResponse } from "node:http";
 
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+
 export interface SseFrame {
   event?: string;
   data: unknown;
@@ -7,6 +9,7 @@ export interface SseFrame {
 
 export class SseClient {
   private closed = false;
+  private dropped = 0;
   private readonly heartbeat: ReturnType<typeof setInterval>;
 
   constructor(
@@ -31,8 +34,18 @@ export class SseClient {
     return this.closed || this.res.writableEnded;
   }
 
-  send(frame: SseFrame): void {
+  send(frame: SseFrame, droppable = false): void {
     if (this.isClosed) return;
+    if (droppable) {
+      if (this.res.writableLength > MAX_BUFFERED_BYTES) {
+        this.dropped += 1;
+        return;
+      }
+      if (this.dropped > 0) {
+        this.comment(`dropped ${this.dropped} live updates`);
+        this.dropped = 0;
+      }
+    }
     if (frame.event) this.res.write(`event: ${frame.event}\n`);
     const payload = typeof frame.data === "string" ? frame.data : JSON.stringify(frame.data);
     for (const line of payload.split("\n")) this.res.write(`data: ${line}\n`);

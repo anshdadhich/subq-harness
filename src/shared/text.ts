@@ -1,4 +1,10 @@
+import { createHash } from "node:crypto";
+
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+
+export function hashText(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
 
 export function stripAnsi(text: string): string {
   return text.replace(ANSI, "");

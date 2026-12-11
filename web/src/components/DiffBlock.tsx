@@ -13,8 +13,8 @@ export interface DiffRow {
 
 export function parseUnifiedDiff(diff: string): DiffRow[] {
   const rows: DiffRow[] = [];
-  let oldLine = 0;
-  let newLine = 0;
+  let oldLine = 1;
+  let newLine = 1;
   for (const raw of diff.split("\n")) {
     if (raw.startsWith("--- ") || raw.startsWith("+++ ") || raw.startsWith("\\")) continue;
     if (raw.startsWith("@@")) {

@@ -133,6 +133,13 @@ export type SessionEvent =
       displayReason?: string;
       expiresAt?: number;
     }>
+  | EventEnvelope<"permission/decision", {
+      callId: string;
+      toolName: string;
+      decision: "allow" | "ask" | "deny";
+      argumentHash: string;
+      approvalId?: string;
+    }>
   | EventEnvelope<"approval/decision", {
       approvalId: string;
       callId: string;

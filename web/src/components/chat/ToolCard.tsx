@@ -398,14 +398,14 @@ function EditOutput({ call, text }: { call: UiToolCall; text: string }) {
 function WriteOutput({ call, text }: { call: UiToolCall; text: string }) {
   const path = inputString(call.input, "path");
   const content = inputString(call.input, "content");
-  const rows = content ? content.split("\n") : [];
+  const rows = content ? content.replace(/\n$/, "").split("\n") : [];
+  const stats = /\(([^)]+)\)\s*$/.exec(text)?.[1];
   return (
     <div className="tool-edit">
-      <div className="tool-summary">{text}</div>
       {rows.length > 0 ? (
-        <DiffBlock diff={rows.map((line) => `+${line}`).join("\n")} path={path} maxLines={60} />
+        <DiffBlock diff={rows.map((line) => `+${line}`).join("\n")} path={path} stats={stats} maxLines={60} />
       ) : (
-        <Clamp text={text} maxLines={24} />
+        <div className="tool-summary">{text}</div>
       )}
     </div>
   );

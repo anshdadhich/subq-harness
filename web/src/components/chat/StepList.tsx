@@ -12,6 +12,7 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
   const [folded, setFolded] = useState(false);
   const settled = calls.every((call) => call.status !== "running");
   const failed = calls.some((call) => call.status === "error");
+  const groups = groupCalls(calls);
 
   useEffect(() => {
     if (!settled || openId) {
@@ -36,7 +37,7 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
     return () => observer.disconnect();
   }, [openId, calls]);
 
-  const openCall = openId ? calls.find((call) => call.callId === openId) : undefined;
+  const openGroup = openId ? groups.find((group) => group[0]?.callId === openId) : undefined;
   const totalMs = calls.reduce((sum, call) => sum + (call.durationMs ?? 0), 0);
 
   if (folded) {
@@ -65,46 +66,52 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
       className="steps step-list"
       aria-label="Tool steps"
       data-pill={pillY === null ? "off" : "on"}
-      data-live={openCall?.status === "running" ? "on" : "off"}
+      data-live={openGroup?.some((call) => call.status === "running") ? "on" : "off"}
       style={{ "--step-pill-y": `${pillY ?? 0}px` } as CSSProperties}
     >
-      {calls.map((call) => (
+      {groups.map((group) => (
         <Step
-          key={call.callId}
-          call={call}
-          open={openId === call.callId}
-          onToggle={() => setOpenId((current) => (current === call.callId ? null : call.callId))}
+          key={group[0]?.callId}
+          calls={group}
+          open={openId === group[0]?.callId}
+          onToggle={() => setOpenId((current) => (current === group[0]?.callId ? null : (group[0]?.callId ?? null)))}
         />
       ))}
     </ol>
   );
 }
 
-function Step({ call, open, onToggle }: { call: UiToolCall; open: boolean; onToggle: () => void }) {
-  const now = useTicker(call.status === "running");
-  const target = toolTarget(call);
-  const time =
-    call.status === "running"
-      ? `${Math.max(0, Math.round((now - call.startedAt) / 1000))}s`
-      : formatDuration(call.durationMs);
+function Step({ calls, open, onToggle }: { calls: UiToolCall[]; open: boolean; onToggle: () => void }) {
+  const call = calls[calls.length - 1];
+  const runningCall = calls.find((entry) => entry.status === "running");
+  const running = runningCall !== undefined;
+  const failed = calls.some((entry) => entry.status === "error");
+  const status = running ? "running" : failed ? "error" : "done";
+  const now = useTicker(running);
+  const target = call ? toolTarget(call) : "";
+  const totalMs = calls.reduce((sum, entry) => sum + (entry.durationMs ?? 0), 0);
+  const time = running && runningCall
+    ? `${Math.max(0, Math.round((now - runningCall.startedAt) / 1000))}s`
+    : calls.some((entry) => entry.durationMs !== undefined)
+      ? formatDuration(totalMs)
+      : "";
 
   return (
     <li
-      className={`step${call.status === "running" ? " is-live" : ""}${call.status === "error" ? " is-error" : ""}${
-        open ? " is-selected" : ""
-      }`}
-      data-call-id={call.callId}
+      className={`step${running ? " is-live" : ""}${failed ? " is-error" : ""}${open ? " is-selected" : ""}`}
+      data-call-id={calls[0]?.callId}
     >
       <button type="button" className="step__row" aria-expanded={open} onClick={onToggle}>
-        <ToolStatusMark status={call.status} />
+        <ToolStatusMark status={status} />
         <span className="step__main">
-          <code className="step__tool">{call.name}</code>
+          <code className="step__tool">{call?.name}</code>
           {target && <span className="step__note">{target}</span>}
-          <StepTag call={call} />
+          {calls.length > 1 && <span className="tag tag--num">{calls.length}×</span>}
+          {call && <StepTag call={call} />}
         </span>
         <time className="step__time">{time}</time>
       </button>
-      {call.status === "running" && (
+      {running && runningCall && (
         <ul className="checks">
           <li className="is-done">
             <CheckIcon />
@@ -112,21 +119,27 @@ function Step({ call, open, onToggle }: { call: UiToolCall; open: boolean; onTog
           </li>
           <li className="is-running">
             <Spinner />
-            {toolActivity(call)}
+            {toolActivity(runningCall)}
           </li>
         </ul>
       )}
-      {call.status === "error" && (
+      {failed && (
         <ul className="checks checks--error">
-          <li className="is-error">
-            <XIcon />
-            {errorLine(call)}
-          </li>
+          {calls
+            .filter((entry) => entry.status === "error")
+            .map((entry) => (
+              <li className="is-error" key={entry.callId}>
+                <XIcon />
+                {errorLine(entry)}
+              </li>
+            ))}
         </ul>
       )}
       {open && (
         <div className="step__body">
-          <ToolBody call={call} />
+          {calls.map((entry) => (
+            <ToolBody key={entry.callId} call={entry} />
+          ))}
         </div>
       )}
     </li>
@@ -157,6 +170,21 @@ function StepTag({ call }: { call: UiToolCall }): ReactNode {
 function errorLine(call: UiToolCall): string {
   const line = (call.output ?? "").trim().split("\n")[0] ?? "";
   return line || "Tool call failed";
+}
+
+function groupCalls(calls: UiToolCall[]): UiToolCall[][] {
+  const groups: UiToolCall[][] = [];
+  for (const call of calls) {
+    const last = groups[groups.length - 1];
+    const previous = last?.[0];
+    const target = toolTarget(call);
+    if (last && previous && target && previous.name === call.name && toolTarget(previous) === target) {
+      last.push(call);
+    } else {
+      groups.push([call]);
+    }
+  }
+  return groups;
 }
 
 function useTicker(active: boolean): number {

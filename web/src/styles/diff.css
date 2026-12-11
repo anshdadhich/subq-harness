@@ -62,7 +62,8 @@
 
 .udiff__code {
   max-height: 220px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 18px;
@@ -91,6 +92,8 @@
 
 .udiff__text {
   min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .udiff__line.is-add {

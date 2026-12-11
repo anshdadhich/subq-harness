@@ -247,7 +247,7 @@ export class HarnessServer {
       }
 
       const unsubscribeLive = api.subscribeLive((frame) => {
-        if (frame.sessionId === session.id) client.send({ data: { kind: "live", frame } });
+        if (frame.sessionId === session.id) client.send({ data: { kind: "live", frame } }, true);
       });
       const unsubscribeQueue = api.subscribeQueue((sessionId, queue) => {
         if (sessionId === session.id) client.send({ data: { kind: "queue", queue } });

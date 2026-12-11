@@ -6,7 +6,7 @@ import type { HarnessConfig } from "../core/config.js";
 import type { Session } from "../core/session.js";
 import type { PermissionRequest, ToolServices } from "../core/contracts.js";
 import { newId } from "../core/ids.js";
-import { formatBytes, truncateMiddle } from "../shared/text.js";
+import { formatBytes, hashText, truncateMiddle } from "../shared/text.js";
 import { ruleContent } from "../permissions/service.js";
 
 const MAX_INLINE_CHARS = 40_000;
@@ -137,6 +137,13 @@ async function executeOne(
     signal,
   };
   const decision = services.permissions.authorize(request);
+  session.append("permission/decision", {
+    callId: call.id,
+    toolName: tool.name,
+    decision,
+    argumentHash: hashText(JSON.stringify(input)),
+    ...(decision === "ask" ? { approvalId } : {}),
+  });
 
   let result: ToolExecutionResult;
   if (decision === "deny") {
