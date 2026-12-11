@@ -83,42 +83,6 @@
   color: var(--text-3);
 }
 
-.task {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-}
-
-.task .check-control {
-  margin-top: 1px;
-}
-
-.task__body {
-  display: grid;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.task__title {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.task__title--cancelled {
-  color: var(--text-3);
-  text-decoration: line-through;
-}
-
-.task__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-
 .work-item {
   display: flex;
   align-items: flex-start;
@@ -751,6 +715,23 @@
   display: flex;
   align-items: flex-start;
   gap: 11px;
+}
+
+.task-item__body {
+  display: grid;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.task-item__title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.task-item__title.is-cancelled {
+  color: var(--text-3);
+  text-decoration: line-through;
 }
 
 .task-check {

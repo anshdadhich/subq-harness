@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useState } from "react";
+import type { DirListing } from "@harness/protocol";
+import { listDirectories } from "../lib/api";
+
+export interface FolderPickerProps {
+  initialPath?: string;
+  onSelect(path: string): void;
+  onClose(): void;
+}
+
+export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerProps) {
+  const [listing, setListing] = useState<DirListing | undefined>(undefined);
+  const [pathInput, setPathInput] = useState(initialPath ?? "");
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
+
+  const navigate = useCallback((target?: string, allowFallback = true): void => {
+    setLoading(true);
+    setError(undefined);
+    void listDirectories(target).then((result) => {
+      setLoading(false);
+      if (!result.ok || !result.data) {
+        setError(result.error ?? "Could not open that folder");
+        if (target && allowFallback) navigate(undefined, false);
+        return;
+      }
+      setListing(result.data);
+      setPathInput(result.data.path);
+    });
+  }, []);
+
+  useEffect(() => {
+    navigate(initialPath);
+  }, [initialPath, navigate]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const dirs = listing?.dirs ?? [];
+
+  return (
+    <div className="backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="dialog dialog--sm folder-picker"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="folder-picker-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="dialog__header">
+          <h2 className="dialog__title" id="folder-picker-title">
+            Open a project folder
+          </h2>
+        </div>
+        <div className="dialog__body">
+          <form
+            className="folder-picker__path"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (pathInput.trim()) navigate(pathInput.trim());
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon btn--sm"
+              aria-label="Parent folder"
+              disabled={!listing?.parent}
+              onClick={() => listing?.parent && navigate(listing.parent)}
+            >
+              <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M9.5 4.5 6 8l3.5 3.5" />
+              </svg>
+            </button>
+            <input
+              className="input input--sm input--well folder-picker__input"
+              value={pathInput}
+              aria-label="Folder path"
+              spellCheck={false}
+              onChange={(event) => setPathInput(event.target.value)}
+            />
+            <button type="submit" className="btn btn--sm">
+              Go
+            </button>
+          </form>
+
+          {error && (
+            <p className="folder-picker__error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <ul className="folder-picker__list" aria-label="Folders" aria-busy={loading}>
+            {loading ? (
+              <li className="folder-picker__empty">Loading…</li>
+            ) : dirs.length === 0 ? (
+              <li className="folder-picker__empty">No subfolders</li>
+            ) : (
+              dirs.map((dir) => (
+                <li key={dir.path}>
+                  <button
+                    type="button"
+                    className="folder-picker__row"
+                    title={dir.path}
+                    onClick={() => navigate(dir.path)}
+                    onDoubleClick={() => onSelect(dir.path)}
+                  >
+                    <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+                      <use href="#i-folder" />
+                    </svg>
+                    <span className="truncate">{dir.name}</span>
+                    <svg className="icon icon--sm folder-picker__chev" viewBox="0 0 16 16" aria-hidden="true">
+                      <use href="#i-chevron" />
+                    </svg>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+        <div className="dialog__footer">
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn--primary" disabled={!listing} onClick={() => listing && onSelect(listing.path)}>
+            Use this folder
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

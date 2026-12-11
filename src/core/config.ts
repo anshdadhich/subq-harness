@@ -7,6 +7,7 @@ import { SessionStore } from "./store.js";
 export interface ProviderConfig {
   baseUrl?: string;
   apiKey?: string;
+  name?: string;
 }
 
 export interface McpServerConfig {

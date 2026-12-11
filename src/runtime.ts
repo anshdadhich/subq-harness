@@ -1,5 +1,5 @@
 import path from "node:path";
-import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
 import type { HarnessConfig } from "./core/config.js";
 import { loadConfig, saveProviderConfig } from "./core/config.js";
@@ -38,13 +38,19 @@ import { SessionRunner } from "./agent/runner.js";
 import { AgentLoop } from "./agent/loop.js";
 import type { LiveFrame, QueuedMessage } from "./protocol.js";
 import type {
+  AddModelInput,
+  CreateSessionInput,
+  DirListing,
   FileView,
   HarnessApi,
+  ProviderModelInfo,
+  ModelInfo,
   RewindResult,
   SendMessageInput,
   SessionDetail,
   SessionSummary,
   ToolInfo,
+  UpdateModelInput,
   UpdateSessionInput,
   WorkspaceState,
 } from "./server/api.js";
@@ -179,28 +185,36 @@ export class HarnessRuntime implements HarnessApi {
     await this.mcp.close().catch(() => undefined);
   }
 
-  createLoop(_session: Session): AgentLoop {
+  createLoop(session: Session): AgentLoop {
+    const cwd = sessionCwd(session) ?? this.cwd;
+    const services = isSamePath(cwd, this.cwd)
+      ? this.services
+      : { ...this.services, memory: new MemoryServiceImpl({ cwd, dataDir: this.config.dataDir }) };
     return new AgentLoop({
       config: this.config,
       llm: this.llm,
       tools: this.tools,
-      services: this.services,
-      cwd: this.cwd,
+      services,
+      cwd,
       onLive: (frame) => this.emitLive(frame),
       availableSubagents: ["explore", "worker", "verifier", "general"],
     });
   }
 
-  createSession(input: { title?: string; model?: string } = {}): Session {
+  createSession(input: CreateSessionInput = {}): Session {
+    const cwd = input.cwd ? path.resolve(input.cwd) : this.cwd;
+    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
+      throw new Error(`Not a folder: ${cwd}`);
+    }
     const session = this.store.createSession({
-      cwd: this.cwd,
+      cwd,
       model: input.model ?? this.config.model,
       ...(input.title ? { title: input.title } : {}),
     });
     this.attach(session);
     bootstrapSession(session, {
       title: input.title ?? "New session",
-      cwd: this.cwd,
+      cwd,
       model: input.model ?? this.config.model,
       permission: this.config.permission,
       mode: "build",
@@ -269,9 +283,9 @@ export class HarnessRuntime implements HarnessApi {
     const session = this.openSession(id);
     if (!session) throw new Error(`Session ${id} not found`);
     const created = session.all.find((event) => event.type === "session/created");
-    const sessionCwd = created?.type === "session/created" ? created.data.cwd : undefined;
-    if (sessionCwd && path.resolve(sessionCwd) !== this.cwd) {
-      throw new Error(`This session belongs to ${sessionCwd}. Start the harness in that directory to continue it.`);
+    const cwd = created?.type === "session/created" ? created.data.cwd : undefined;
+    if (cwd && !existsSync(cwd)) {
+      throw new Error(`This session's working folder no longer exists: ${cwd}`);
     }
     if (!input.text.trim()) throw new Error("Message text is empty");
     this.maybeAutoTitle(session, input.text);
@@ -392,7 +406,9 @@ export class HarnessRuntime implements HarnessApi {
     );
     for (const change of [...changes].reverse()) {
       try {
-        const target = path.isAbsolute(change.data.path) ? change.data.path : path.join(this.cwd, change.data.path);
+        const target = path.isAbsolute(change.data.path)
+          ? change.data.path
+          : path.join(sessionCwd(session) ?? this.cwd, change.data.path);
         if (change.data.kind === "add") {
           if (existsSync(target)) rmSync(target, { force: true });
           restored.push(change.data.path);
@@ -436,7 +452,7 @@ export class HarnessRuntime implements HarnessApi {
     const first = changes[0];
     const last = changes[changes.length - 1];
     if (!first || !last) return undefined;
-    const absolute = path.isAbsolute(filePath) ? filePath : path.join(this.cwd, filePath);
+    const absolute = path.isAbsolute(filePath) ? filePath : path.join(sessionCwd(session) ?? this.cwd, filePath);
     const content = existsSync(absolute) ? readFileSync(absolute, "utf8") : "";
     const original = first.data.beforeHash ? this.store.readBlob(first.data.beforeHash)?.toString("utf8") : undefined;
     const diff = original !== undefined ? unifiedDiff(original, content, first.data.path).unified : last.data.diff;
@@ -446,6 +462,21 @@ export class HarnessRuntime implements HarnessApi {
       ...(original !== undefined ? { original } : {}),
       ...(diff ? { diff } : {}),
     };
+  }
+
+  listDirectories(target?: string): DirListing {
+    const dir = target && target.trim() ? path.resolve(target.trim()) : this.cwd;
+    if (!existsSync(dir)) throw new Error(`Folder not found: ${dir}`);
+    if (!statSync(dir).isDirectory()) throw new Error(`Not a folder: ${dir}`);
+    const dirs = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => ({ name: entry.name, path: path.join(dir, entry.name) }))
+      .sort(
+        (a, b) =>
+          Number(a.name.startsWith(".")) - Number(b.name.startsWith(".")) || a.name.localeCompare(b.name),
+      );
+    const parent = path.dirname(dir);
+    return { path: dir, ...(parent !== dir ? { parent } : {}), dirs };
   }
 
   setToolEnabled(name: string, enabled: boolean): void {
@@ -481,19 +512,45 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   async listModels(): Promise<string[]> {
-    try {
-      const models = await this.llm.listModels?.();
-      return models && models.length > 0 ? models : [this.config.model];
-    } catch {
-      return [this.config.model];
-    }
+    return (await this.listModelCatalog()).map((entry) => entry.id);
   }
 
-  async addModel(input: { model: string; baseUrl: string; apiKey: string }): Promise<{ model: string; effortSupported: boolean }> {
+  async listModelCatalog(): Promise<ModelInfo[]> {
+    const listings = await this.llm.listModels?.().catch(() => undefined);
+    const entries = new Map<string, ModelInfo>();
+    for (const listing of listings ?? []) entries.set(listing.id, listing);
+    if (!entries.has(this.config.model)) entries.set(this.config.model, { id: this.config.model });
+    return [...entries.values()].map((listing) => {
+      const provider = this.config.providers?.[listing.id];
+      const name = provider?.name ?? listing.name;
+      const baseUrl = provider?.baseUrl ?? this.config.baseUrl;
+      const hasApiKey = Boolean(provider?.apiKey ?? this.config.apiKey);
+      return {
+        id: listing.id,
+        ...(name ? { name } : {}),
+        ...(listing.ownedBy ? { ownedBy: listing.ownedBy } : {}),
+        ...(listing.contextWindow ? { contextWindow: listing.contextWindow } : {}),
+        ...(baseUrl ? { baseUrl } : {}),
+        hasApiKey,
+      };
+    });
+  }
+
+  listProviders(): ProviderModelInfo[] {
+    return Object.entries(this.config.providers ?? {}).map(([id, provider]) => ({
+      id,
+      ...(provider.name ? { name: provider.name } : {}),
+      baseUrl: provider.baseUrl ?? this.config.baseUrl,
+      hasApiKey: Boolean(provider.apiKey),
+    }));
+  }
+
+  async addModel(input: AddModelInput): Promise<{ model: string; effortSupported: boolean }> {
     const model = input.model.trim();
     if (!model) throw new Error("Model name is required");
     const baseUrl = normalizeBaseUrl(input.baseUrl);
     const apiKey = input.apiKey.trim();
+    const name = input.name?.trim();
     const provider = new OpenAiCompatibleProvider({ baseUrl, apiKey });
     try {
       await provider.listModels();
@@ -501,10 +558,32 @@ export class HarnessRuntime implements HarnessApi {
       throw new Error(`Could not validate credentials for ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`);
     }
     const effortSupported = await probeEffortSupport(provider, model);
-    saveProviderConfig(this.config.dataDir, model, { baseUrl, apiKey });
-    this.routing.setModelProvider(model, { baseUrl, apiKey });
-    this.config.providers = { ...(this.config.providers ?? {}), [model]: { baseUrl, apiKey } };
+    const entry = { baseUrl, apiKey, ...(name ? { name } : {}) };
+    saveProviderConfig(this.config.dataDir, model, entry);
+    this.routing.setModelProvider(model, entry);
+    this.config.providers = { ...(this.config.providers ?? {}), [model]: entry };
     return { model, effortSupported };
+  }
+
+  async updateModel(model: string, patch: UpdateModelInput): Promise<{ model: string; effortSupported: boolean }> {
+    const id = model.trim();
+    if (!id) throw new Error("Model name is required");
+    const current = this.config.providers?.[id];
+    const baseUrl = normalizeBaseUrl(patch.baseUrl?.trim() || current?.baseUrl || this.config.baseUrl);
+    const apiKey = patch.apiKey?.trim() || current?.apiKey || this.config.apiKey;
+    const name = patch.name?.trim();
+    const provider = new OpenAiCompatibleProvider({ baseUrl, apiKey });
+    try {
+      await provider.listModels();
+    } catch (error) {
+      throw new Error(`Could not validate credentials for ${baseUrl}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const effortSupported = await probeEffortSupport(provider, id);
+    const entry = { baseUrl, apiKey, ...(name ? { name } : {}) };
+    saveProviderConfig(this.config.dataDir, id, entry);
+    this.routing.setModelProvider(id, entry);
+    this.config.providers = { ...(this.config.providers ?? {}), [id]: entry };
+    return { model: id, effortSupported };
   }
 
   listTools(): ToolInfo[] {
@@ -550,6 +629,7 @@ export class HarnessRuntime implements HarnessApi {
         compactionTrigger: this.config.compactionTrigger,
         theme: this.config.theme,
         maxSteps: this.config.maxSteps,
+        ...(this.config.reasoningEffort ? { reasoningEffort: this.config.reasoningEffort } : {}),
       },
       sessions,
       tools: this.listTools(),
@@ -664,6 +744,11 @@ async function probeEffortSupport(provider: LlmProvider, model: string): Promise
     if (event.type === "done") return true;
   }
   return true;
+}
+
+function sessionCwd(session: Session): string | undefined {
+  const created = session.all.find((event) => event.type === "session/created");
+  return created?.type === "session/created" ? created.data.cwd : undefined;
 }
 
 function isSamePath(a: string, b: string): boolean {

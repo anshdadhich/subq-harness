@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { UiMessage, UiToolCall } from "@harness/core/projection";
-import type { ViewProps, QueuedMessage } from "../../lib/contracts";
-import { removeQueuedMessage, moveQueuedMessage, steerQueuedMessage } from "../../lib/api";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { UiMessage } from "@harness/core/projection";
+import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
-import { AgentAvatar, Markdown, Message } from "./Message";
+import { AgentAvatar, Markdown, Message, ReasoningBlock } from "./Message";
 import { prefillComposer } from "./Composer";
-import { Dots, Spinner, toolTarget, toolTitle } from "./ToolCard";
+import { Dots, Spinner, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
+
+const BANNER_DISMISS_MS = 7000;
 
 const SUGGESTIONS = [
   {
@@ -38,52 +39,56 @@ export function ChatView({ view, actions }: ViewProps) {
 
   const messages = view.projection?.messages ?? [];
   const lastMessage = messages[messages.length - 1];
-  const queue = view.queue;
-  const approval = view.pendingApproval;
+  const approvals = view.projection?.approvals ?? [];
   const streamingActive = view.streaming.active;
   const streamingText = view.streaming.text;
+  const streamingReasoning = view.streaming.reasoning;
   const running = streamingActive || view.projection?.status === "running";
   const empty = messages.length === 0 && !streamingActive && !running;
   const activity = runningActivity(messages) ?? (streamingActive ? "Reasoning" : "Waiting for the model");
 
-  const steerMessage = (messageId: string) => {
-    const sessionId = view.activeSessionId;
-    if (!sessionId) return;
-    void steerQueuedMessage(sessionId, messageId).then((result) => {
-      if (!result.ok) {
-        actions.toast(result.status === 404 ? "This server does not support queue actions yet. Restart subq web." : (result.error ?? "Failed to steer message"));
-        return;
-      }
-      if (!result.data?.steered) actions.toast("That message is no longer steerable.");
-    });
-  };
+  let lastUserIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === "user") {
+      lastUserIndex = index;
+      break;
+    }
+  }
+  const turnCalls = messages.slice(lastUserIndex + 1).flatMap((message) => message.toolCalls);
+  const failedCalls = turnCalls.filter((call) => call.status === "error").length;
+  const turnBanner: { tone: "is-ok" | "is-warn"; label: string } | undefined =
+    !running &&
+    !streamingActive &&
+    approvals.length === 0 &&
+    lastMessage?.role === "assistant" &&
+    turnCalls.length > 0 &&
+    turnCalls.every((call) => call.status !== "running")
+      ? failedCalls > 0
+        ? { tone: "is-warn", label: `Run finished · ${failedCalls} of ${turnCalls.length} tool calls failed` }
+        : { tone: "is-ok", label: `Run complete · ${turnCalls.length} tool call${turnCalls.length === 1 ? "" : "s"} finished` }
+      : undefined;
 
-  const removeMessage = (messageId: string) => {
-    const sessionId = view.activeSessionId;
-    if (!sessionId) return;
-    void removeQueuedMessage(sessionId, messageId).then((result) => {
-      if (!result.ok) {
-        actions.toast(result.status === 404 ? "This server does not support queue actions yet. Restart subq web." : (result.error ?? "Failed to remove message"));
-        return;
-      }
-      if (!result.data?.removed) actions.toast("That message is already running.");
-    });
-  };
+  const bannerKey = turnBanner?.label;
+  const [dismissedBanner, setDismissedBanner] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!bannerKey) {
+      setDismissedBanner(undefined);
+      return;
+    }
+    const timer = window.setTimeout(() => setDismissedBanner(bannerKey), BANNER_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [bannerKey]);
+  const showBanner = turnBanner !== undefined && dismissedBanner !== bannerKey;
 
-  const moveMessage = (messageId: string, offset: number) => {
-    const sessionId = view.activeSessionId;
-    if (!sessionId) return;
-    void moveQueuedMessage(sessionId, messageId, offset).then((result) => {
-      if (!result.ok) actions.toast(result.error ?? "Failed to reorder message");
-    });
-  };
-
-  const retryMessage = (item: QueuedMessage) => {
-    actions.send({
-      text: item.text,
-      ...(item.attachments && item.attachments.length > 0 ? { attachments: item.attachments } : {}),
-    });
-    removeMessage(item.id);
+  const copyResponse = (text: string) => {
+    if (!text) {
+      actions.toast("Nothing to copy");
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(
+      () => actions.toast("Response copied"),
+      () => actions.toast("Could not copy the response"),
+    );
   };
 
   const onScroll = () => {
@@ -103,8 +108,7 @@ export function ChatView({ view, actions }: ViewProps) {
     lastMessage,
     streamingText,
     streamingActive,
-    queue.length,
-    approval?.approvalId,
+    approvals[0]?.approvalId,
     running,
   ]);
 
@@ -142,115 +146,64 @@ export function ChatView({ view, actions }: ViewProps) {
             ))}
 
             {(streamingActive || running) && (
-              <div className="message message--agent chat__streaming" aria-live="polite">
-                <AgentAvatar />
+              <div
+                className={`message message--agent chat__streaming${lastMessage?.role === "assistant" ? " is-continuation" : ""}`}
+                aria-live="polite"
+              >
+                {lastMessage?.role !== "assistant" && <AgentAvatar />}
                 <div className="message__body">
+                  {streamingReasoning && <ReasoningBlock text={streamingReasoning} live />}
                   {streamingText ? (
                     <Markdown text={streamingText} />
                   ) : (
-                    <div className="chat__thinking">
-                      <Spinner />
-                      <span>{activity}</span>
-                      <Dots />
-                    </div>
+                    !streamingReasoning && (
+                      <div className="chat__thinking">
+                        <Spinner />
+                        <span>{activity}</span>
+                        <Dots />
+                      </div>
+                    )
                   )}
                 </div>
               </div>
             )}
 
-            {!atBottom && (
-              <button type="button" className="chat__jump" onClick={jumpToLatest}>
-                <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4.5 6.5 8 10l3.5-3.5" />
-                </svg>
-                <span>Jump to latest</span>
-              </button>
-            )}
-
-            {(queue.some((item) => item.status === "queued") || approval) && (
-              <div className="chat__dock">
-                {queue.length > 0 && (
-                  <div className="chat__queue" aria-label="Message queue">
-                    {queue.filter((item) => item.status === "queued").map((item) => {
-                      const queuedIds = queue.filter((entry) => entry.status === "queued").map((entry) => entry.id);
-                      const position = queuedIds.indexOf(item.id);
-                      return (
-                        <div className={`chat__queue-chip is-${item.status}`} key={item.id}>
-                          {item.status === "running" ? <span className="badge badge--live">running</span> : null}
-                          {item.status === "completed" ? (
-                            <svg className="icon icon--sm chat__queue-state" aria-hidden="true"><use href="#i-check" /></svg>
-                          ) : null}
-                          {item.status === "failed" ? (
-                            <svg className="icon icon--sm chat__queue-state is-error" aria-hidden="true"><use href="#i-x" /></svg>
-                          ) : null}
-                          <span className="chat__queue-text truncate" title={item.error ?? item.text}>
-                            {item.text}
-                          </span>
-                          {item.attachments && item.attachments.length > 0 && (
-                            <span className="chat__queue-count">+{item.attachments.length}</span>
-                          )}
-                          {item.status === "queued" ? (
-                            <span className="chat__queue-actions">
-                              <button
-                                type="button"
-                                className="chat__queue-move"
-                                aria-label="Move earlier"
-                                title="Move earlier"
-                                disabled={position <= 0}
-                                onClick={() => moveMessage(item.id, -1)}
-                              >
-                                <svg className="icon" aria-hidden="true"><use href="#i-left" /></svg>
-                              </button>
-                              <button
-                                type="button"
-                                className="chat__queue-move"
-                                aria-label="Move later"
-                                title="Move later"
-                                disabled={position === -1 || position >= queuedIds.length - 1}
-                                onClick={() => moveMessage(item.id, 1)}
-                              >
-                                <svg className="icon" aria-hidden="true"><use href="#i-right" /></svg>
-                              </button>
-                              <button
-                                type="button"
-                                className="chat__queue-steer"
-                                aria-label={`Steer queued message: ${item.text}`}
-                                title="Stop the current step and send this now"
-                                disabled={!running}
-                                onClick={() => steerMessage(item.id)}
-                              >
-                                Steer
-                              </button>
-                              <button
-                                type="button"
-                                className="chat__queue-remove"
-                                aria-label={`Remove queued message: ${item.text}`}
-                                title="Remove from queue"
-                                onClick={() => removeMessage(item.id)}
-                              >
-                                <svg className="icon" aria-hidden="true"><use href="#i-close" /></svg>
-                              </button>
-                            </span>
-                          ) : item.status === "failed" ? (
-                            <span className="chat__queue-actions">
-                              <button type="button" className="chat__queue-steer" onClick={() => retryMessage(item)}>
-                                Retry
-                              </button>
-                              <button type="button" className="chat__queue-remove" aria-label="Dismiss" onClick={() => removeMessage(item.id)}>
-                                <svg className="icon" aria-hidden="true"><use href="#i-close" /></svg>
-                              </button>
-                            </span>
-                          ) : item.status === "completed" ? (
-                            <button type="button" className="chat__queue-remove" aria-label="Dismiss" onClick={() => removeMessage(item.id)}>
-                              <svg className="icon" aria-hidden="true"><use href="#i-close" /></svg>
-                            </button>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+            {(!atBottom || showBanner) && (
+              <div className="chat__tail">
+                {showBanner && turnBanner && (
+                  <div className={`inline-banner ${turnBanner.tone} chat__banner`}>
+                    <span className="b-msg">
+                      <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                        <use href={turnBanner.tone === "is-warn" ? "#i-alert" : "#i-check"} />
+                      </svg>
+                      {turnBanner.label}
+                    </span>
+                    <span className="b-acts">
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => actions.forkSession()}>
+                        Fork run
+                      </button>
+                      <button type="button" className="btn btn--sm" onClick={() => copyResponse(lastMessage?.text ?? "")}>
+                        Copy response
+                      </button>
+                    </span>
                   </div>
                 )}
-                {approval && <ApprovalCard approval={approval} actions={actions} />}
+                {!atBottom && (
+                  <button type="button" className="chat__jump" onClick={jumpToLatest}>
+                    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M4.5 6.5 8 10l3.5-3.5" />
+                    </svg>
+                    <span>Jump to latest</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {approvals.length > 0 && (
+              <div className="chat__dock">
+                {approvals.map((approval, index) => (
+                  <ApprovalCard key={approval.approvalId} approval={approval} actions={actions} primary={index === 0} />
+                ))}
               </div>
             )}
           </div>
@@ -261,39 +214,13 @@ export function ChatView({ view, actions }: ViewProps) {
 }
 
 function runningActivity(messages: UiMessage[]): string | undefined {
-  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
-  if (!lastAssistant) return undefined;
-  const running = [...lastAssistant.toolCalls].reverse().find((call) => call.status === "running");
-  return running ? describeCall(running) : undefined;
-}
-
-function describeCall(call: UiToolCall): string {
-  const target = toolTarget(call);
-  switch (call.name) {
-    case "read":
-      return target ? `Reading ${target}` : "Reading";
-    case "glob":
-    case "grep":
-      return target ? `Searching ${target}` : "Searching";
-    case "edit":
-    case "write":
-    case "multi_edit":
-      return target ? `Editing ${target}` : "Editing";
-    case "shell":
-      return target ? `Running ${target}` : "Running a command";
-    case "task":
-      return "Delegating";
-    case "web_fetch":
-    case "web_search":
-      return target ? `Fetching ${target}` : "Fetching";
-    case "todo_write":
-      return "Updating the plan";
-    case "mcp_invoke":
-      return `Calling ${target || "tool"}`;
-    default:
-      if (call.name.startsWith("mcp__")) return `Calling ${call.name.slice(5)}`;
-      return target ? `${toolTitle(call.name)}: ${target}` : toolTitle(call.name);
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (!message || message.role !== "assistant") continue;
+    const running = [...message.toolCalls].reverse().find((call) => call.status === "running");
+    if (running) return toolActivity(running);
   }
+  return undefined;
 }
 
 function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {

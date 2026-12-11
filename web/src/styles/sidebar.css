@@ -1,6 +1,8 @@
 .left-dock {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
   min-height: 0;
   min-width: 0;
 }
@@ -423,4 +425,72 @@
 .project-row-wrap:hover .row-action--add:hover {
   background: var(--well-hover);
   color: var(--text);
+}
+
+.folder-picker {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.folder-picker__path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.folder-picker__input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.folder-picker__error {
+  margin: 0 0 8px;
+  color: var(--danger-ink);
+  font-size: var(--fs-xs);
+}
+
+.folder-picker__list {
+  display: grid;
+  gap: 1px;
+  max-height: min(320px, 45vh);
+  padding: 4px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--line-faint);
+}
+
+.folder-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.folder-picker__row:hover {
+  background: var(--well);
+  color: var(--text);
+}
+
+.folder-picker__row .icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.folder-picker__chev {
+  margin-left: auto;
+}
+
+.folder-picker__empty {
+  padding: 14px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
 }

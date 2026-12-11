@@ -5,7 +5,7 @@ import { Router, readBody, sendJson, sendText, HttpError, type RequestContext } 
 import type { SessionEvent } from "../core/events.js";
 import { SseClient } from "./sse.js";
 import { serveStatic } from "./static.js";
-import type { HarnessApi, SendMessageInput, UpdateSessionInput } from "./api.js";
+import type { CreateSessionInput, HarnessApi, SendMessageInput, UpdateModelInput, UpdateSessionInput } from "./api.js";
 
 export interface HarnessServerOptions {
   port?: number;
@@ -117,21 +117,43 @@ export class HarnessServer {
     });
 
     this.router.get("/api/models", async (ctx) => {
-      sendJson(ctx.res, 200, { models: await api.listModels() });
+      const catalog = await api.listModelCatalog();
+      sendJson(ctx.res, 200, { models: catalog.map((entry) => entry.id), catalog });
       return true;
     });
 
     this.router.post("/api/models", async (ctx) => {
-      const body = await ctx.body<{ model?: string; baseUrl?: string; apiKey?: string }>();
+      const body = await ctx.body<{ model?: string; baseUrl?: string; apiKey?: string; name?: string }>();
       const model = body.model?.trim();
       const baseUrl = body.baseUrl?.trim();
       if (!model) throw new HttpError(400, "model is required");
       if (!baseUrl) throw new HttpError(400, "baseUrl is required");
       try {
-        const result = await api.addModel({ model, baseUrl, apiKey: body.apiKey?.trim() ?? "" });
+        const result = await api.addModel({
+          model,
+          baseUrl,
+          apiKey: body.apiKey?.trim() ?? "",
+          ...(body.name?.trim() ? { name: body.name.trim() } : {}),
+        });
         sendJson(ctx.res, 201, result);
       } catch (error) {
         throw new HttpError(400, error instanceof Error ? error.message : "Failed to add model", "MODEL_ADD_FAILED");
+      }
+      return true;
+    });
+
+    this.router.get("/api/providers", (ctx) => {
+      sendJson(ctx.res, 200, { providers: api.listProviders() });
+      return true;
+    });
+
+    this.router.patch("/api/models/:model", async (ctx) => {
+      const body = await ctx.body<UpdateModelInput>();
+      try {
+        const result = await api.updateModel(ctx.params.model ?? "", body);
+        sendJson(ctx.res, 200, result);
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : "Failed to update model", "MODEL_UPDATE_FAILED");
       }
       return true;
     });
@@ -142,9 +164,23 @@ export class HarnessServer {
     });
 
     this.router.post("/api/sessions", async (ctx) => {
-      const body = await ctx.body<{ title?: string; model?: string }>();
-      const session = api.createSession(body);
-      sendJson(ctx.res, 201, { session: api.sessionDetail(session.id)?.summary });
+      const body = await ctx.body<CreateSessionInput>();
+      try {
+        const session = api.createSession(body);
+        sendJson(ctx.res, 201, { session: api.sessionDetail(session.id)?.summary });
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : "Could not create the session");
+      }
+      return true;
+    });
+
+    this.router.get("/api/fs", (ctx) => {
+      const target = ctx.url.searchParams.get("path") ?? undefined;
+      try {
+        sendJson(ctx.res, 200, api.listDirectories(target));
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : "Could not list that folder");
+      }
       return true;
     });
 

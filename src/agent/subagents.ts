@@ -9,6 +9,7 @@ import { ToolRegistry as Registry } from "../tools/types.js";
 import { AgentLoop } from "./loop.js";
 import type { LiveFrame } from "../protocol.js";
 import { bootstrapSession } from "../core/lifecycle.js";
+import { sessionPermissionMode } from "../permissions/service.js";
 
 export interface SubagentManagerDeps {
   config: HarnessConfig;
@@ -82,7 +83,7 @@ export class SubagentManagerImpl implements SubagentManager {
       title: `Subagent: ${request.description}`,
       cwd: request.cwd || cwd,
       model,
-      permission: config.permission,
+      permission: sessionPermissionMode(request.parentSession) ?? config.permission,
       mode: "build",
       parentSessionId: request.parentSession.id,
     });

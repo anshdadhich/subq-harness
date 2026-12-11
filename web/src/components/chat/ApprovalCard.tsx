@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ApprovalView } from "@harness/core/projection";
 import type { AppActions } from "../../lib/contracts";
-import { Spinner } from "./ToolCard";
+import { CopyButton, Spinner } from "./ToolCard";
 
 interface ApprovalCardProps {
   approval: ApprovalView;
   actions: AppActions;
+  primary?: boolean;
 }
 
 type Decision = "approved" | "denied";
@@ -18,44 +18,43 @@ const SCOPE_LABEL: Record<Scope, string> = {
   always: "always",
 };
 
-export function ApprovalCard({ approval, actions }: ApprovalCardProps) {
+export function ApprovalCard({ approval, actions, primary = false }: ApprovalCardProps) {
   const [choice, setChoice] = useState<{ decision: Decision; scope: Scope } | undefined>(undefined);
   const [phase, setPhase] = useState<"idle" | "resolving" | "resolved">("idle");
-  const settleTimer = useRef<number | undefined>(undefined);
-  const resetTimer = useRef<number | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(undefined);
 
-  useEffect(
-    () => () => {
-      window.clearTimeout(settleTimer.current);
-      window.clearTimeout(resetTimer.current);
+  const decide = useCallback(
+    (decision: Decision, scope: Scope) => {
+      if (phase !== "idle") return;
+      setChoice({ decision, scope });
+      setPhase("resolving");
+      setError(undefined);
+      void actions.resolveApproval(approval.approvalId, decision, scope).then((ok) => {
+        if (ok) {
+          setPhase("resolved");
+          return;
+        }
+        setPhase("idle");
+        setChoice(undefined);
+        setError("Could not resolve this approval. Check the connection and try again.");
+      });
     },
-    [],
+    [actions, approval.approvalId, phase],
   );
 
-  const decide = (decision: Decision, scope: Scope) => {
-    if (phase !== "idle") return;
-    setChoice({ decision, scope });
-    setPhase("resolving");
-    actions.resolveApproval(approval.approvalId, decision, scope);
-    settleTimer.current = window.setTimeout(() => setPhase("resolved"), 700);
-    resetTimer.current = window.setTimeout(() => {
-      setPhase("idle");
-      setChoice(undefined);
-    }, 6000);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (phase !== "idle") return;
-    if (event.key === "Escape") {
+  useEffect(() => {
+    if (!primary) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       event.preventDefault();
-      decide("denied", "once");
-      return;
-    }
-    if (event.key === "Enter" && !(event.target as HTMLElement).closest("button")) {
-      event.preventDefault();
-      decide("approved", "once");
-    }
-  };
+      if (event.key === "Enter") decide("approved", "once");
+      else decide("denied", "once");
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [primary, decide]);
 
   const expiry = approval.expiresAt
     ? new Date(approval.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -69,7 +68,7 @@ export function ApprovalCard({ approval, actions }: ApprovalCardProps) {
       className={`approval${resolving ? " is-resolving" : ""}${resolved ? " is-resolved" : ""}${resolved && denied ? " is-denied" : ""}`}
       aria-label="Approval required"
       aria-busy={resolving}
-      onKeyDown={onKeyDown}
+      data-approval-id={approval.approvalId}
     >
       <header className="approval__head">
         <span className="approval__icon" aria-hidden="true">
@@ -88,8 +87,30 @@ export function ApprovalCard({ approval, actions }: ApprovalCardProps) {
         {expiry && <span className="approval__expiry">expires {expiry}</span>}
       </header>
 
-      <p className="approval__summary">{approval.summary}</p>
+      {approval.toolName === "shell" && approval.detail ? (
+        <div className="approval__command">
+          <div className="approval__command-head">
+            <span>Command</span>
+            <CopyButton text={approval.detail} label="Copy command" iconOnly />
+          </div>
+          <pre className="approval__command-body">
+            <span className="approval__prompt">$</span> {approval.detail}
+          </pre>
+        </div>
+      ) : (
+        <p className="approval__summary">
+          {approval.detail ?? approval.summary}
+          {approval.detail && approval.detail !== approval.summary && (
+            <span className="approval__summary-tool"> · {approval.toolName}</span>
+          )}
+        </p>
+      )}
       {approval.displayReason && <p className="approval__reason">{approval.displayReason}</p>}
+      {error && (
+        <p className="approval__error" role="alert">
+          {error}
+        </p>
+      )}
 
       {resolved && choice ? (
         <div className={`approval__state${denied ? " is-denied" : ""}`}>

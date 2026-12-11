@@ -51,10 +51,17 @@ export type LlmStreamEvent =
   | { type: "done"; stopReason: string }
   | { type: "error"; message: string; retryable: boolean; status?: number; retryAfterMs?: number };
 
+export interface ModelListing {
+  id: string;
+  name?: string;
+  ownedBy?: string;
+  contextWindow?: number;
+}
+
 export interface LlmProvider {
   readonly name: string;
   stream(request: ChatRequest, signal?: AbortSignal): AsyncGenerator<LlmStreamEvent, void, void>;
-  listModels?(): Promise<string[]>;
+  listModels?(): Promise<ModelListing[]>;
 }
 
 export interface AssistantTurn {

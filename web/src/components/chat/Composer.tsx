@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import type { Attachment, MemoryEntry, PermissionMode } from "@harness/protocol";
+import type { Attachment, MemoryEntry, ModelInfo, ProviderModelInfo, UpdateModelInput } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
-import { addModel, listModels } from "../../lib/api";
+import { addModel, getModelCatalog, listProviders, updateModel } from "../../lib/api";
+import { ACCESS_LEVELS } from "../../lib/access";
+import { QueueDock } from "./QueueDock";
 import "../../styles/composer.css";
 
 const MAX_ATTACHMENTS = 5;
@@ -20,17 +22,9 @@ const EFFORT_LEVELS = [
 const MODE_ORDER = ["build", "plan", "research"] as const;
 const MODE_LABELS: Record<string, string> = { build: "Build", plan: "Plan", research: "Research" };
 
-const ACCESS_LEVELS: { id: PermissionMode; icon: string; label: string; description: string }[] = [
-  { id: "ask", icon: "i-alert", label: "Ask first", description: "Ask before every edit and risky command" },
-  { id: "auto", icon: "i-pencil", label: "Accept edits", description: "Edits files and runs tests automatically" },
-  { id: "full", icon: "i-zap", label: "Full access", description: "Runs everything without asking" },
-] as const;
-
-const DEFAULT_EFFORT_INDEX = 1;
-
 function effortToIndex(value: string | undefined): number {
-  const index = EFFORT_LEVELS.findIndex((level) => level.id === value);
-  return index === -1 ? DEFAULT_EFFORT_INDEX : index;
+  if (!value) return -1;
+  return EFFORT_LEVELS.findIndex((level) => level.id === value);
 }
 
 export interface ComposerProps {
@@ -57,32 +51,39 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [panel, setPanel] = useState<"memory" | "model" | "access" | null>(null);
   const [expandedMemory, setExpandedMemory] = useState<string | null>(null);
-  const [effortIndex, setEffortIndex] = useState(() => effortToIndex(view.projection?.effort));
+  const effortValue = view.projection?.effort ?? view.workspace?.config.reasoningEffort;
+  const [effortIndex, setEffortIndex] = useState(() => effortToIndex(effortValue));
   const [modelQuery, setModelQuery] = useState("");
   const [modelTab, setModelTab] = useState<"all" | "savant" | "snap">("all");
-  const [remoteModels, setRemoteModels] = useState<string[]>([]);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [catalog, setCatalog] = useState<ModelInfo[]>([]);
   const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const [accessPop, setAccessPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
+  const [memoryPop, setMemoryPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const [addingModel, setAddingModel] = useState(false);
-  const [newModel, setNewModel] = useState({ model: "", baseUrl: "", apiKey: "" });
+  const [newModel, setNewModel] = useState({ model: "", baseUrl: "", apiKey: "", name: "" });
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | undefined>(undefined);
   const [addEffort, setAddEffort] = useState<boolean | undefined>(undefined);
+  const [providers, setProviders] = useState<ProviderModelInfo[]>([]);
+  const [editingModel, setEditingModel] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", baseUrl: "", apiKey: "" });
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | undefined>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const memoryButtonRef = useRef<HTMLButtonElement>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
   const accessButtonRef = useRef<HTMLButtonElement>(null);
   const accessPopRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const memoryPopRef = useRef<HTMLDivElement>(null);
   const modelPopRef = useRef<HTMLDivElement>(null);
   const effortTrackRef = useRef<HTMLDivElement>(null);
   const effortDragging = useRef(false);
 
   const running = view.streaming.active || view.projection?.status === "running";
   const loading = view.loading;
-  const readOnly = view.readOnly;
-  const locked = loading || readOnly;
+  const locked = loading;
   const mode = view.projection?.mode ?? view.workspace?.config.mode ?? "build";
   const permission = view.projection?.permission ?? view.workspace?.config.permission ?? "ask";
   const accessLevel = ACCESS_LEVELS.find((level) => level.id === permission) ?? ACCESS_LEVELS[0]!;
@@ -106,32 +107,26 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mode, actions]);
   const currentModel = view.projection?.model || view.workspace?.config.model || "Model";
-  const models = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          [
-            view.projection?.model,
-            view.workspace?.config.model,
-            ...remoteModels,
-          ].filter((value): value is string => Boolean(value)),
-        ),
-      ),
-    [remoteModels, view.projection?.model, view.workspace?.config.model],
-  );
+  const models = useMemo(() => {
+    const entries = new Map<string, ModelInfo>();
+    for (const entry of catalog) entries.set(entry.id, entry);
+    for (const model of [view.projection?.model, view.workspace?.config.model]) {
+      if (model && !entries.has(model)) entries.set(model, { id: model });
+    }
+    return [...entries.values()];
+  }, [catalog, view.projection?.model, view.workspace?.config.model]);
   const contextWindow = view.workspace?.config.contextWindow ?? 4_194_304;
   const filteredModels = useMemo(() => {
     const query = modelQuery.trim().toLowerCase();
-    return models.filter((model) => {
-      const family = modelFamily(model);
+    return models.filter((entry) => {
+      const family = modelFamily(entry.id);
       if (modelTab !== "all" && family !== modelTab) return false;
-      if (query && !model.includes(query)) return false;
+      if (query && !`${entry.id} ${entry.name ?? ""}`.toLowerCase().includes(query)) return false;
       return true;
     });
   }, [models, modelQuery, modelTab]);
   const memory = view.workspace?.memory;
   const memoryGroups = useMemo(() => groupMemory(memory ?? []), [memory]);
-  const cwd = view.detail?.summary.cwd ?? view.workspace?.workspace.path ?? "";
   const draftValue = draft ?? internalDraft;
   const updateDraft = onDraftChange ?? setInternalDraft;
   const skills = view.workspace?.skills ?? [];
@@ -141,19 +136,16 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     updateDraft(`Use the skill "${name}" for this task. `);
     textareaRef.current?.focus();
   };
+  useEffect(() => setSlashIndex(0), [slashQuery]);
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
-  const effortLevel = EFFORT_LEVELS[effortIndex] ?? EFFORT_LEVELS[DEFAULT_EFFORT_INDEX];
-  const effortPct = (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
+  const effortLevel = effortIndex >= 0 ? EFFORT_LEVELS[effortIndex] : undefined;
+  const effortPct = effortIndex < 0 ? 0 : (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
   const canAddModel =
     newModel.model.trim().length > 0 &&
     newModel.baseUrl.trim().length > 0 &&
     newModel.apiKey.trim().length > 0 &&
     !addBusy;
-  const placeholder = readOnly
-    ? "Read-only session - open its folder to continue."
-    : running
-      ? "Queue a message…"
-      : "Describe a task…";
+  const placeholder = running ? "Queue a message… (Ctrl+Enter steers)" : "Describe a task…";
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -165,6 +157,10 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   useEffect(() => {
     if (focusToken && !locked) textareaRef.current?.focus();
   }, [focusToken, locked]);
+
+  useEffect(() => {
+    if (!effortDragging.current) setEffortIndex(effortToIndex(effortValue));
+  }, [effortValue]);
 
   useEffect(() => {
     const onPrefill = (event: Event) => {
@@ -187,10 +183,10 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     if (!panel) return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
       const target = event.target as Node;
-      if (panelRef.current?.contains(target)) return;
       if (memoryButtonRef.current?.contains(target) || modelButtonRef.current?.contains(target)) return;
       if (accessButtonRef.current?.contains(target)) return;
       if (accessPopRef.current?.contains(target)) return;
+      if (memoryPopRef.current?.contains(target)) return;
       if (modelPopRef.current?.contains(target)) return;
       closePanel();
     };
@@ -210,10 +206,54 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
   const resetAddModel = () => {
     setAddingModel(false);
-    setNewModel({ model: "", baseUrl: "", apiKey: "" });
+    setNewModel({ model: "", baseUrl: "", apiKey: "", name: "" });
     setAddBusy(false);
     setAddError(undefined);
     setAddEffort(undefined);
+    setEditingModel(null);
+    setEditForm({ name: "", baseUrl: "", apiKey: "" });
+    setEditError(undefined);
+  };
+
+  const refreshProviders = () => {
+    void listProviders().then((result) => {
+      if (result.ok && result.data) setProviders(result.data);
+    });
+    void getModelCatalog().then((result) => {
+      if (result.ok && result.data) setCatalog(result.data);
+    });
+  };
+
+  const startEditModel = (model: string) => {
+    const provider = providers.find((entry) => entry.id === model);
+    setEditingModel(model);
+    setEditForm({ name: provider?.name ?? "", baseUrl: provider?.baseUrl ?? "", apiKey: "" });
+    setEditError(undefined);
+    setAddError(undefined);
+    setAddingModel(false);
+  };
+
+  const submitEditModel = () => {
+    if (!editingModel || editBusy) return;
+    setEditBusy(true);
+    setEditError(undefined);
+    const patch: UpdateModelInput = {
+      name: editForm.name.trim(),
+      baseUrl: editForm.baseUrl.trim(),
+      ...(editForm.apiKey.trim() ? { apiKey: editForm.apiKey.trim() } : {}),
+    };
+    void updateModel(editingModel, patch).then((result) => {
+      setEditBusy(false);
+      if (!result.ok) {
+        setEditError(result.error ?? "Could not update model");
+        return;
+      }
+      actions.toast(
+        `Updated ${editingModel}${result.data?.effortSupported ? " · reasoning effort supported" : ""}`,
+      );
+      refreshProviders();
+      setEditingModel(null);
+    });
   };
 
   const togglePanel = (next: "memory" | "model" | "access") => {
@@ -223,10 +263,10 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     }
     setPanel(next);
     setExpandedMemory(null);
-    if (next === "memory") return;
-    const anchor = next === "model" ? modelButtonRef.current : accessButtonRef.current;
+    const anchor =
+      next === "memory" ? memoryButtonRef.current : next === "model" ? modelButtonRef.current : accessButtonRef.current;
     const rect = anchor?.getBoundingClientRect();
-    const width = Math.min(next === "model" ? 386 : 320, window.innerWidth - 20);
+    const width = Math.min(next === "model" ? 386 : next === "memory" ? 344 : 320, window.innerWidth - 20);
     if (rect) {
       const position = {
         left: Math.max(10, Math.min(rect.left, window.innerWidth - width - 10)),
@@ -234,15 +274,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         width,
       };
       if (next === "model") setModelPop(position);
+      else if (next === "memory") setMemoryPop(position);
       else setAccessPop(position);
     }
-    if (next === "access") return;
+    if (next !== "model") return;
     resetAddModel();
-    setEffortIndex(effortToIndex(view.projection?.effort));
     setModelQuery("");
-    void listModels().then((result) => {
-      if (result.ok && result.data) setRemoteModels(result.data);
-    });
+    refreshProviders();
   };
 
   const setEffort = (index: number): void => {
@@ -286,13 +324,13 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     setEffort(next);
   };
 
-  const submit = () => {
+  const submit = (mode: "queue" | "steer" = "queue") => {
     const text = draftValue.trim();
     if (locked || (!text && attachments.length === 0)) return;
     actions.send({
       text,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...(running ? { mode: "queue" as const } : {}),
+      ...(running ? { mode } : {}),
     });
     updateDraft("");
     setAttachments([]);
@@ -309,6 +347,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       model,
       baseUrl: newModel.baseUrl.trim(),
       apiKey: newModel.apiKey.trim(),
+      ...(newModel.name.trim() ? { name: newModel.name.trim() } : {}),
     });
     setAddBusy(false);
     if (!result.ok) {
@@ -316,16 +355,30 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       return;
     }
     actions.toast(`Added ${model}`);
-    setRemoteModels((current) => (current.includes(model) ? current : [...current, model]));
-    setNewModel({ model: "", baseUrl: "", apiKey: "" });
+    setNewModel({ model: "", baseUrl: "", apiKey: "", name: "" });
     setAddEffort(readEffortSupported(result.data));
     setAddingModel(false);
+    refreshProviders();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashMenu.length > 0 && panel === null) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        setSlashIndex((index) => (index + delta + slashMenu.length) % slashMenu.length);
+        return;
+      }
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        const skill = slashMenu[slashIndex];
+        if (skill) pickSkill(skill.name);
+        return;
+      }
+    }
     if (event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
-    submit();
+    submit(running && (event.ctrlKey || event.metaKey) ? "steer" : "queue");
   };
 
   const attachFiles = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -349,7 +402,8 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
   return (
     <div className="composer-shell">
-      <div className={`composer${readOnly ? " is-readonly" : ""}`}>
+      <QueueDock view={view} actions={actions} />
+      <div className="composer">
         {attachments.length > 0 && (
           <div className="composer__attachments">
             {attachments.map((attachment, index) => (
@@ -373,20 +427,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           </div>
         )}
 
-        {readOnly && (
-          <div className="composer__readonly">
-            <svg className="icon icon--sm" aria-hidden="true">
-              <use href="#i-folder" />
-            </svg>
-            <span>Read-only session</span>
-            {cwd && (
-              <span className="composer__readonly-path truncate" title={cwd}>
-                {cwd}
-              </span>
-            )}
-          </div>
-        )}
-
         <textarea
           ref={textareaRef}
           className="composer__input"
@@ -401,13 +441,14 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
         {slashMenu.length > 0 && panel === null ? (
           <div className="composer__slash" role="listbox" aria-label="Skills">
-            {slashMenu.map((skill) => (
+            {slashMenu.map((skill, index) => (
               <button
                 key={skill.name}
                 type="button"
                 role="option"
-                aria-selected={false}
-                className="composer__slash-item"
+                aria-selected={index === slashIndex}
+                className={`composer__slash-item${index === slashIndex ? " is-active" : ""}`}
+                onMouseEnter={() => setSlashIndex(index)}
                 onClick={() => pickSkill(skill.name)}
               >
                 <svg className="icon icon--sm" aria-hidden="true">
@@ -419,63 +460,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             ))}
           </div>
         ) : null}
-
-        <div className="composer__panels" ref={panelRef}>
-          <div id="composer-memory-panel" className={`composer__panel${panel === "memory" ? " is-open" : ""}`}>
-            <div className="composer__panel-clip">
-              <div className="composer__panel-inner" role="region" aria-label="Project memory">
-                <div className="composer__mem-head">
-                  <svg className="icon icon--sm" aria-hidden="true">
-                    <use href="#i-memory" />
-                  </svg>
-                  <span>Project memory</span>
-                  <span className="composer__mem-count">{memory?.length ?? 0}</span>
-                </div>
-                {memoryGroups.length === 0 ? (
-                  <div className="composer__mem-empty">
-                    <svg className="icon" aria-hidden="true">
-                      <use href="#i-memory" />
-                    </svg>
-                    <p>No project memory yet</p>
-                    <span>Instruction files and MEMORY.md notes appear here.</span>
-                  </div>
-                ) : (
-                  <ul className="composer__mem-list">
-                    {memoryGroups.map((group) => {
-                      const { base, dir } = splitSource(group.source);
-                      const open = expandedMemory === group.source;
-                      return (
-                        <li key={group.source} className={`composer__mem-group${open ? " is-open" : ""}`}>
-                          <button
-                            type="button"
-                            className="composer__mem-row"
-                            aria-expanded={open}
-                            onClick={() => setExpandedMemory(open ? null : group.source)}
-                          >
-                            <svg className="icon icon--sm" aria-hidden="true">
-                              <use href="#i-file" />
-                            </svg>
-                            <span className="composer__mem-name truncate">{base}</span>
-                            {dir && (
-                              <span className="composer__mem-dir truncate" title={dir}>
-                                {dir}
-                              </span>
-                            )}
-                            <span className="composer__mem-badge">{group.entries.length}</span>
-                            <svg className="icon icon--sm composer__mem-chevron" aria-hidden="true">
-                              <use href="#i-down" />
-                            </svg>
-                          </button>
-                          {open && <pre className="composer__mem-preview">{memoryPreview(group.entries)}</pre>}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
 
         <div className="composer__bar">
           <input
@@ -558,25 +542,124 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             onClick={() => togglePanel("model")}
           >
             <span className="truncate">{currentModel}</span>
-            <span className={`composer__effort-tag is-${effortLevel.id}`}>{effortLevel.label}</span>
+            {effortLevel ? <span className={`composer__effort-tag is-${effortLevel.id}`}>{effortLevel.label}</span> : null}
             <svg className="icon icon--sm" aria-hidden="true">
               <use href="#i-down" />
             </svg>
           </button>
 
-          <button
-            type="button"
-            className="send composer__send"
-            aria-label={running ? "Queue message" : "Send message"}
-            disabled={!canSend}
-            onClick={submit}
-          >
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-arrow-up" />
-            </svg>
-          </button>
+          {running ? (
+            <div className="send-group">
+              <button
+                type="button"
+                className="btn-steer"
+                title="Send now and interrupt the current step (Ctrl+Enter)"
+                disabled={!canSend}
+                onClick={() => submit("steer")}
+              >
+                <svg className="icon icon--sm" aria-hidden="true">
+                  <use href="#i-steer" />
+                </svg>
+                Steer
+              </button>
+              <button
+                type="button"
+                className="send composer__send"
+                aria-label="Queue message"
+                title="Queue after the current step (Enter)"
+                disabled={!canSend}
+                onClick={() => submit("queue")}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <use href="#i-arrow-up" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="send composer__send"
+              aria-label="Send message"
+              disabled={!canSend}
+              onClick={() => submit()}
+            >
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-arrow-up" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
+
+      {panel === "memory" && memoryPop
+        ? createPortal(
+            <div
+              id="composer-memory-panel"
+              ref={memoryPopRef}
+              className="mpop mpop--memory"
+              role="dialog"
+              aria-label="Project memory"
+              style={{ left: memoryPop.left, bottom: memoryPop.bottom, width: memoryPop.width }}
+            >
+              <div className="mpop__card">
+                <div className="mpop__top mpop__top--stack">
+                  <span className="mpop__title">Project memory</span>
+                  <span className="mpop__hint">Instruction files and notes injected into context</span>
+                </div>
+                {memoryGroups.length === 0 ? (
+                  <div className="mpop__empty">
+                    No project memory yet. Instruction files and MEMORY.md notes appear here.
+                  </div>
+                ) : (
+                  <ul className="mpop__list mpop__list--memory">
+                    {memoryGroups.map((group) => {
+                      const { base, dir } = splitSource(group.source);
+                      const open = expandedMemory === group.source;
+                      return (
+                        <li key={group.source} className={`composer__mem-group${open ? " is-open" : ""}`}>
+                          <button
+                            type="button"
+                            className="composer__mem-row"
+                            aria-expanded={open}
+                            onClick={() => setExpandedMemory(open ? null : group.source)}
+                          >
+                            <span className="m-icon">
+                              <svg className="icon icon--sm" aria-hidden="true">
+                                <use href="#i-file" />
+                              </svg>
+                            </span>
+                            <span className="m-info">
+                              <span className="m-name-row">
+                                <span className="m-name">{base}</span>
+                                <span className="m-tag">{group.entries.length}</span>
+                              </span>
+                              {dir && (
+                                <span className="m-desc" title={dir}>
+                                  {dir}
+                                </span>
+                              )}
+                            </span>
+                            <svg className="icon icon--sm composer__mem-chevron" aria-hidden="true">
+                              <use href="#i-down" />
+                            </svg>
+                          </button>
+                          {open && <pre className="composer__mem-preview">{memoryPreview(group.entries)}</pre>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              <div className="mpop__foot">
+                <span>Project memory</span>
+                <span>
+                  {memory?.length ?? 0} entries · {memoryGroups.length} sources
+                </span>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {panel === "access" && accessPop
         ? createPortal(
@@ -631,7 +714,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
               </div>
               <div className="mpop__foot">
                 <span>{accessLevel.label}</span>
-                <span>Applies from the next message</span>
+                <span>Applies immediately, even mid-run</span>
               </div>
             </div>,
             document.body,
@@ -682,40 +765,132 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                     <div className="mpop__empty">No matching models</div>
                   ) : (
                     filteredModels.map((model) => {
-                      const family = modelFamily(model);
-                      const selected = model === currentModel;
+                      const id = model.id;
+                      const family = modelFamily(id);
+                      const selected = id === currentModel;
+                      const provider = providers.find((entry) => entry.id === id);
+                      const label = model.name ?? provider?.name ?? id;
+                      const baseUrl = model.baseUrl ?? provider?.baseUrl;
+                      const hasApiKey = model.hasApiKey ?? provider?.hasApiKey;
                       return (
-                        <button
-                          key={model}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          className={`m-item${selected ? " is-selected" : ""}`}
-                          onClick={() => {
-                            if (!selected) actions.updateSession({ model });
-                          }}
-                        >
-                          <i className={`m-dot m-dot--${family}`} aria-hidden="true" />
-                          <span className="m-info">
-                            <span className="m-name-row">
-                              <span className="m-name">{model}</span>
-                              <span className="m-tag">{family === "other" ? "model" : family}</span>
+                        <div key={id} className="m-row">
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className={`m-item${selected ? " is-selected" : ""}`}
+                            onClick={() => {
+                              if (!selected) actions.updateSession({ model: id });
+                            }}
+                          >
+                            <i className={`m-dot m-dot--${family}`} aria-hidden="true" />
+                            <span className="m-info">
+                              <span className="m-name-row">
+                                <span className="m-name">{label}</span>
+                                <span className="m-tag">{family === "other" ? "model" : family}</span>
+                                {hasApiKey ? <span className="m-tag m-tag--key">key</span> : null}
+                              </span>
+                              <span className="m-desc">
+                                {baseUrl ? `${id} · ${hostOf(baseUrl)}` : `${id} · served by api.subq.ai`}
+                              </span>
                             </span>
-                            <span className="m-desc">Served by api.subq.ai</span>
-                          </span>
-                          <span className="m-specs">
-                            <span className="m-ctx">{formatWindow(contextWindow)} ctx</span>
-                          </span>
-                          {selected ? (
-                            <svg className="icon icon--sm" aria-hidden="true">
-                              <use href="#i-check" />
+                            <span className="m-specs">
+                              {model.contextWindow ? (
+                                <span className="m-ctx">{formatWindow(model.contextWindow)} ctx</span>
+                              ) : null}
+                            </span>
+                            {selected ? (
+                              <svg className="icon icon--sm" aria-hidden="true">
+                                <use href="#i-check" />
+                              </svg>
+                            ) : null}
+                          </button>
+                          <button
+                            type="button"
+                            className="m-edit"
+                            aria-label={`Edit ${label}`}
+                            title="Edit display name, base URL or API key"
+                            onClick={() => startEditModel(id)}
+                          >
+                            <svg className="icon" aria-hidden="true">
+                              <use href="#i-pencil" />
                             </svg>
-                          ) : null}
-                        </button>
+                          </button>
+                        </div>
                       );
                     })
                   )}
                 </div>
+
+                {editingModel && (
+                  <form
+                    className="mpop__edit"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      submitEditModel();
+                    }}
+                  >
+                    <div className="mpop__edit-head">
+                      <span className="mpop__edit-title">
+                        <svg className="icon icon--sm" aria-hidden="true">
+                          <use href="#i-pencil" />
+                        </svg>
+                        <span className="truncate">{editingModel}</span>
+                      </span>
+                      <button type="button" className="m-edit is-static" aria-label="Close" onClick={() => setEditingModel(null)}>
+                        <svg className="icon" aria-hidden="true">
+                          <use href="#i-close" />
+                        </svg>
+                      </button>
+                    </div>
+                    <label className="mpop__add-field">
+                      <span>Display name</span>
+                      <input
+                        className="input input--sm input--well"
+                        value={editForm.name}
+                        placeholder={editingModel}
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>Base URL</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="url"
+                        value={editForm.baseUrl}
+                        placeholder="https://api.example.com/v1"
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, baseUrl: event.target.value }))}
+                      />
+                    </label>
+                    <label className="mpop__add-field">
+                      <span>API key</span>
+                      <input
+                        className="input input--sm input--well"
+                        type="password"
+                        value={editForm.apiKey}
+                        placeholder="Leave blank to keep the current key"
+                        autoComplete="off"
+                        disabled={editBusy}
+                        onChange={(event) => setEditForm((current) => ({ ...current, apiKey: event.target.value }))}
+                      />
+                    </label>
+                    {editError && (
+                      <p className="mpop__add-error" role="alert">
+                        {editError}
+                      </p>
+                    )}
+                    <div className="mpop__add-actions">
+                      <button type="button" className="btn btn--ghost btn--sm" disabled={editBusy} onClick={() => setEditingModel(null)}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn--primary btn--sm" disabled={editBusy}>
+                        {editBusy ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 <div className="mpop__add">
                   <button
@@ -776,6 +951,16 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                           onChange={(event) => setNewModel((current) => ({ ...current, apiKey: event.target.value }))}
                         />
                       </label>
+                      <label className="mpop__add-field">
+                        <span>Display name (optional)</span>
+                        <input
+                          className="input input--sm input--well"
+                          value={newModel.name}
+                          placeholder="My model"
+                          disabled={addBusy}
+                          onChange={(event) => setNewModel((current) => ({ ...current, name: event.target.value }))}
+                        />
+                      </label>
                       {addError && (
                         <p className="mpop__add-error" role="alert">
                           {addError}
@@ -808,7 +993,6 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                         <use href="#i-spark" />
                       </svg>
                       Effort
-                      <span className={`eff-pill is-${effortLevel.id}`}>{effortLevel.label}</span>
                     </span>
                   </div>
                   <div
@@ -817,17 +1001,17 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                     role="slider"
                     tabIndex={0}
                     aria-label="Reasoning effort"
-                    aria-valuemin={1}
-                    aria-valuemax={EFFORT_LEVELS.length}
-                    aria-valuenow={effortIndex + 1}
-                    aria-valuetext={effortLevel.label}
+                    aria-valuemin={0}
+                    aria-valuemax={EFFORT_LEVELS.length - 1}
+                    aria-valuenow={Math.max(0, effortIndex)}
+                    aria-valuetext={effortLevel?.label ?? "Default"}
                     onPointerDown={onEffortPointerDown}
                     onPointerMove={onEffortPointerMove}
                     onPointerUp={onEffortPointerUp}
                     onPointerCancel={onEffortPointerUp}
                     onKeyDown={onEffortKeyDown}
                   >
-                    <div className={`eff-fill is-${effortLevel.id}`} style={{ width: `${effortPct}%` }} />
+                    <div className={`eff-fill${effortLevel ? ` is-${effortLevel.id}` : ""}`} style={{ width: `${effortPct}%` }} />
                     <div className="eff-detents" aria-hidden="true">
                       {EFFORT_LEVELS.map((level) => (
                         <i key={level.id} />
@@ -851,7 +1035,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
               <div className="mpop__foot">
                 <span>{currentModel}</span>
                 <span>
-                  {formatWindow(contextWindow)} context · effort {effortLevel.label.toLowerCase()}
+                  {formatWindow(contextWindow)} context · effort {effortLevel ? effortLevel.label.toLowerCase() : "default"}
                 </span>
               </div>
             </div>,
@@ -860,6 +1044,14 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         : null}
     </div>
   );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }
 
 function groupMemory(entries: MemoryEntry[]): MemoryGroup[] {

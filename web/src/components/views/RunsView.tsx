@@ -72,7 +72,7 @@ export function RunsView({ view, actions }: ViewProps) {
           <h2 className="view__title">Runs</h2>
           <p className="view__sub">Every session across workspaces, including subagent runs.</p>
         </div>
-        <button className="btn btn--primary btn--sm" type="button" onClick={actions.newSession}>
+        <button className="btn btn--primary btn--sm" type="button" onClick={() => actions.newSession()}>
           <PlusIcon />
           New run
         </button>
@@ -106,7 +106,7 @@ export function RunsView({ view, actions }: ViewProps) {
             <span className="empty__title">No runs yet</span>
             <p className="empty__text">Start a run to give the agent something to work on.</p>
             <div className="empty__actions">
-              <button className="btn btn--primary" type="button" onClick={actions.newSession}>
+              <button className="btn btn--primary" type="button" onClick={() => actions.newSession()}>
                 New run
               </button>
             </div>

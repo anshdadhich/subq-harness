@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { PermissionMode } from "@harness/protocol";
-
-export const ACCESS_LEVELS: { id: PermissionMode; label: string; hint: string }[] = [
-  { id: "ask", label: "Ask", hint: "Asks before every edit and before risky shell commands. Safe reads run freely." },
-  { id: "auto", label: "Auto edits", hint: "Edits files and runs tests automatically, still asks for risky commands." },
-  { id: "full", label: "Full access", hint: "Runs everything without asking." },
-];
+import { ACCESS_LEVELS } from "../../lib/access";
 
 const LAST_LEVEL = ACCESS_LEVELS.length - 1;
 

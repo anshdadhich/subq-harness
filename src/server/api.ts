@@ -2,16 +2,22 @@ import type { Session } from "../core/session.js";
 import type { HarnessConfig } from "../core/config.js";
 import type { SessionEvent } from "../core/events.js";
 import type {
+  AddModelInput,
+  CreateSessionInput,
+  DirListing,
   FileView,
   LiveFrame,
   McpServerStatus,
   MemoryEntry,
+  ModelInfo,
+  ProviderModelInfo,
   QueuedMessage,
   SendMessageInput,
   SessionDetail,
   SessionSummary,
   SkillSummary,
   ToolInfo,
+  UpdateModelInput,
   UpdateSessionInput,
   WorkspaceState,
 } from "../protocol.js";
@@ -29,7 +35,8 @@ export interface HarnessApi {
   readonly config: HarnessConfig;
   workspaceState(): Promise<WorkspaceState>;
   listSessions(): SessionSummary[];
-  createSession(input?: { title?: string; model?: string }): Session;
+  createSession(input?: CreateSessionInput): Session;
+  listDirectories(target?: string): DirListing;
   openSession(id: string): Session | undefined;
   sessionDetail(id: string): SessionDetail | undefined;
   sendMessage(id: string, input: SendMessageInput): Promise<{ queued: boolean; steered: boolean }>;
@@ -58,7 +65,10 @@ export interface HarnessApi {
   addMemory(text: string): MemoryEntry;
   removeMemory(id: string): boolean;
   listModels(): Promise<string[]>;
-  addModel(input: { model: string; baseUrl: string; apiKey: string }): Promise<{ model: string; effortSupported: boolean }>;
+  listModelCatalog(): Promise<ModelInfo[]>;
+  listProviders(): ProviderModelInfo[];
+  addModel(input: AddModelInput): Promise<{ model: string; effortSupported: boolean }>;
+  updateModel(model: string, patch: UpdateModelInput): Promise<{ model: string; effortSupported: boolean }>;
   listTools(): ToolInfo[];
   subscribe(listener: (event: { sessionId: string; event: SessionEvent }) => void): () => void;
   subscribeLive(listener: (frame: LiveFrame) => void): () => void;

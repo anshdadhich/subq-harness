@@ -1,8 +1,11 @@
 import type {
   ApiResult,
+  DirListing,
   FileView,
   McpServerStatus,
   MemoryEntry,
+  ModelInfo,
+  ProviderModelInfo,
   ReadyFrame,
   SendMessageInput,
   SessionDetail,
@@ -12,6 +15,7 @@ import type {
   SkillSummary,
   StreamFrame,
   ToolInfo,
+  UpdateModelInput,
   UpdateSessionInput,
   WorkspaceState,
 } from "@harness/protocol";
@@ -74,20 +78,40 @@ export async function listModels(): Promise<ApiResult<string[]>> {
   return mapResult(await request<{ models: string[] }>("/api/models"), (data) => data.models);
 }
 
+export async function getModelCatalog(): Promise<ApiResult<ModelInfo[]>> {
+  return mapResult(await request<{ catalog?: ModelInfo[] }>("/api/models"), (data) => data.catalog ?? []);
+}
+
 export async function addModel(input: {
   model: string;
   baseUrl: string;
   apiKey: string;
+  name?: string;
 }): Promise<ApiResult<{ model: string; effortSupported: boolean }>> {
   return request<{ model: string; effortSupported: boolean }>("/api/models", jsonInit("POST", input));
+}
+
+export async function listProviders(): Promise<ApiResult<ProviderModelInfo[]>> {
+  return mapResult(await request<{ providers: ProviderModelInfo[] }>("/api/providers"), (data) => data.providers);
+}
+
+export function updateModel(
+  model: string,
+  patch: UpdateModelInput,
+): Promise<ApiResult<{ model: string; effortSupported: boolean }>> {
+  return request(`/api/models/${seg(model)}`, jsonInit("PATCH", patch));
 }
 
 export async function listSessions(): Promise<ApiResult<SessionSummary[]>> {
   return mapResult(await request<{ sessions: SessionSummary[] }>("/api/sessions"), (data) => data.sessions);
 }
 
-export async function createSession(input: { title?: string; model?: string } = {}): Promise<ApiResult<SessionSummary>> {
+export async function createSession(input: { title?: string; model?: string; cwd?: string } = {}): Promise<ApiResult<SessionSummary>> {
   return mapResult(await request<{ session: SessionSummary }>("/api/sessions", jsonInit("POST", input)), (data) => data.session);
+}
+
+export function listDirectories(path?: string): Promise<ApiResult<DirListing>> {
+  return request<DirListing>(`/api/fs${path ? `?path=${seg(path)}` : ""}`);
 }
 
 export function getSession(id: string): Promise<ApiResult<SessionDetail>> {

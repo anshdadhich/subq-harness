@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatRequest, LlmProvider, LlmStreamEvent, ToolSpec, Usage } from "./types.js";
+import type { ChatMessage, ChatRequest, LlmProvider, LlmStreamEvent, ModelListing, ToolSpec, Usage } from "./types.js";
 
 export interface OpenAiProviderOptions {
   baseUrl: string;
@@ -16,6 +16,18 @@ interface WireToolCall {
   function?: { name?: string; arguments?: string };
 }
 
+interface WireModel {
+  id?: string;
+  name?: string;
+  owned_by?: string;
+  context_length?: number;
+  context_window?: number;
+  max_context_length?: number;
+  max_model_len?: number;
+  max_input_tokens?: number;
+  top_provider?: { context_length?: number };
+}
+
 export class OpenAiCompatibleProvider implements LlmProvider {
   readonly name = "subq";
   private readonly options: OpenAiProviderOptions;
@@ -24,14 +36,25 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     this.options = { idleTimeoutMs: 300_000, ...options };
   }
 
-  async listModels(): Promise<string[]> {
+  async listModels(): Promise<ModelListing[]> {
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const response = await fetchImpl(`${this.options.baseUrl}/models`, {
       headers: this.headers(),
     });
     if (!response.ok) throw new Error(`Model listing failed: HTTP ${response.status}`);
-    const body = (await response.json()) as { data?: { id?: string }[] };
-    return (body.data ?? []).map((entry) => entry.id ?? "").filter(Boolean);
+    const body = (await response.json()) as { data?: WireModel[] };
+    const listings: ModelListing[] = [];
+    for (const entry of body.data ?? []) {
+      if (!entry.id) continue;
+      const contextWindow = modelContextWindow(entry);
+      listings.push({
+        id: entry.id,
+        ...(entry.name ? { name: entry.name } : {}),
+        ...(entry.owned_by ? { ownedBy: entry.owned_by } : {}),
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
+      });
+    }
+    return listings;
   }
 
   async *stream(request: ChatRequest, signal?: AbortSignal): AsyncGenerator<LlmStreamEvent, void, void> {
@@ -247,6 +270,21 @@ function mapFinishReason(reason: string | undefined): string {
     default:
       return reason;
   }
+}
+
+function modelContextWindow(entry: WireModel): number | undefined {
+  const candidates = [
+    entry.context_length,
+    entry.context_window,
+    entry.max_context_length,
+    entry.max_model_len,
+    entry.max_input_tokens,
+    entry.top_provider?.context_length,
+  ];
+  for (const value of candidates) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  }
+  return undefined;
 }
 
 function extractError(body: string): string {

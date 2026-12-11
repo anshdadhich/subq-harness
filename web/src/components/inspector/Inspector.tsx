@@ -49,6 +49,15 @@ function formatClock(ms: number): string {
     : `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+function formatStepDuration(ms: number): string {
+  const value = Math.max(0, ms);
+  if (value < 1000) return `${Math.round(value)}ms`;
+  if (value < 60_000) return `${(value / 1000).toFixed(1)}s`;
+  const minutes = Math.floor(value / 60_000);
+  const seconds = Math.round((value % 60_000) / 1000);
+  return `${minutes}m ${seconds}s`;
+}
+
 function formatTokens(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
   if (count >= 10_000) return `${Math.round(count / 1000)}k`;
@@ -83,6 +92,8 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const approvals = projection?.approvals ?? [];
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
+  const steps = projection?.steps ?? [];
+  const runningSteps = steps.filter((step) => step.status === "running").length;
 
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
@@ -147,6 +158,13 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
   const scrollToChanges = () => {
     changesRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+  };
+
+  const revealStep = (stepId: string) => {
+    const target = Array.from(document.querySelectorAll<HTMLElement>("[data-step-id]")).find(
+      (element) => element.dataset.stepId === stepId,
+    );
+    target?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
   };
 
   const openFile = (path: string) => {
@@ -257,6 +275,41 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                 </span>
               </div>
             </div>
+
+            {steps.length > 0 && (
+              <section className="inspector-section" aria-label="Steps">
+                <div className="inspector-label">
+                  Steps <span>{runningSteps > 0 ? `${runningSteps} running` : `${steps.length} total`}</span>
+                </div>
+                <div className="run-rows steps-rows">
+                  {steps.map((step) => (
+                    <button
+                      key={step.id}
+                      type="button"
+                      className={`inspector-row step-row is-${step.status}`}
+                      onClick={() => revealStep(step.id)}
+                      title={step.items.join("\n") || step.title}
+                    >
+                      {step.status === "running" ? (
+                        <svg className="spinner spinner--sm" viewBox="0 0 16 16" aria-hidden="true">
+                          <circle className="spinner__track" cx="8" cy="8" r="6" />
+                          <circle className="spinner__head" cx="8" cy="8" r="6" />
+                        </svg>
+                      ) : (
+                        <span className={`step-dot is-${step.status}`} aria-hidden="true">
+                          {step.status === "error" ? <StepXIcon /> : <StepCheckIcon />}
+                        </span>
+                      )}
+                      <span className="step-row__title">{step.title}</span>
+                      <span className="step-row__kind">{step.kind}</span>
+                      <span className="inspector-row__value">
+                        <span>{formatStepDuration((step.endedAt ?? (step.status === "running" ? now : step.startedAt)) - step.startedAt)}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="inspector-section changes" ref={changesRef} aria-label="Changes">
               <div className="inspector-label">
@@ -448,6 +501,22 @@ function ContextBlock({ context, workspaceMax }: { context?: ContextSnapshotView
         </span>
       </div>
     </div>
+  );
+}
+
+function StepCheckIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="m3.8 8.4 2.7 2.7 5.7-6" />
+    </svg>
+  );
+}
+
+function StepXIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
+    </svg>
   );
 }
 

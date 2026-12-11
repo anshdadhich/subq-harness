@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PermissionDecision, PermissionRequest, PermissionService } from "../core/contracts.js";
 import type { HarnessConfig, PermissionRules } from "../core/config.js";
+import type { Session } from "../core/session.js";
 import { deferred, type Deferred } from "../shared/deferred.js";
 
 const READ_ONLY_TOOLS = new Set([
@@ -89,9 +90,10 @@ export class PermissionServiceImpl implements PermissionService {
   authorize(request: PermissionRequest): "allow" | "ask" | "deny" {
     const rules = this.effectiveRules();
     const content = ruleContent(request.toolName, request.input);
+    const permission = sessionPermissionMode(request.session) ?? this.permissionValue;
 
     if (matchesAny(rules.deny ?? [], request.toolName, content)) return "deny";
-    if (this.permissionValue === "full") return "allow";
+    if (permission === "full") return "allow";
     if (this.isHardDanger(request, content)) return "ask";
     if (matchesAny(rules.ask ?? [], request.toolName, content)) return "ask";
     if (matchesAny(rules.allow ?? [], request.toolName, content)) return "allow";
@@ -101,11 +103,11 @@ export class PermissionServiceImpl implements PermissionService {
     if (request.toolName === "shell") {
       const risk = shellRisk(content);
       if (risk === "safe") return "allow";
-      if (risk === "test" && this.permissionValue === "auto") return "allow";
+      if (risk === "test" && permission === "auto") return "allow";
       return "ask";
     }
 
-    if (this.permissionValue === "auto") {
+    if (permission === "auto") {
       const category = categoryOf(request.toolName);
       if (category === "edit") return "allow";
       if (category === "network") return "allow";
@@ -204,6 +206,17 @@ export class PermissionServiceImpl implements PermissionService {
 
 function grantKey(tool: string, content: string): string {
   return `${tool}\u0000${content}`;
+}
+
+export function sessionPermissionMode(session: Session): HarnessConfig["permission"] | undefined {
+  const events = session.all;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (!event) continue;
+    if (event.type === "session/permission") return event.data.permission;
+    if (event.type === "session/created") return event.data.permission;
+  }
+  return undefined;
 }
 
 const SAFE_SHELL: RegExp[] = [

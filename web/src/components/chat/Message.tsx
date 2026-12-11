@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import { StepList } from "./StepList";
-import { CopyButton, ToolCard, formatDuration } from "./ToolCard";
+import { MermaidBlock } from "./MermaidBlock";
+import { CopyButton, Spinner, ToolCard, formatDuration } from "./ToolCard";
 import { prefillComposer } from "./Composer";
 
 export function Message({ message }: { message: UiMessage }) {
@@ -43,9 +44,10 @@ export function Message({ message }: { message: UiMessage }) {
   const tools = message.toolCalls;
   const speed = generationSpeed(message);
   return (
-    <article className="message message--agent">
+    <article className="message message--agent" data-step-id={message.id}>
       <AgentAvatar />
       <div className="message__body">
+        {message.reasoning && <ReasoningBlock text={message.reasoning} />}
         {message.text && <Markdown text={message.text} />}
         {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
         {(message.model || message.durationMs !== undefined) && (
@@ -113,6 +115,25 @@ function formatSpeed(value: number): string {
   return value.toFixed(2);
 }
 
+export function ReasoningBlock({ text, live = false }: { text: string; live?: boolean }) {
+  const [open, setOpen] = useState(live);
+  return (
+    <div className={`reasoning${open ? " is-open" : ""}`}>
+      <button type="button" className="reasoning__head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <svg className="icon icon--sm reasoning__spark" viewBox="0 0 16 16" aria-hidden="true">
+          <use href="#i-spark" />
+        </svg>
+        <span>Thought process</span>
+        {live && <Spinner />}
+        <svg className="icon icon--sm reasoning__chev" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.5 6.5 8 10l3.5-3.5" />
+        </svg>
+      </button>
+      {open && <div className="reasoning__body thought-stream">{text}</div>}
+    </div>
+  );
+}
+
 export function AgentAvatar() {
   return (
     <span className="tile tile--lg message__avatar" aria-hidden="true">
@@ -127,6 +148,8 @@ type Block =
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
   | { kind: "quote"; text: string }
+  | { kind: "table"; head: string[]; rows: string[][] }
+  | { kind: "mermaid"; code: string }
   | { kind: "rule" };
 
 export function Markdown({ text }: { text: string }) {
@@ -153,7 +176,7 @@ function parseBlocks(source: string): Block[] {
         index++;
       }
       index++;
-      blocks.push({ kind: "code", lang, code: code.join("\n") });
+      blocks.push(lang === "mermaid" ? { kind: "mermaid", code: code.join("\n") } : { kind: "code", lang, code: code.join("\n") });
       continue;
     }
     if (!line.trim()) {
@@ -164,6 +187,17 @@ function parseBlocks(source: string): Block[] {
     if (heading) {
       blocks.push({ kind: "heading", level: (heading[1] ?? "#").length, text: heading[2] ?? "" });
       index++;
+      continue;
+    }
+    if (line.includes("|") && isTableSeparator(lines[index + 1] ?? "")) {
+      const head = splitRow(line);
+      index += 2;
+      const rows: string[][] = [];
+      while (index < lines.length && (lines[index] ?? "").trim().includes("|")) {
+        rows.push(splitRow(lines[index] ?? ""));
+        index++;
+      }
+      blocks.push({ kind: "table", head, rows });
       continue;
     }
     if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) {
@@ -213,6 +247,19 @@ function parseBlocks(source: string): Block[] {
   return blocks;
 }
 
+function isTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes("-") || !trimmed.includes("|")) return false;
+  return /^\|?[\s:|-]+\|?$/.test(trimmed);
+}
+
+function splitRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+  return trimmed.split("|").map((cell) => cell.trim());
+}
+
 function renderBlock(block: Block, index: number): ReactNode {
   switch (block.kind) {
     case "code":
@@ -239,6 +286,31 @@ function renderBlock(block: Block, index: number): ReactNode {
       );
     case "quote":
       return <blockquote key={index}>{renderLines(block.text)}</blockquote>;
+    case "table":
+      return (
+        <div className="md-table-wrap" key={index}>
+          <table className="md-table">
+            <thead>
+              <tr>
+                {block.head.map((cell, cellIndex) => (
+                  <th key={cellIndex}>{renderInline(cell)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, cellIndex) => (
+                    <td key={cellIndex}>{renderInline(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    case "mermaid":
+      return <MermaidBlock key={index} code={block.code} />;
     case "rule":
       return <hr key={index} className="md-rule" />;
     default:

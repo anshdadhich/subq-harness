@@ -389,15 +389,6 @@ export default function App() {
             </div>
           </header>
 
-          {view.readOnly ? (
-            <div className="readonly-banner" role="status">
-              <svg className="icon" aria-hidden="true"><use href="#i-alert" /></svg>
-              <span>
-                This session belongs to <b>{view.detail?.summary.cwd}</b>. Open that folder to continue it; you can still read it here.
-              </span>
-            </div>
-          ) : null}
-
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${page}:${section}`}

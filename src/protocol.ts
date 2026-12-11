@@ -78,6 +78,7 @@ export interface PublicConfig {
   compactionTrigger: number;
   theme: "light" | "dark";
   maxSteps: number;
+  reasoningEffort?: string;
 }
 
 export interface WorkspaceState {
@@ -111,6 +112,52 @@ export interface UpdateSessionInput {
   mode?: AgentMode;
   permission?: PermissionMode;
   autonomy?: number;
+}
+
+export interface CreateSessionInput {
+  title?: string;
+  model?: string;
+  cwd?: string;
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+}
+
+export interface DirListing {
+  path: string;
+  parent?: string;
+  dirs: DirEntry[];
+}
+
+export interface ProviderModelInfo {
+  id: string;
+  name?: string;
+  baseUrl: string;
+  hasApiKey: boolean;
+}
+
+export interface ModelInfo {
+  id: string;
+  name?: string;
+  ownedBy?: string;
+  contextWindow?: number;
+  baseUrl?: string;
+  hasApiKey?: boolean;
+}
+
+export interface UpdateModelInput {
+  name?: string;
+  baseUrl?: string;
+  apiKey?: string;
+}
+
+export interface AddModelInput {
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+  name?: string;
 }
 
 export interface FileView {

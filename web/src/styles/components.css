@@ -821,30 +821,6 @@ kbd .icon {
   opacity: 0.5;
 }
 
-.check-control {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1.5px solid var(--line-strong);
-  border-radius: var(--radius-xs);
-  transition:
-    background var(--dur-fast),
-    border-color var(--dur-fast);
-}
-
-.check-control.is-done {
-  border-color: var(--ok);
-  background: var(--ok);
-  color: var(--on-accent);
-}
-
-.check-control.is-running {
-  border-color: var(--running);
-  background: var(--running-soft);
-}
-
 .tip {
   position: relative;
   display: inline-flex;
@@ -1419,9 +1395,39 @@ kbd .icon {
   border-radius: 8px;
   background: var(--surface-glass);
   box-shadow: var(--shadow-control);
+  pointer-events: none;
   transition:
     left var(--dur-slow) var(--ease),
     width var(--dur-slow) var(--ease);
+}
+
+.timeline__probe {
+  position: absolute;
+  top: 0;
+  bottom: 8px;
+  width: 1px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.timeline__readout {
+  position: absolute;
+  top: 66px;
+  z-index: 4;
+  min-width: 34px;
+  height: 16px;
+  padding: 0 5px;
+  transform: translateX(-50%);
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--ink-contrast);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .timeline__track {

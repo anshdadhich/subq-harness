@@ -15,6 +15,7 @@
 
 .left-slot__inner {
   height: 100%;
+  display: grid;
 }
 
 .left-overlay {
@@ -90,6 +91,7 @@
 
 .right-slot__inner {
   height: 100%;
+  display: grid;
 }
 
 .resizer {
@@ -234,27 +236,6 @@ body.is-resizing * {
   50% {
     opacity: 0.4;
   }
-}
-
-.readonly-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-bottom: 1px solid var(--line-faint);
-  background: color-mix(in srgb, var(--live) 8%, transparent);
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.readonly-banner .icon {
-  color: var(--live);
-  flex: none;
-}
-
-.readonly-banner b {
-  font-weight: 550;
-  color: var(--text);
 }
 
 .view-pane .view-pane {

@@ -6,9 +6,9 @@ import "../../styles/views.css";
 
 const TODO_STATUS = {
   pending: { label: "Queued", badge: "" },
-  in_progress: { label: "Running", badge: "badge--live" },
-  completed: { label: "Done", badge: "badge--ok" },
-  cancelled: { label: "Cancelled", badge: "" },
+  in_progress: { label: "Running", badge: "live" },
+  completed: { label: "Done", badge: "pass" },
+  cancelled: { label: "Cancelled", badge: "warn" },
 } as const;
 
 const SUBAGENT_STATUS: Record<"running" | "completed" | "failed" | "cancelled", { dot: string; badge: string }> = {
@@ -145,18 +145,16 @@ export function TasksView({ view, actions }: ViewProps) {
               {todos.map((todo) => {
                 const status = TODO_STATUS[todo.status];
                 return (
-                  <li className="card task" key={todo.id}>
+                  <li className="card task-item" key={todo.id}>
                     <span
-                      className={`check-control ${todo.status === "completed" ? "is-done" : todo.status === "in_progress" ? "is-running" : ""}`}
+                      className={`task-check ${todo.status === "completed" ? "is-done" : todo.status === "in_progress" ? "is-running" : ""}`}
                       aria-hidden="true"
                     >
                       {todo.status === "completed" ? <CheckIcon /> : todo.status === "in_progress" ? <RunningSpinner /> : null}
                     </span>
-                    <div className="task__body">
-                      <span className={`task__title ${todo.status === "cancelled" ? "task__title--cancelled" : ""}`}>
-                        {todo.content}
-                      </span>
-                      <div className="task__meta">
+                    <div className="task-item__body">
+                      <div className={`task-item__title ${todo.status === "cancelled" ? "is-cancelled" : ""}`}>{todo.content}</div>
+                      <div className="task-meta">
                         <span className={`badge ${status.badge}`}>{status.label}</span>
                         {todo.priority ? <span className="badge">Priority: {todo.priority}</span> : null}
                       </div>

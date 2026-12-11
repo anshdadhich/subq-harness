@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { StepSummary, TraceEntry } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import StepPopover from "./StepPopover";
@@ -109,6 +109,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const [fullHistory, setFullHistory] = useState(false);
   const [popLayout, setPopLayout] = useState<PopoverLayout | null>(null);
   const [placementTick, setPlacementTick] = useState(0);
+  const [probe, setProbe] = useState<{ x: number; time: number } | null>(null);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem(STORAGE_KEY) === "1";
@@ -331,6 +332,22 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
     onOpenFile(first.path);
   };
 
+  const onTimelinePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (steps.length === 0) return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || pxPerSec <= 0) return;
+    const offset = Math.min(plotWidth, Math.max(0, event.clientX - rect.left - PLOT_LEFT));
+    const time = offset / pxPerSec;
+    setProbe({ x: PLOT_LEFT + offset, time });
+    const index = stepIndexAt(firstTs + time * 1000);
+    if (index !== -1) preview(index);
+  };
+
+  const onTimelinePointerLeave = () => {
+    setProbe(null);
+    scheduleClose();
+  };
+
   const onTrackKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     if (steps.length === 0) return;
@@ -382,7 +399,8 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
             role="group"
             aria-label="Execution timeline"
             onPointerEnter={cancelClose}
-            onPointerLeave={scheduleClose}
+            onPointerMove={onTimelinePointerMove}
+            onPointerLeave={onTimelinePointerLeave}
           >
             <div
               className="timeline__band"
@@ -477,6 +495,15 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
 
                 {live && (entries.length > 0 || steps.length > 0) && (
                   <i className="timeline__now" style={{ left: xOf(lastT) }} aria-hidden="true" />
+                )}
+
+                {probe && (
+                  <>
+                    <i className="timeline__probe" style={{ left: probe.x }} aria-hidden="true" />
+                    <span className="timeline__readout" style={{ left: probe.x }} aria-hidden="true">
+                      {formatSeconds(probe.time)}
+                    </span>
+                  </>
                 )}
               </>
             )}

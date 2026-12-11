@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import type { SessionSummary, WorkspacePage, ViewProps } from "../lib/contracts";
 import * as api from "../lib/api";
+import { FolderPicker } from "./FolderPicker";
 import "../styles/sidebar.css";
 
 export interface SidebarProps extends ViewProps {
@@ -29,12 +30,14 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const [sortMode, setSortMode] = useState<SortMode>("recent");
   const [confirm, setConfirm] = useState<ConfirmTarget | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [wsAnchor, setWsAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
   const [bellAnchor, setBellAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
   const [projectsAnchor, setProjectsAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
   const switcherRef = useRef<HTMLDivElement | null>(null);
   const bellRef = useRef<HTMLDivElement | null>(null);
   const projectsRef = useRef<HTMLButtonElement | null>(null);
+  const lastActiveRef = useRef<string | undefined>(undefined);
 
   const workspace = view.workspace?.workspace;
   const sessions = view.sessions.filter((session) => showArchived || !session.archived);
@@ -65,6 +68,21 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
     if (!workspace?.path) return;
     setExpanded((prev) => (prev.has(workspace.path) ? prev : new Set([...prev, workspace.path])));
   }, [workspace?.path]);
+
+  useEffect(() => {
+    const activeId = view.activeSessionId;
+    if (!activeId || lastActiveRef.current === activeId) return;
+    lastActiveRef.current = activeId;
+    const active = sessions.find((session) => session.id === activeId);
+    if (!active) return;
+    setExpanded((prev) => (prev.has(active.cwd) ? prev : new Set([...prev, active.cwd])));
+  }, [view.activeSessionId, sessions]);
+
+  useEffect(() => {
+    const onNewProject = (): void => setPickerOpen(true);
+    window.addEventListener("subq:new-project", onNewProject);
+    return () => window.removeEventListener("subq:new-project", onNewProject);
+  }, []);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent): void => {
@@ -120,6 +138,10 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
         const result = await api.deleteSession(confirm.id);
         if (!result.ok) {
           actions.toast(result.error ?? "Failed to delete session");
+          return;
+        }
+        if (!result.data?.deleted) {
+          actions.toast("This session is still running. Stop it, then delete it.");
           return;
         }
         actions.toast("Session deleted");
@@ -279,7 +301,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
             </div>
           </header>
 
-          <button type="button" className="new-chat" onClick={() => actions.newSession()}>
+          <button type="button" className="new-chat" onClick={() => setPickerOpen(true)}>
             <Icon name="i-plus" />
             <span>New project</span>
             <kbd>Ctrl N</kbd>
@@ -331,10 +353,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                         className="row-action row-action--add"
                         aria-label={`New session in ${folder.name}`}
                         title="New session"
-                        onClick={() => {
-                          if (folder.cwd === workspace?.path) actions.newSession();
-                          else actions.toast("Open that folder in subq to start a session there");
-                        }}
+                        onClick={() => actions.newSession(folder.cwd)}
                       >
                         <Icon name="i-plus" />
                       </button>
@@ -398,6 +417,20 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       {wsMenu}
       {bellMenu}
       {projectsMenu}
+
+      {pickerOpen
+        ? createPortal(
+            <FolderPicker
+              initialPath={workspace?.path}
+              onClose={() => setPickerOpen(false)}
+              onSelect={(folder) => {
+                setPickerOpen(false);
+                actions.newSession(folder);
+              }}
+            />,
+            document.body,
+          )
+        : null}
 
       {confirm ? (
         <div className="backdrop" role="presentation" onClick={() => setConfirm(undefined)}>

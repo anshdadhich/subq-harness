@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SubQ 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; }
+  canvas { display: block; }
+  .hud {
+    position: fixed; left: 24px; bottom: 22px; z-index: 10;
+    font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+    font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(255,255,255,.45); pointer-events: none; user-select: none;
+  }
+  .hud b { color: rgba(255,255,255,.85); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="hud"><b>SubQ</b> 3D · drag to orbit · scroll to zoom</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05060a);
+scene.fog = new THREE.FogExp2(0x05060a, 0.045);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 1.6, 7);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.6;
+controls.minDistance = 3.5;
+controls.maxDistance = 14;
+controls.maxPolarAngle = Math.PI * 0.62;
+controls.target.set(0, 0.4, 0);
+
+const key = new THREE.DirectionalLight(0xffffff, 2.4);
+key.position.set(4, 7, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 1;
+key.shadow.camera.far = 25;
+key.shadow.camera.left = -8;
+key.shadow.camera.right = 8;
+key.shadow.camera.top = 8;
+key.shadow.camera.bottom = -8;
+key.shadow.bias = -0.0004;
+scene.add(key);
+
+const cyan = new THREE.PointLight(0x4de1ff, 40, 30, 2);
+cyan.position.set(-5, 1.5, 2);
+scene.add(cyan);
+
+const violet = new THREE.PointLight(0xb07bff, 35, 30, 2);
+violet.position.set(5, -1, -3);
+scene.add(violet);
+
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(14, 96),
+  new THREE.MeshStandardMaterial({ color: 0x0b0d14, roughness: 0.32, metalness: 0.6 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -1.7;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const knot = new THREE.Mesh(
+  new THREE.TorusKnotGeometry(1.05, 0.34, 320, 48, 2, 3),
+  new THREE.MeshStandardMaterial({
+    color: 0xdfe6ff,
+    roughness: 0.12,
+    metalness: 1,
+    envMapIntensity: 1.35
+  })
+);
+knot.position.y = 0.4;
+knot.castShadow = true;
+knot.receiveShadow = true;
+scene.add(knot);
+
+const shell = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(2.35, 1),
+  new THREE.MeshBasicMaterial({ color: 0x6fa8ff, wireframe: true, transparent: true, opacity: 0.16 })
+);
+shell.position.y = 0.4;
+scene.add(shell);
+
+const starCount = 900;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const r = 18 + Math.random() * 45;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPositions[i * 3 + 1] = r * Math.cos(phi);
+  starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+const stars = new THREE.Points(
+  starGeo,
+  new THREE.PointsMaterial({ color: 0x9fb4ff, size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.8 })
+);
+scene.add(stars);
+
+const pointer = new THREE.Vector2();
+addEventListener("pointermove", (e) => {
+  pointer.x = (e.clientX / innerWidth) * 2 - 1;
+  pointer.y = (e.clientY / innerHeight) * 2 - 1;
+});
+
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+
+  knot.rotation.x = t * 0.18;
+  knot.rotation.y = t * 0.24;
+  shell.rotation.y = -t * 0.06;
+  shell.rotation.x = Math.sin(t * 0.2) * 0.12;
+  stars.rotation.y = t * 0.008;
+
+  camera.position.x += (pointer.x * 0.9 - camera.position.x) * 0.002;
+  camera.position.y += (1.6 - pointer.y * 0.6 - camera.position.y) * 0.002;
+
+  cyan.position.x = Math.sin(t * 0.4) * 6;
+  violet.position.z = Math.cos(t * 0.35) * 5;
+
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+});
+</script>
+</body>
+</html>

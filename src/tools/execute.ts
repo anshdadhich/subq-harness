@@ -203,6 +203,15 @@ function finish(
   parentCallId?: string,
 ): ExecutedToolCall {
   const durationMs = Date.now() - started;
+  const fileMeta =
+    result.files && result.files.length > 0
+      ? {
+          files: result.files.length,
+          additions: result.files.reduce((sum, file) => sum + file.additions, 0),
+          deletions: result.files.reduce((sum, file) => sum + file.deletions, 0),
+        }
+      : undefined;
+  const meta = fileMeta || result.meta ? { ...fileMeta, ...result.meta } : undefined;
   const truncated = result.output.length > MAX_INLINE_CHARS;
   let output = result.output;
   let spillPath: string | undefined;
@@ -227,7 +236,7 @@ function finish(
     durationMs,
     ...(truncated ? { truncated: true } : {}),
     ...(spillPath ? { spillPath } : {}),
-    ...(result.meta ? { meta: result.meta } : {}),
+    ...(meta ? { meta } : {}),
     ...(parentCallId ? { parentCallId } : {}),
   });
 

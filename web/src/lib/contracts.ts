@@ -31,14 +31,17 @@ export interface AppView {
   pendingApproval?: ApprovalView;
   loading: boolean;
   error?: string;
-  readOnly: boolean;
 }
 
 export interface AppActions {
   send(input: SendMessageInput): void;
   interrupt(): void;
-  resolveApproval(approvalId: string, decision: "approved" | "denied", scope: "once" | "session" | "always"): void;
-  newSession(): void;
+  resolveApproval(
+    approvalId: string,
+    decision: "approved" | "denied",
+    scope: "once" | "session" | "always",
+  ): Promise<boolean>;
+  newSession(cwd?: string): void;
   selectSession(id: string): void;
   updateSession(patch: UpdateSessionInput): void;
   setToolEnabled(name: string, enabled: boolean): void;

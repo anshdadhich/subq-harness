@@ -63,6 +63,7 @@ export interface ApprovalView {
   callId: string;
   toolName: string;
   summary: string;
+  detail?: string;
   displayReason?: string;
   expiresAt?: number;
 }
@@ -279,17 +280,20 @@ export function projectSession(events: readonly SessionEvent[]): SessionProjecti
         });
         break;
       }
-      case "approval/request":
+      case "approval/request": {
+        const detail = approvalDetail(calls.get(event.data.callId));
         projection.approvals.push({
           approvalId: event.data.approvalId,
           callId: event.data.callId,
           toolName: event.data.toolName,
           summary: event.data.summary,
+          ...(detail !== undefined ? { detail } : {}),
           ...(event.data.displayReason !== undefined ? { displayReason: event.data.displayReason } : {}),
           ...(event.data.expiresAt !== undefined ? { expiresAt: event.data.expiresAt } : {}),
         });
         projection.traces.push({ seq: event.seq, ts: event.ts, lane: "human", name: `Approve ${event.data.toolName}`, detail: event.data.summary, status: "running" });
         break;
+      }
       case "approval/decision": {
         projection.approvals = projection.approvals.filter((approval) => approval.approvalId !== event.data.approvalId);
         projection.traces.push({
@@ -567,6 +571,28 @@ function classify(names: string[]): StepKind {
   if (names.some((name) => ["todo_write", "submit_plan"].includes(name))) return "plan";
   if (names.some((name) => ["read", "glob", "grep", "web_fetch", "web_search", "tool_search", "skill"].includes(name))) return "search";
   return "reason";
+}
+
+function approvalDetail(call: UiToolCall | undefined): string | undefined {
+  if (!call) return undefined;
+  const input = call.input;
+  if (typeof input === "string") return input || undefined;
+  if (input === null || typeof input !== "object") return undefined;
+  const record = input as Record<string, unknown>;
+  const pick = (...keys: string[]): string | undefined => {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value;
+    }
+    return undefined;
+  };
+  if (call.name === "shell") return pick("command");
+  if (["read", "write", "edit", "multi_edit"].includes(call.name)) return pick("path", "file_path");
+  if (["grep", "glob"].includes(call.name)) return pick("pattern");
+  if (call.name === "web_fetch") return pick("url");
+  if (call.name === "web_search") return pick("query");
+  if (call.name === "task") return pick("description", "prompt");
+  return pick("path", "command", "query", "url", "description");
 }
 
 function summarizeCall(name: string, rawArgs: string): string {

@@ -47,6 +47,35 @@ export function toolTarget(call: UiToolCall): string {
   return "";
 }
 
+export function toolActivity(call: UiToolCall): string {
+  const target = toolTarget(call);
+  switch (call.name) {
+    case "read":
+      return target ? `Reading ${target}` : "Reading";
+    case "glob":
+    case "grep":
+      return target ? `Searching ${target}` : "Searching";
+    case "edit":
+    case "write":
+    case "multi_edit":
+      return target ? `Editing ${target}` : "Editing";
+    case "shell":
+      return target ? `Running ${target}` : "Running a command";
+    case "task":
+      return "Delegating";
+    case "web_fetch":
+    case "web_search":
+      return target ? `Fetching ${target}` : "Fetching";
+    case "todo_write":
+      return "Updating the plan";
+    case "mcp_invoke":
+      return `Calling ${target || "tool"}`;
+    default:
+      if (call.name.startsWith("mcp__")) return `Calling ${call.name.slice(5)}`;
+      return target ? `${toolTitle(call.name)}: ${target}` : toolTitle(call.name);
+  }
+}
+
 export function formatDuration(ms: number | undefined): string {
   if (ms === undefined) return "";
   if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -385,7 +414,7 @@ export function Dots() {
   );
 }
 
-function metaNumber(meta: Record<string, unknown> | undefined, ...keys: string[]): number | undefined {
+export function metaNumber(meta: Record<string, unknown> | undefined, ...keys: string[]): number | undefined {
   for (const key of keys) {
     const value = meta?.[key];
     if (typeof value === "number" && Number.isFinite(value)) return value;

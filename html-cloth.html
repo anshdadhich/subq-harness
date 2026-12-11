@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HTML-in-Canvas Cloth</title>
+<style>
+  :root {
+    --ink: #eef1ff;
+    --mute: rgba(238, 241, 255, .5);
+    --line: rgba(255, 255, 255, .1);
+    --panel: rgba(12, 14, 24, .62);
+    --accent: #7cc7ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: #05060c;
+    color: var(--ink);
+    font-family: ui-sans-serif, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #scene {
+    display: block; width: 100%; height: 100%; touch-action: none;
+    cursor: grab;
+  }
+  #scene.dragging { cursor: grabbing; }
+
+  #scene > * { pointer-events: none; }
+
+  .swatch { width: 64px; height: 64px; }
+  .swatch.w0 {
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 4px),
+      radial-gradient(130% 130% at 28% 18%, #8ff3ff, #38bdf8 46%, #4f46e5 100%);
+  }
+  .swatch.w1 {
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 4px),
+      radial-gradient(130% 130% at 28% 18%, #c7b7ff, #7c6cf5 46%, #4338ca 100%);
+  }
+  .swatch.w2 {
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 4px),
+      radial-gradient(130% 130% at 28% 18%, #f5c0ff, #c084fc 46%, #7e22ce 100%);
+  }
+  .swatch.w3 {
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 4px),
+      radial-gradient(130% 130% at 28% 18%, #ffd7e6, #f472b6 46%, #9d174d 100%);
+  }
+  .pin {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #ffffff, #cfe4ff 38%, #6b7ea8 100%);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+  }
+  .backdrop {
+    width: 256px; height: 256px;
+    background:
+      radial-gradient(80% 70% at 50% 28%, #182041 0%, #0a0d1c 52%, #04050b 100%);
+  }
+
+  .title { position: fixed; top: 26px; left: 28px; pointer-events: none; user-select: none; }
+  .title h1 {
+    font-size: 20px; font-weight: 600; letter-spacing: -.01em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .title h1::before {
+    content: ""; width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg);
+    background: linear-gradient(135deg, #67e8f9, #a78bfa);
+    box-shadow: 0 0 14px rgba(124, 199, 255, .8);
+  }
+  .title p {
+    margin-top: 5px; margin-left: 19px; font-size: 12px; color: var(--mute);
+    font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; letter-spacing: .04em;
+  }
+
+  .controls {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px; padding: 7px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 24px 60px -30px rgba(0, 0, 0, .9);
+    z-index: 5;
+  }
+  .controls button {
+    appearance: none; border: 0; background: transparent; color: var(--mute);
+    font: inherit; font-size: 12.5px; letter-spacing: .02em;
+    padding: 8px 14px; border-radius: 9px; cursor: pointer;
+    transition: background .18s, color .18s;
+  }
+  .controls button:hover { color: var(--ink); background: rgba(255, 255, 255, .06); }
+  .controls button[aria-pressed="true"] { color: #06101c; background: var(--accent); font-weight: 600; }
+  .controls button:active { transform: translateY(1px); }
+  .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .stat {
+    font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+    font-size: 11.5px; color: var(--mute); padding: 0 12px 0 6px; font-variant-numeric: tabular-nums;
+  }
+  .stat b { color: var(--ink); font-weight: 500; }
+
+  .hint {
+    position: fixed; right: 28px; bottom: 30px; text-align: right; pointer-events: none;
+    font-size: 11.5px; line-height: 1.85; color: var(--mute);
+    font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  }
+  .hint kbd {
+    color: var(--ink); border: 1px solid var(--line); border-radius: 4px;
+    padding: 1px 5px; font: inherit; font-size: 10.5px; background: rgba(255, 255, 255, .04);
+  }
+
+  .notice {
+    position: fixed; top: 22px; right: 22px; max-width: 330px;
+    padding: 11px 13px; border-radius: 11px;
+    background: rgba(255, 176, 32, .1); border: 1px solid rgba(255, 176, 32, .32);
+    color: #ffd37a; font-size: 12px; line-height: 1.55; z-index: 6;
+  }
+  .notice[hidden] { display: none; }
+  .notice code { color: #fff0c8; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+
+  @media (max-width: 720px) {
+    .hint { display: none; }
+    .title p { display: none; }
+    .notice { left: 22px; max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene" content="drawable" layoutsubtree aria-label="Cloth simulation rendered from HTML into a canvas">
+  <div id="backdrop" class="backdrop" drawable aria-hidden="true"></div>
+  <div id="fabric0" class="swatch w0" drawable aria-hidden="true"></div>
+  <div id="fabric1" class="swatch w1" drawable aria-hidden="true"></div>
+  <div id="fabric2" class="swatch w2" drawable aria-hidden="true"></div>
+  <div id="fabric3" class="swatch w3" drawable aria-hidden="true"></div>
+  <div id="pin" class="pin" drawable aria-hidden="true"></div>
+</canvas>
+
+<div class="title">
+  <h1>HTML-in-Canvas Cloth</h1>
+  <p>live DOM drawn into canvas · verlet physics</p>
+</div>
+
+<div class="notice" id="notice" hidden>
+  HTML-in-Canvas isn't available in this browser, so the cloth is drawn with plain canvas calls.
+  Enable <code>chrome://flags/#canvas-draw-element</code> (Chromium 147–156) or use Chrome 157+.
+</div>
+
+<div class="controls">
+  <button id="wind" aria-pressed="true">Wind</button>
+  <button id="tear" aria-pressed="true">Tear</button>
+  <button id="reset">Reset</button>
+  <div class="sep"></div>
+  <span class="stat"><b id="fps">60</b> fps · <b id="count">0</b> nodes</span>
+</div>
+
+<div class="hint">
+  drag to pull · right-drag to cut<br />
+  <kbd>space</kbd> wind · <kbd>T</kbd> tear · <kbd>R</kbd> reset
+</div>
+
+<script>
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+const fpsEl = document.getElementById("fps");
+const countEl = document.getElementById("count");
+const noticeEl = document.getElementById("notice");
+
+const backdropEl = document.getElementById("backdrop");
+const fabricEls = [
+  document.getElementById("fabric0"),
+  document.getElementById("fabric1"),
+  document.getElementById("fabric2"),
+  document.getElementById("fabric3"),
+];
+const pinEl = document.getElementById("pin");
+
+const TILE = 64;
+const PIN = 16;
+const SPACING = 30;
+const MAX_COLS = 20;
+const MAX_ROWS = 15;
+const ITERATIONS = 10;
+const GRAVITY = 1500;
+const DAMPING = 0.985;
+const TEAR_RATIO = 3.2;
+const GRAB_RADIUS = 54;
+const CUT_RADIUS = 18;
+const STEP = 1 / 60;
+
+const supportsHtmlInCanvas = typeof ctx.drawElementImage === "function";
+
+let W = 0;
+let H = 0;
+let DPR = 1;
+let clock = 0;
+
+const world = {
+  cols: 0,
+  rows: 0,
+  particles: [],
+  constraints: [],
+  cells: null,
+};
+
+const settings = { wind: true, tear: true };
+const drag = { active: false, index: -1, cutting: false, wasPinned: false };
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  build();
+}
+
+function build() {
+  const available = Math.min(W * 0.62, 620);
+  const cols = clamp(Math.floor(available / SPACING), 8, MAX_COLS);
+  const rows = clamp(Math.round(cols * 0.74), 6, MAX_ROWS);
+
+  world.cols = cols;
+  world.rows = rows;
+  world.particles = [];
+  world.constraints = [];
+  world.cells = new Uint8Array((cols - 1) * (rows - 1));
+
+  const originX = (W - (cols - 1) * SPACING) / 2;
+  const originY = Math.max(92, H * 0.14);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = originX + c * SPACING;
+      const y = originY + r * SPACING;
+      world.particles.push({ x, y, px: x, py: y, pinned: r === 0 && c % 2 === 0 });
+    }
+  }
+
+  const at = (r, c) => r * cols + c;
+  const cellAt = (r, c) => (r < rows - 1 && c < cols - 1 ? r * (cols - 1) + c : -1);
+  const add = (a, b, cell) => {
+    const pa = world.particles[a];
+    const pb = world.particles[b];
+    world.constraints.push({
+      a, b, cell, broken: false,
+      rest: Math.hypot(pb.x - pa.x, pb.y - pa.y),
+    });
+  };
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = at(r, c);
+      if (c < cols - 1) add(i, at(r, c + 1), cellAt(r, c));
+      if (r < rows - 1) add(i, at(r + 1, c), cellAt(r, c));
+      if (c < cols - 1 && r < rows - 1) {
+        add(i, at(r + 1, c + 1), cellAt(r, c));
+        add(at(r, c + 1), at(r + 1, c), cellAt(r, c));
+      }
+      if (c < cols - 2) add(i, at(r, c + 2), -1);
+      if (r < rows - 2) add(i, at(r + 2, c), -1);
+    }
+  }
+
+  countEl.textContent = String(world.particles.length);
+}
+
+function integrate(dt) {
+  const dt2 = dt * dt;
+  for (const p of world.particles) {
+    if (p.pinned) continue;
+    let ax = 0;
+    let ay = GRAVITY;
+    if (settings.wind) {
+      ax += Math.sin(clock * 1.9 + p.y * 0.013) * 860 + Math.sin(clock * 3.7 + p.x * 0.021 + p.y * 0.008) * 380;
+      ay += Math.cos(clock * 1.3 + p.x * 0.016) * 190;
+    }
+    const vx = (p.x - p.px) * DAMPING;
+    const vy = (p.y - p.py) * DAMPING;
+    p.px = p.x;
+    p.py = p.y;
+    p.x += vx + ax * dt2;
+    p.y += vy + ay * dt2;
+  }
+}
+
+function breakConstraint(k) {
+  k.broken = true;
+  if (k.cell >= 0) world.cells[k.cell] = 1;
+}
+
+function relax() {
+  const particles = world.particles;
+  for (const k of world.constraints) {
+    if (k.broken) continue;
+    const a = particles[k.a];
+    const b = particles[k.b];
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 0.0001;
+
+    if (settings.tear && dist > k.rest * TEAR_RATIO) {
+      breakConstraint(k);
+      continue;
+    }
+
+    const diff = (dist - k.rest) / dist;
+    dx *= diff * 0.5;
+    dy *= diff * 0.5;
+
+    if (!a.pinned && !b.pinned) {
+      a.x += dx; a.y += dy;
+      b.x -= dx; b.y -= dy;
+    } else if (a.pinned && !b.pinned) {
+      b.x -= dx * 2; b.y -= dy * 2;
+    } else if (!a.pinned && b.pinned) {
+      a.x += dx * 2; a.y += dy * 2;
+    }
+  }
+}
+
+function collide() {
+  const floor = H - 22;
+  for (const p of world.particles) {
+    if (p.pinned) continue;
+    if (p.y > floor) {
+      p.y = floor;
+      p.px += (p.x - p.px) * 0.4;
+      p.py = p.y + (p.y - p.py) * 0.2;
+    }
+    if (p.x < 4) p.x = 4;
+    if (p.x > W - 4) p.x = W - 4;
+    if (p.y < 4) p.y = 4;
+  }
+}
+
+function update(dt) {
+  clock += dt;
+  integrate(dt);
+  for (let i = 0; i < ITERATIONS; i++) relax();
+  collide();
+}
+
+function shadeFor(a, b, d, e) {
+  const ux = b.x - a.x;
+  const uy = b.y - a.y;
+  const vx = e.x - a.x;
+  const vy = e.y - a.y;
+  const area = Math.abs(ux * vy - uy * vx) * 0.5;
+  const ratio = area / (SPACING * SPACING * 0.5);
+  const twist = ((b.y - a.y) - (d.y - e.y)) / (SPACING * 2);
+  const light = clamp(0.5 + twist * 0.55 + (ratio - 1) * 0.7, 0, 1);
+  if (light < 0.5) return `rgba(2, 4, 12, ${((0.5 - light) * 1.05).toFixed(3)})`;
+  return `rgba(255, 255, 255, ${((light - 0.5) * 0.5).toFixed(3)})`;
+}
+
+function drawScene(html) {
+  if (html) {
+    ctx.drawElementImage(backdropEl, 0, 0, 256, 256, 0, 0, W, H);
+  } else {
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.28, 0, W * 0.5, H * 0.28, Math.max(W, H) * 0.85);
+    g.addColorStop(0, "#182041");
+    g.addColorStop(0.52, "#0a0d1c");
+    g.addColorStop(1, "#04050b");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const { cols, rows, particles, cells } = world;
+
+  for (let r = 0; r < rows - 1; r++) {
+    const fabric = fabricEls[Math.min(fabricEls.length - 1, Math.floor((r / (rows - 1)) * fabricEls.length))];
+    for (let c = 0; c < cols - 1; c++) {
+      if (cells[r * (cols - 1) + c]) continue;
+
+      const a = particles[r * cols + c];
+      const b = particles[r * cols + c + 1];
+      const d = particles[(r + 1) * cols + c + 1];
+      const e = particles[(r + 1) * cols + c];
+
+      ctx.save();
+      ctx.transform(b.x - a.x, b.y - a.y, e.x - a.x, e.y - a.y, a.x, a.y);
+
+      if (html) {
+        ctx.drawElementImage(fabric, 0, 0, TILE, TILE, -0.03, -0.03, 1.06, 1.06);
+      } else {
+        const hue = 190 + (r / (rows - 1)) * 84;
+        ctx.fillStyle = `hsl(${hue} 85% 46%)`;
+        ctx.fillRect(-0.03, -0.03, 1.06, 1.06);
+      }
+
+      ctx.fillStyle = shadeFor(a, b, d, e);
+      ctx.fillRect(-0.03, -0.03, 1.06, 1.06);
+      ctx.restore();
+    }
+  }
+
+  for (const p of particles) {
+    if (!p.pinned) continue;
+    if (html) {
+      ctx.drawElementImage(pinEl, p.x - PIN / 2, p.y - PIN / 2, PIN, PIN);
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#dfe8ff";
+      ctx.fill();
+    }
+  }
+
+  if (drag.active && drag.index >= 0) {
+    const p = particles[drag.index];
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,255,255,.28)";
+    ctx.stroke();
+  }
+}
+
+function paintHtml() {
+  ctx.reset();
+  ctx.scale(DPR, DPR);
+  drawScene(true);
+}
+
+function paintFallback() {
+  ctx.reset();
+  ctx.scale(DPR, DPR);
+  drawScene(false);
+}
+
+if (supportsHtmlInCanvas) {
+  canvas.addEventListener("paint", paintHtml);
+} else {
+  noticeEl.hidden = false;
+}
+
+let last = performance.now();
+let acc = 0;
+let frames = 0;
+let fpsClock = 0;
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  acc += dt;
+
+  let steps = 0;
+  while (acc >= STEP && steps < 3) {
+    update(STEP);
+    acc -= STEP;
+    steps += 1;
+  }
+
+  if (supportsHtmlInCanvas) {
+    canvas.requestPaint();
+  } else {
+    paintFallback();
+  }
+
+  frames += 1;
+  fpsClock += dt;
+  if (fpsClock >= 0.5) {
+    fpsEl.textContent = String(Math.round(frames / fpsClock));
+    frames = 0;
+    fpsClock = 0;
+  }
+
+  requestAnimationFrame(frame);
+}
+
+function localPointer(event) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function nearestParticle(x, y) {
+  let best = -1;
+  let bestDist = GRAB_RADIUS * GRAB_RADIUS;
+  const particles = world.particles;
+  for (let i = 0; i < particles.length; i++) {
+    const dx = particles[i].x - x;
+    const dy = particles[i].y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDist) { bestDist = d2; best = i; }
+  }
+  return best;
+}
+
+function cutAt(x, y) {
+  const r2 = CUT_RADIUS * CUT_RADIUS;
+  const particles = world.particles;
+  for (const k of world.constraints) {
+    if (k.broken) continue;
+    const a = particles[k.a];
+    const b = particles[k.b];
+    const mx = (a.x + b.x) * 0.5 - x;
+    const my = (a.y + b.y) * 0.5 - y;
+    if (mx * mx + my * my < r2) breakConstraint(k);
+  }
+}
+
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+canvas.addEventListener("pointerdown", (event) => {
+  const p = localPointer(event);
+  canvas.setPointerCapture(event.pointerId);
+
+  if (event.button === 2 || event.shiftKey) {
+    drag.active = true;
+    drag.index = -1;
+    drag.cutting = true;
+    cutAt(p.x, p.y);
+    return;
+  }
+
+  const index = nearestParticle(p.x, p.y);
+  if (index < 0) return;
+
+  const particle = world.particles[index];
+  drag.active = true;
+  drag.index = index;
+  drag.cutting = false;
+  drag.wasPinned = particle.pinned;
+  particle.pinned = true;
+  particle.x = p.x;
+  particle.y = p.y;
+  canvas.classList.add("dragging");
+});
+
+canvas.addEventListener("pointermove", (event) => {
+  if (!drag.active) return;
+  const p = localPointer(event);
+
+  if (drag.cutting) {
+    cutAt(p.x, p.y);
+    return;
+  }
+
+  if (drag.index >= 0) {
+    const particle = world.particles[drag.index];
+    particle.x = p.x;
+    particle.y = p.y;
+    particle.px = p.x;
+    particle.py = p.y;
+  }
+});
+
+function endDrag() {
+  if (drag.active && drag.index >= 0) {
+    const particle = world.particles[drag.index];
+    particle.pinned = drag.wasPinned;
+    particle.px = particle.x;
+    particle.py = particle.y;
+  }
+  drag.active = false;
+  drag.index = -1;
+  drag.cutting = false;
+  canvas.classList.remove("dragging");
+}
+
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("pointerleave", endDrag);
+
+const windBtn = document.getElementById("wind");
+const tearBtn = document.getElementById("tear");
+const resetBtn = document.getElementById("reset");
+
+function syncButtons() {
+  windBtn.setAttribute("aria-pressed", String(settings.wind));
+  tearBtn.setAttribute("aria-pressed", String(settings.tear));
+}
+
+windBtn.addEventListener("click", () => { settings.wind = !settings.wind; syncButtons(); });
+tearBtn.addEventListener("click", () => { settings.tear = !settings.tear; syncButtons(); });
+resetBtn.addEventListener("click", () => { endDrag(); build(); });
+
+window.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLButtonElement) return;
+  if (event.code === "Space") {
+    event.preventDefault();
+    settings.wind = !settings.wind;
+    syncButtons();
+  } else if (event.key === "t" || event.key === "T") {
+    settings.tear = !settings.tear;
+    syncButtons();
+  } else if (event.key === "r" || event.key === "R") {
+    endDrag();
+    build();
+  }
+});
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resize, 140);
+});
+
+syncButtons();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

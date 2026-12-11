@@ -624,6 +624,58 @@
   background: var(--danger-ink);
 }
 
+.steps-rows {
+  max-height: 224px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.step-row {
+  text-align: left;
+}
+
+.step-row__title {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.step-row__kind {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-transform: capitalize;
+}
+
+.step-dot {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.step-dot.is-error {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.step-dot .icon {
+  width: 9px;
+  height: 9px;
+  stroke-width: 2.2;
+}
+
+.step-row.is-error .inspector-row__value {
+  color: var(--danger-ink);
+}
+
 .call-dot {
   width: 6px;
   height: 6px;

@@ -27,7 +27,24 @@ import type {
 import { useToast } from "../components/Toasts";
 
 const NARROW_QUERY = "(max-width: 1080px)";
+const ACTIVE_SESSION_KEY = "subq:active-session";
 const IDLE_STREAMING: StreamingState = { active: false, text: "", reasoning: "" };
+
+function readActiveSession(): string | undefined {
+  try {
+    return window.localStorage.getItem(ACTIVE_SESSION_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberActiveSession(id: string): void {
+  try {
+    window.localStorage.setItem(ACTIVE_SESSION_KEY, id);
+  } catch {
+    return;
+  }
+}
 
 interface StoreState {
   workspace?: WorkspaceState;
@@ -83,6 +100,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const lastSeqRef = useRef(0);
   const streamCloseRef = useRef<(() => void) | undefined>(undefined);
   const frameRef = useRef<number | undefined>(undefined);
+  const liveFrameRef = useRef<number | undefined>(undefined);
+  const liveTextRef = useRef("");
+  const liveReasoningRef = useRef("");
   const activeIdRef = useRef<string | undefined>(undefined);
   const reconnectingRef = useRef(false);
   const paletteOpenRef = useRef(paletteOpen);
@@ -126,6 +146,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     frameRef.current = requestAnimationFrame(applyProjection);
   }, [applyProjection]);
 
+  const flushLive = useCallback((): void => {
+    liveFrameRef.current = undefined;
+    const text = liveTextRef.current;
+    const reasoning = liveReasoningRef.current;
+    if (!text && !reasoning) return;
+    liveTextRef.current = "";
+    liveReasoningRef.current = "";
+    setState((prev) => ({
+      ...prev,
+      streaming: {
+        active: true,
+        text: prev.streaming.text + text,
+        reasoning: prev.streaming.reasoning + reasoning,
+      },
+    }));
+  }, []);
+
+  const clearLive = useCallback((): void => {
+    liveTextRef.current = "";
+    liveReasoningRef.current = "";
+    if (liveFrameRef.current !== undefined) {
+      cancelAnimationFrame(liveFrameRef.current);
+      liveFrameRef.current = undefined;
+    }
+  }, []);
+
   const openStream = useCallback(
     (id: string): void => {
       streamCloseRef.current?.();
@@ -143,34 +189,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           eventsRef.current.push(event);
           scheduleProjection();
           if (event.type === "assistant/message") {
+            clearLive();
             setState((prev) => ({ ...prev, streaming: IDLE_STREAMING }));
           } else if (event.type === "turn/end") {
+            clearLive();
             setState((prev) => ({ ...prev, streaming: { ...prev.streaming, active: false } }));
           }
         },
         onLive: (frame) => {
           if (activeIdRef.current !== id) return;
-          if (frame.type === "text" && frame.text) {
-            setState((prev) => ({
-              ...prev,
-              streaming: {
-                active: true,
-                text: prev.streaming.text + frame.text,
-                reasoning: prev.streaming.reasoning,
-              },
-            }));
-          } else if (frame.type === "reasoning" && frame.text) {
-            setState((prev) => ({
-              ...prev,
-              streaming: {
-                active: true,
-                text: prev.streaming.text,
-                reasoning: prev.streaming.reasoning + frame.text,
-              },
-            }));
-          } else if (frame.type === "attempt") {
+          if (frame.type === "attempt") {
+            clearLive();
             setState((prev) => ({ ...prev, streaming: { active: true, text: "", reasoning: "" } }));
+            return;
           }
+          if (frame.type === "text" && frame.text) liveTextRef.current += frame.text;
+          else if (frame.type === "reasoning" && frame.text) liveReasoningRef.current += frame.text;
+          else return;
+          if (liveFrameRef.current === undefined) liveFrameRef.current = requestAnimationFrame(flushLive);
         },
         onQueue: (queue) => {
           if (activeIdRef.current === id) setState((prev) => ({ ...prev, queue }));
@@ -185,14 +221,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         },
       });
     },
-    [scheduleProjection, toast],
+    [scheduleProjection, flushLive, clearLive, toast],
   );
 
   const loadSession = useCallback(
     async (id: string): Promise<void> => {
       activeIdRef.current = id;
+      rememberActiveSession(id);
       streamCloseRef.current?.();
       streamCloseRef.current = undefined;
+      clearLive();
       eventsRef.current = [];
       lastSeqRef.current = 0;
       patch({
@@ -227,7 +265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       openStream(id);
     },
-    [openStream, patch, toast],
+    [openStream, patch, toast, clearLive],
   );
 
   useEffect(() => {
@@ -242,7 +280,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const workspace = result.data;
       patch({ workspace, sessions: workspace.sessions, loading: false });
-      const existing = workspace.primarySessionId ?? workspace.sessions.find((session) => !session.archived)?.id;
+      const remembered = readActiveSession();
+      const rememberedSession = remembered
+        ? workspace.sessions.find((session) => session.id === remembered && !session.archived)
+        : undefined;
+      const existing =
+        rememberedSession?.id ??
+        workspace.primarySessionId ??
+        workspace.sessions.find((session) => !session.archived)?.id;
       if (existing) return existing;
       const created = await api.createSession({});
       if (!created.ok || !created.data) {
@@ -262,12 +307,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       streamCloseRef.current?.();
       streamCloseRef.current = undefined;
+      clearLive();
       if (frameRef.current !== undefined) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = undefined;
       }
     };
-  }, [loadSession, patch, toast]);
+  }, [loadSession, patch, toast, clearLive]);
 
   useEffect(() => {
     const query = window.matchMedia(NARROW_QUERY);
@@ -291,7 +337,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
-        actionsRef.current?.newSession();
+        window.dispatchEvent(new CustomEvent("subq:new-project"));
         return;
       }
       if (event.key === "Escape") {
@@ -324,18 +370,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const resolveApproval = useCallback(
-    (approvalId: string, decision: "approved" | "denied", scope: "once" | "session" | "always"): void => {
+    (approvalId: string, decision: "approved" | "denied", scope: "once" | "session" | "always"): Promise<boolean> => {
       const id = activeIdRef.current;
-      if (!id) return;
-      void api.resolveApproval(id, approvalId, decision, scope).then((result) => {
-        if (!result.ok) toast(result.error ?? "Failed to resolve approval");
+      if (!id) return Promise.resolve(false);
+      return api.resolveApproval(id, approvalId, decision, scope).then((result) => {
+        if (!result.ok) {
+          toast(result.error ?? "Failed to resolve approval");
+          return false;
+        }
+        return result.data?.resolved !== false;
       });
     },
     [toast],
   );
 
-  const newSession = useCallback((): void => {
-    void api.createSession({}).then((result) => {
+  const newSession = useCallback((cwd?: string): void => {
+    void api.createSession(cwd ? { cwd } : {}).then((result) => {
       if (!result.ok || !result.data) {
         toast(result.error ?? "Failed to create session");
         return;
@@ -581,8 +631,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const view = useMemo<AppView>(() => {
     const pendingApproval = state.projection?.approvals[0];
-    const workspacePath = state.workspace?.workspace.path;
-    const sessionCwd = state.detail?.summary.cwd;
     return {
       ...(state.workspace ? { workspace: state.workspace } : {}),
       sessions: state.sessions,
@@ -594,7 +642,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       streaming: state.streaming,
       ...(pendingApproval ? { pendingApproval } : {}),
       loading: state.loading,
-      readOnly: Boolean(workspacePath && sessionCwd && normalizePath(sessionCwd) !== normalizePath(workspacePath)),
       ...(state.error ? { error: state.error } : {}),
     };
   }, [state]);
@@ -626,9 +673,4 @@ export function useApp(): AppContextValue {
   const context = useContext(AppContext);
   if (!context) throw new Error("useApp must be used within AppProvider");
   return context;
-}
-
-function normalizePath(value: string): string {
-  const normalized = value.replace(/\\/g, "/").replace(/\/+$/, "");
-  return /^[a-zA-Z]:\//.test(normalized) ? normalized.toLowerCase() : normalized;
 }

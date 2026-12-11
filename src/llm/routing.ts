@@ -1,5 +1,5 @@
 import { OpenAiCompatibleProvider } from "./openai.js";
-import type { ChatRequest, LlmProvider, LlmStreamEvent } from "./types.js";
+import type { ChatRequest, LlmProvider, LlmStreamEvent, ModelListing } from "./types.js";
 
 export interface ModelProviderConfig {
   baseUrl: string;
@@ -35,14 +35,17 @@ export class RoutingProvider implements LlmProvider {
     return this.providerFor(request.model).stream(request, signal);
   }
 
-  async listModels(): Promise<string[]> {
-    const models = new Set(this.providers.keys());
+  async listModels(): Promise<ModelListing[]> {
+    const models = new Map<string, ModelListing>();
+    for (const id of this.providers.keys()) models.set(id, { id });
     try {
-      for (const model of await this.defaultProvider.listModels()) models.add(model);
+      for (const model of await this.defaultProvider.listModels()) {
+        if (!models.has(model.id)) models.set(model.id, model);
+      }
     } catch (error) {
       if (models.size === 0) throw error;
     }
-    return [...models];
+    return [...models.values()];
   }
 
   setModelProvider(model: string, provider: ModelProviderConfig): void {
