@@ -49,7 +49,7 @@ export interface AppActions {
   addMemory(text: string): void;
   removeMemory(id: string): void;
   reloadMcp(): Promise<void>;
-  forkSession(): void;
+  forkSession(seq?: number): void;
   archiveSession(): void;
   rewindSession(seq: number): void;
   refresh(): Promise<void>;

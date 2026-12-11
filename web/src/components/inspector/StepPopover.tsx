@@ -122,7 +122,7 @@ export default function StepPopover({
           </button>
           <button className="btn btn--sm btn--block" onClick={onViewFiles} disabled={!filesAvailable}>
             <FileIcon />
-            View files
+            Open changed file
           </button>
         </div>
       </div>

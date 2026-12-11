@@ -579,15 +579,15 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             ref={memoryButtonRef}
             type="button"
             className={`ctl ctl--icon composer__ctl${panel === "memory" ? " is-active" : ""}`}
-            aria-label="Project memory"
-            title="Project memory"
+            aria-label="Instructions"
+            title="Instructions"
             aria-expanded={panel === "memory"}
             aria-controls="composer-memory-panel"
             disabled={locked}
             onClick={() => togglePanel("memory")}
           >
             <svg className="icon" aria-hidden="true">
-              <use href="#i-memory" />
+              <use href="#i-file" />
             </svg>
           </button>
 
@@ -702,17 +702,17 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
               ref={memoryPopRef}
               className="mpop mpop--memory"
               role="dialog"
-              aria-label="Project memory"
+              aria-label="Instructions"
               style={{ left: memoryPop.left, bottom: memoryPop.bottom, width: memoryPop.width }}
             >
               <div className="mpop__card">
                 <div className="mpop__top mpop__top--stack">
-                  <span className="mpop__title">Project memory</span>
+                  <span className="mpop__title">Instructions</span>
                   <span className="mpop__hint">Instruction files and notes injected into context</span>
                 </div>
                 {memoryGroups.length === 0 ? (
                   <div className="mpop__empty">
-                    No project memory yet. Instruction files and MEMORY.md notes appear here.
+                    No instructions yet. AGENTS.md, CLAUDE.md and MEMORY.md notes appear here.
                   </div>
                 ) : (
                   <ul className="mpop__list mpop__list--memory">
@@ -755,7 +755,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 )}
               </div>
               <div className="mpop__foot">
-                <span>Project memory</span>
+                <span>Instructions</span>
                 <span>
                   {memory?.length ?? 0} entries · {memoryGroups.length} sources
                 </span>

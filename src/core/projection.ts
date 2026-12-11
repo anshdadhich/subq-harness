@@ -46,6 +46,7 @@ export type StepKind = "plan" | "edit" | "shell" | "search" | "delegate" | "veri
 
 export interface StepSummary {
   id: string;
+  seq: number;
   index: number;
   title: string;
   kind: StepKind;
@@ -606,6 +607,7 @@ function buildStep(event: Extract<SessionEvent, { type: "assistant/message" }>, 
   }[kind];
   return {
     id: event.id,
+    seq: event.seq,
     index,
     title,
     kind,

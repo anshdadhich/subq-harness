@@ -95,7 +95,6 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const projection = view.projection;
   const allTraces = projection?.traces ?? [];
   const allSteps = projection?.steps ?? [];
-  const messages = projection?.messages ?? [];
   const files = projection?.files ?? [];
   const status = projection?.status ?? "idle";
   const live = status === "running" || status === "waiting";
@@ -107,7 +106,6 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
-  const [fullHistory, setFullHistory] = useState(false);
   const [popLayout, setPopLayout] = useState<PopoverLayout | null>(null);
   const [placementTick, setPlacementTick] = useState(0);
   const [probe, setProbe] = useState<{ x: number; time: number } | null>(null);
@@ -150,11 +148,6 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
     },
     [],
   );
-
-  useEffect(() => {
-    setSelected(null);
-    setPinned(false);
-  }, [fullHistory]);
 
   useEffect(() => {
     if (selected === null) return;
@@ -205,19 +198,10 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
     }
   };
 
-  let lastUserTs: number | undefined;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role === "user") {
-      lastUserTs = message.ts;
-      break;
-    }
-  }
-  const windowStart = fullHistory ? undefined : lastUserTs;
-  const traces = windowStart === undefined ? allTraces : allTraces.filter((trace) => trace.ts >= windowStart);
-  const steps = windowStart === undefined ? allSteps : allSteps.filter((step) => step.startedAt >= windowStart);
+  const traces = allTraces;
+  const steps = allSteps;
 
-  const firstTs = windowStart ?? traces[0]?.ts ?? steps[0]?.startedAt ?? projection?.startedAt ?? 0;
+  const firstTs = traces[0]?.ts ?? steps[0]?.startedAt ?? projection?.startedAt ?? 0;
   const entries: TimelineEntry[] = traces.map((trace) => {
     const start = Math.max(0, (trace.ts - firstTs) / 1000);
     const duration = Math.max(0, (trace.durationMs ?? 0) / 1000);
@@ -391,16 +375,6 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
           Timeline
         </button>
         <span>{steps.length} steps</span>
-        {!collapsed && (
-          <button
-            type="button"
-            className="timeline-section__history"
-            aria-pressed={fullHistory}
-            onClick={() => setFullHistory((value) => !value)}
-          >
-            Full history
-          </button>
-        )}
       </div>
 
       <div
@@ -429,7 +403,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
             />
 
             {empty ? (
-              <div className="timeline__empty">No activity {fullHistory ? "recorded" : "in this turn"}</div>
+              <div className="timeline__empty">No activity recorded</div>
             ) : (
               <>
                 <div className="timeline__track" role="group" aria-label="Execution steps" onKeyDown={onTrackKeyDown}>
@@ -554,7 +528,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
             onPrev={() => go(-1)}
             onNext={() => go(1)}
             onOpenChat={openInChat}
-            onFork={() => actions.forkSession()}
+            onFork={() => actions.forkSession(selectedStep?.seq)}
             onViewFiles={viewFiles}
           />,
           document.body,

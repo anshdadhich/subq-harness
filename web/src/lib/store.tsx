@@ -559,10 +559,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast("MCP servers reloaded");
   }, [patch, toast]);
 
-  const forkSession = useCallback((): void => {
+  const forkSession = useCallback((seq?: number): void => {
     const id = activeIdRef.current;
     if (!id) return;
-    void api.forkSession(id).then((result) => {
+    void api.forkSession(id, seq).then((result) => {
       if (!result.ok || !result.data) {
         toast(result.error ?? "Failed to fork session");
         return;
