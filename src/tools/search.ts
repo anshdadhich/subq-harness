@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -286,6 +288,130 @@ const grepInput = z.object({
 
 type GrepInput = z.infer<typeof grepInput>;
 
+let bgrepBinary: string | null | undefined;
+
+function findBgrep(): string | undefined {
+  if (bgrepBinary !== undefined) return bgrepBinary ?? undefined;
+  const name = process.platform === "win32" ? "bgrep.exe" : "bgrep";
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, name);
+    if (existsSync(candidate)) {
+      bgrepBinary = candidate;
+      return candidate;
+    }
+  }
+  bgrepBinary = null;
+  return undefined;
+}
+
+interface ProcessResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function runProcess(bin: string, args: string[], cwd: string, signal: AbortSignal): Promise<ProcessResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, args, { cwd, windowsHide: true });
+    let stdout = "";
+    let stderr = "";
+    const onAbort = () => child.kill();
+    signal.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => {
+      signal.removeEventListener("abort", onAbort);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      signal.removeEventListener("abort", onAbort);
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+interface BgrepEvent {
+  type?: string;
+  data?: {
+    path?: { text?: string };
+    line_number?: number;
+    lines?: { text?: string };
+  };
+}
+
+function grepSummary(fileCount: number, matchCount: number, capped: boolean, where: string): string {
+  return `${pluralize(fileCount, "file")} · ${matchCount} ${matchCount === 1 ? "match" : "matches"}${capped ? " (limit reached)" : ""} in ${where}`;
+}
+
+async function searchWithBgrep(
+  bin: string,
+  input: GrepInput,
+  ctx: ToolContext,
+  target: Target,
+  limit: number,
+  include: string | undefined,
+  keepIgnored: (name: string) => boolean,
+): Promise<ToolExecutionResult | undefined> {
+  const args = ["--json", "--no-config", "--no-ignore", "--hidden", "--max-filesize", "2M", "-m", String(limit)];
+  if (input.literal) args.push("-F");
+  args.push(input.case_sensitive === false ? "-i" : "-s");
+  if (include) args.push("-g", include);
+  for (const name of DEFAULT_IGNORES) {
+    if (!keepIgnored(name)) args.push("-g", `!${name}`);
+  }
+  const searchPath = target.kind === "file" ? target.file.relative : ".";
+  args.push("--", input.pattern, searchPath);
+
+  let result: ProcessResult;
+  try {
+    result = await runProcess(bin, args, target.root, ctx.signal);
+  } catch {
+    return undefined;
+  }
+  if (ctx.signal.aborted) return { output: "Search cancelled.", isError: true };
+  if (result.code !== 0 && result.code !== 1) return undefined;
+
+  const files = new Set<string>();
+  const lines: string[] = [];
+  let matchCount = 0;
+  let capped = false;
+  for (const raw of result.stdout.split("\n")) {
+    if (!raw) continue;
+    let event: BgrepEvent;
+    try {
+      event = JSON.parse(raw) as BgrepEvent;
+    } catch {
+      continue;
+    }
+    if (event.type !== "match") continue;
+    const file = event.data?.path?.text;
+    const lineNumber = event.data?.line_number;
+    if (!file || typeof lineNumber !== "number") continue;
+    const relative = toPosix(path.relative(target.root, path.resolve(target.root, file)));
+    files.add(relative);
+    matchCount++;
+    const line = (event.data?.lines?.text ?? "").replace(/\r?\n$/, "");
+    lines.push(`${relative}:${lineNumber}: ${line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line}`);
+    if (matchCount >= limit) {
+      capped = true;
+      break;
+    }
+  }
+
+  const where = displayRoot(target.root, ctx.cwd);
+  return {
+    output: lines.length > 0 ? `${lines.join("\n")}\n\n${grepSummary(files.size, matchCount, capped, where)}` : grepSummary(files.size, matchCount, capped, where),
+    meta: { files: files.size, matches: matchCount, limit, capped, engine: "bgrep" },
+  };
+}
+
 export const grepTool = defineTool({
   name: "grep",
   description:
@@ -305,6 +431,11 @@ export const grepTool = defineTool({
 
     try {
       const target = await resolveTarget(input.path, ctx.cwd);
+      const bgrep = findBgrep();
+      if (bgrep) {
+        const viaBgrep = await searchWithBgrep(bgrep, input, ctx, target, limit, include, keepIgnored);
+        if (viaBgrep) return viaBgrep;
+      }
       const lines: string[] = [];
       let matchCount = 0;
       let fileCount = 0;
@@ -344,7 +475,7 @@ export const grepTool = defineTool({
       }
 
       const where = displayRoot(target.root, ctx.cwd);
-      const summary = `${pluralize(fileCount, "file")} · ${matchCount} ${matchCount === 1 ? "match" : "matches"}${capped ? " (limit reached)" : ""} in ${where}`;
+      const summary = grepSummary(fileCount, matchCount, capped, where);
       return {
         output: lines.length > 0 ? `${lines.join("\n")}\n\n${summary}` : summary,
         meta: { files: fileCount, matches: matchCount, limit, capped },
