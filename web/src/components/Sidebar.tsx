@@ -38,6 +38,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const bellRef = useRef<HTMLDivElement | null>(null);
   const projectsRef = useRef<HTMLButtonElement | null>(null);
   const lastActiveRef = useRef<string | undefined>(undefined);
+  const deletingRef = useRef(false);
 
   const workspace = view.workspace?.workspace;
   const sessions = view.sessions.filter((session) => showArchived || !session.archived);
@@ -131,7 +132,8 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   };
 
   const performDelete = async (): Promise<void> => {
-    if (!confirm || deleting) return;
+    if (!confirm || deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       if (confirm.kind === "session") {
@@ -161,6 +163,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       }
       setConfirm(undefined);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -448,6 +451,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
             aria-modal="true"
             aria-labelledby="confirm-title"
             onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setConfirm(undefined);
+            }}
           >
             <div className="dialog__header">
               <h2 className="dialog__title" id="confirm-title">
@@ -466,7 +472,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
               )}
             </div>
             <div className="dialog__footer">
-              <button type="button" className="btn btn--ghost" onClick={() => setConfirm(undefined)}>
+              <button type="button" className="btn btn--ghost" autoFocus onClick={() => setConfirm(undefined)}>
                 Cancel
               </button>
               <button type="button" className="btn btn--danger" disabled={deleting} onClick={() => void performDelete()}>
