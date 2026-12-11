@@ -97,6 +97,15 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
               </button>
               <button
                 type="button"
+                className="chat__queue-remove"
+                aria-label={`Remove queued message: ${item.text}`}
+                title="Remove from queue"
+                onClick={() => remove(item.id)}
+              >
+                <svg className="icon" aria-hidden="true"><use href="#i-close" /></svg>
+              </button>
+              <button
+                type="button"
                 className="chat__queue-steer"
                 aria-label={`Steer queued message: ${item.text}`}
                 title="Stop the current step and send this now"
@@ -104,15 +113,6 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
                 onClick={() => steer(item.id)}
               >
                 Steer now
-              </button>
-              <button
-                type="button"
-                className="chat__queue-remove"
-                aria-label={`Remove queued message: ${item.text}`}
-                title="Remove from queue"
-                onClick={() => remove(item.id)}
-              >
-                <svg className="icon" aria-hidden="true"><use href="#i-close" /></svg>
               </button>
             </span>
           </div>

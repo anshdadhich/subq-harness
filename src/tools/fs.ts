@@ -45,13 +45,21 @@ export const readTool = defineTool({
       try {
         const document = await extractDocument(await readFile(abs));
         if (!document) return errorResult(`${display} is not a readable document.`);
-        const text =
-          document.text.length > MAX_READ_CHARS
-            ? `${document.text.slice(0, MAX_READ_CHARS)}\n\n[… document truncated at ${MAX_READ_CHARS} characters …]`
-            : document.text;
+        const numbered = numberLines(document.text, {
+          offset: input.offset ?? 1,
+          limit: input.limit ?? MAX_READ_LINES,
+          maxLines: MAX_READ_LINES,
+          maxChars: MAX_READ_CHARS,
+        });
         return {
-          output: `[${document.kind}${document.pages ? ` · ${document.pages} pages` : ""}]\n\n${text}`,
-          meta: { path: display, pages: document.pages },
+          output: `[${document.kind}${document.pages ? ` · ${document.pages} pages` : ""} · text lines]\n\n${numbered.text}`,
+          meta: {
+            path: display,
+            pages: document.pages,
+            totalLines: numbered.total,
+            shownLines: numbered.shown,
+            truncated: numbered.truncated,
+          },
         };
       } catch (error) {
         return errorResult(`Could not read ${display}: ${error instanceof Error ? error.message : String(error)}`);
