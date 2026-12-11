@@ -65,7 +65,9 @@ async function boot(): Promise<string> {
   if (EXTERNAL_URL) return EXTERNAL_URL;
   const base = `http://127.0.0.1:${PORT}`;
   if (await reachable(base)) return base;
-  runtime = new HarnessRuntime({ cwd: process.env.SUBQ_DESKTOP_CWD ?? process.cwd() });
+  runtime = new HarnessRuntime({
+    cwd: process.env.SUBQ_DESKTOP_CWD ?? (app.isPackaged ? app.getPath("home") : process.cwd()),
+  });
   runtime.permissions.setApprovalAvailable(true);
   server = new HarnessServer(runtime, {
     port: PORT,
