@@ -4,7 +4,7 @@ import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { AgentAvatar, Markdown, Message, ReasoningBlock } from "./Message";
 import { prefillComposer } from "./Composer";
-import { Dots, Spinner, toolActivity } from "./ToolCard";
+import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
@@ -64,8 +64,8 @@ export function ChatView({ view, actions }: ViewProps) {
     turnCalls.length > 0 &&
     turnCalls.every((call) => call.status !== "running")
       ? failedCalls > 0
-        ? { tone: "is-warn", label: `Run finished · ${failedCalls} of ${turnCalls.length} tool calls failed` }
-        : { tone: "is-ok", label: `Run complete · ${turnCalls.length} tool call${turnCalls.length === 1 ? "" : "s"} finished` }
+        ? { tone: "is-warn", label: `Run finished · ${failedCalls} of ${turnCalls.length} failed` }
+        : { tone: "is-ok", label: `Run complete · ${describeToolCounts(turnCalls)}` }
       : undefined;
 
   const bannerKey = turnBanner?.label;

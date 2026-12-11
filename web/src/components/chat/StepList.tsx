@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
-import { Spinner, ToolBody, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
+import { Spinner, ToolBody, describeToolCounts, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
 
 const AUTO_FOLD_MS = 7000;
 
@@ -49,9 +49,7 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
         onClick={() => setFolded(false)}
       >
         <StepMarker status={failed ? "error" : "done"} />
-        <span className="step-fold__count">
-          {calls.length} step{calls.length === 1 ? "" : "s"}
-        </span>
+        <span className="step-fold__count">{describeToolCounts(calls)}</span>
         <span className="step-fold__hint">{failed ? "finished with errors" : "finished"}</span>
         {totalMs > 0 && <time className="step-fold__time">{formatDuration(totalMs)}</time>}
         <svg className="icon icon--sm step-fold__chev" viewBox="0 0 16 16" aria-hidden="true">

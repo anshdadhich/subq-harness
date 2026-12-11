@@ -1,4 +1,5 @@
 import path from "node:path";
+import { homedir } from "node:os";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
 import type { HarnessConfig } from "./core/config.js";
@@ -476,7 +477,7 @@ export class HarnessRuntime implements HarnessApi {
           Number(a.name.startsWith(".")) - Number(b.name.startsWith(".")) || a.name.localeCompare(b.name),
       );
     const parent = path.dirname(dir);
-    return { path: dir, ...(parent !== dir ? { parent } : {}), dirs };
+    return { path: dir, ...(parent !== dir ? { parent } : {}), home: homedir(), dirs };
   }
 
   setToolEnabled(name: string, enabled: boolean): void {

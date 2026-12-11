@@ -76,6 +76,18 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
                 <path d="M9.5 4.5 6 8l3.5 3.5" />
               </svg>
             </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--icon btn--sm"
+              aria-label="Home folder"
+              title="Home folder"
+              disabled={!listing?.home}
+              onClick={() => listing?.home && navigate(listing.home)}
+            >
+              <svg className="icon icon--sm" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2.8 7.2 8 2.4l5.2 4.8M4.2 6.2v6.4c0 .44.36.8.8.8h6c.44 0 .8-.36.8-.8V6.2" />
+              </svg>
+            </button>
             <input
               className="input input--sm input--well folder-picker__input"
               value={pathInput}

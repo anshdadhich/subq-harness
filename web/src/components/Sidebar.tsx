@@ -301,28 +301,36 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
             </div>
           </header>
 
-          <button type="button" className="new-chat" onClick={() => setPickerOpen(true)}>
-            <Icon name="i-plus" />
-            <span>New project</span>
-            <kbd>Ctrl N</kbd>
-          </button>
-
           <div className="projects-head">
             <span className="projects-head__title">Projects</span>
-            <button
-              type="button"
-              ref={projectsRef}
-              className="projects-head__menu"
-              aria-label="Project list options"
-              aria-haspopup="menu"
-              aria-expanded={projectsMenuOpen}
-              onClick={(event) => {
-                setProjectsAnchor(dropBelow(event.currentTarget, 224));
-                setProjectsMenuOpen((prev) => !prev);
-              }}
-            >
-              <Icon name="i-down" />
-            </button>
+            <span className="projects-head__actions">
+              <button
+                type="button"
+                className="projects-head__add"
+                aria-label="Add project folder"
+                title="Add project folder"
+                onClick={() => setPickerOpen(true)}
+              >
+                <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2.2 4.7c0-.66.54-1.2 1.2-1.2h2.5c.3 0 .6.12.82.33l.86.84H12.6c.66 0 1.2.54 1.2 1.2v5.43c0 .66-.54 1.2-1.2 1.2H3.4c-.66 0-1.2-.54-1.2-1.2V4.7Z" />
+                  <path d="M8 6.4v4.2M5.9 8.5h4.2" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                ref={projectsRef}
+                className="projects-head__menu"
+                aria-label="Project list options"
+                aria-haspopup="menu"
+                aria-expanded={projectsMenuOpen}
+                onClick={(event) => {
+                  setProjectsAnchor(dropBelow(event.currentTarget, 224));
+                  setProjectsMenuOpen((prev) => !prev);
+                }}
+              >
+                <Icon name="i-down" />
+              </button>
+            </span>
           </div>
 
           <div className="sidebar__scroll">

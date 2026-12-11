@@ -76,6 +76,38 @@ export function toolActivity(call: UiToolCall): string {
   }
 }
 
+const TOOL_COUNT_LABELS: Record<string, [string, string]> = {
+  read: ["read", "reads"],
+  glob: ["read", "reads"],
+  grep: ["read", "reads"],
+  tool_search: ["read", "reads"],
+  write: ["write", "writes"],
+  edit: ["write", "writes"],
+  multi_edit: ["write", "writes"],
+  apply_patch: ["write", "writes"],
+  shell: ["command", "commands"],
+  background_run: ["command", "commands"],
+  background_output: ["command", "commands"],
+  run_code: ["command", "commands"],
+  task: ["subagent", "subagents"],
+  task_output: ["subagent", "subagents"],
+  web_fetch: ["fetch", "fetches"],
+  web_search: ["fetch", "fetches"],
+};
+
+export function describeToolCounts(calls: UiToolCall[]): string {
+  const counts = new Map<string, { count: number; singular: string; plural: string }>();
+  for (const call of calls) {
+    const [singular, plural] = TOOL_COUNT_LABELS[call.name] ?? ["call", "calls"];
+    const entry = counts.get(singular);
+    if (entry) entry.count += 1;
+    else counts.set(singular, { count: 1, singular, plural });
+  }
+  return [...counts.values()]
+    .map(({ count, singular, plural }) => `${count} ${count === 1 ? singular : plural}`)
+    .join(" · ");
+}
+
 export function formatDuration(ms: number | undefined): string {
   if (ms === undefined) return "";
   if (ms < 1000) return `${Math.round(ms)}ms`;

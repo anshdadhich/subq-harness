@@ -128,6 +128,7 @@ export interface DirEntry {
 export interface DirListing {
   path: string;
   parent?: string;
+  home?: string;
   dirs: DirEntry[];
 }
 

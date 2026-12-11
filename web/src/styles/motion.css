@@ -216,18 +216,6 @@
     animation: motion-pop 240ms var(--ease-out) both;
   }
 
-  .new-chat .icon {
-    transition: transform 200ms var(--ease);
-  }
-
-  .new-chat:hover .icon {
-    transform: rotate(90deg) scale(1.08);
-  }
-
-  .new-chat:active {
-    transform: translateY(0.5px);
-  }
-
   .project__chev {
     transition: transform 180ms var(--ease);
   }
