@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
 import { useResizable } from "./lib/useResizable";
@@ -48,8 +47,8 @@ export default function App() {
     narrow,
   } = useApp();
 
-  const left = useResizable({ key: "left", initial: 268, min: 200, max: 420 });
-  const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true });
+  const left = useResizable({ key: "left", initial: 268, min: 200, max: 420, cssVar: "--left-w" });
+  const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true, cssVar: "--right-w" });
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
@@ -111,15 +110,6 @@ export default function App() {
   const taskCount = view.projection?.todos.length ?? 0;
   const fileCount = view.projection?.files.length ?? 0;
   const status = view.projection?.status ?? "idle";
-
-  const style = useMemo(
-    () =>
-      ({
-        "--left-w": `${left.size}px`,
-        "--right-w": `${right.size}px`,
-      }) as CSSProperties,
-    [left.size, right.size],
-  );
 
   const toggleTheme = (): void => {
     const next = theme === "light" ? "dark" : "light";
@@ -186,7 +176,7 @@ export default function App() {
   );
 
   return (
-    <div className="app-shell" style={style}>
+    <div className="app-shell">
       {compact ? (
         <AnimatePresence>
           {sidebarOpen ? (
@@ -202,8 +192,8 @@ export default function App() {
           ) : null}
         </AnimatePresence>
       ) : (
-        <div className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? left.size : 0 }}>
-          <div className="left-slot__inner" style={{ width: left.size }}>
+        <div className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? "var(--left-w, 268px)" : 0 }}>
+          <div className="left-slot__inner" style={{ width: "var(--left-w, 268px)" }}>
             {sidebar}
           </div>
         </div>
@@ -424,9 +414,9 @@ export default function App() {
             />
             <div
               className={`right-slot${inspectorOpen ? " is-open" : ""}`}
-              style={{ width: inspectorOpen ? right.size : 0 }}
+              style={{ width: inspectorOpen ? "var(--right-w, 332px)" : 0 }}
             >
-              <div className="right-slot__inner" style={{ width: right.size }}>
+              <div className="right-slot__inner" style={{ width: "var(--right-w, 332px)" }}>
                 {inspector}
               </div>
             </div>

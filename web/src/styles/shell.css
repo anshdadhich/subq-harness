@@ -11,24 +11,21 @@
 .left-slot {
   min-width: 0;
   overflow: hidden;
-  opacity: 0;
-  transition:
-    width var(--dur) var(--ease),
-    opacity var(--dur-fast) var(--ease);
-}
-
-.left-slot.is-open {
-  opacity: 1;
-}
-
-body.is-resizing .left-slot,
-body.is-resizing .right-slot {
-  transition: none;
 }
 
 .left-slot__inner {
   height: 100%;
   display: grid;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.left-slot.is-open .left-slot__inner {
+  opacity: 1;
+  transform: none;
 }
 
 .left-overlay {
@@ -100,19 +97,21 @@ body.is-resizing .right-slot {
 .right-slot {
   min-height: 0;
   overflow: hidden;
-  opacity: 0;
-  transition:
-    width var(--dur) var(--ease),
-    opacity var(--dur-fast) var(--ease);
-}
-
-.right-slot.is-open {
-  opacity: 1;
 }
 
 .right-slot__inner {
   height: 100%;
   display: grid;
+  opacity: 0;
+  transform: translateX(6px);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.right-slot.is-open .right-slot__inner {
+  opacity: 1;
+  transform: none;
 }
 
 .resizer {

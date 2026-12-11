@@ -7,6 +7,7 @@ export interface ResizableOptions {
   min: number;
   max: number;
   invert?: boolean;
+  cssVar?: string;
 }
 
 export interface ResizableHandle {
@@ -18,7 +19,7 @@ export interface ResizableHandle {
 
 const STORAGE_PREFIX = "subq:panel:";
 
-export function useResizable({ key, initial, min, max, invert = false }: ResizableOptions): ResizableHandle {
+export function useResizable({ key, initial, min, max, invert = false, cssVar }: ResizableOptions): ResizableHandle {
   const [size, setSize] = useState<number>(() => {
     try {
       const stored = Number(window.localStorage.getItem(STORAGE_PREFIX + key));
@@ -30,16 +31,22 @@ export function useResizable({ key, initial, min, max, invert = false }: Resizab
   });
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startSize: number } | null>(null);
+  const sizeRef = useRef(size);
+
+  useEffect(() => {
+    sizeRef.current = size;
+    if (cssVar) document.documentElement.style.setProperty(cssVar, `${size}px`);
+  }, [size, cssVar]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      dragRef.current = { startX: event.clientX, startSize: size };
+      dragRef.current = { startX: event.clientX, startSize: sizeRef.current };
       setDragging(true);
     },
-    [size],
+    [],
   );
 
   useEffect(() => {
@@ -49,11 +56,15 @@ export function useResizable({ key, initial, min, max, invert = false }: Resizab
       const drag = dragRef.current;
       if (!drag) return;
       const delta = event.clientX - drag.startX;
-      setSize(clamp(drag.startSize + (invert ? -delta : delta)));
+      const next = clamp(drag.startSize + (invert ? -delta : delta));
+      sizeRef.current = next;
+      if (cssVar) document.documentElement.style.setProperty(cssVar, `${next}px`);
+      else setSize(next);
     };
     const onUp = (): void => {
       dragRef.current = null;
       setDragging(false);
+      setSize(sizeRef.current);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -65,7 +76,7 @@ export function useResizable({ key, initial, min, max, invert = false }: Resizab
       window.removeEventListener("pointercancel", onUp);
       document.body.classList.remove("is-resizing");
     };
-  }, [dragging, invert, min, max]);
+  }, [dragging, invert, min, max, cssVar]);
 
   useEffect(() => {
     try {
