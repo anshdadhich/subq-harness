@@ -102,6 +102,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const frameRef = useRef<number | undefined>(undefined);
   const projectionRef = useRef<ProjectionAccumulator | undefined>(undefined);
   const projectedIndexRef = useRef(0);
+  const pendingProjectionRef = useRef(false);
   const liveFrameRef = useRef<number | undefined>(undefined);
   const liveTextRef = useRef("");
   const liveReasoningRef = useRef("");
@@ -124,6 +125,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const applyProjection = useCallback((): void => {
     frameRef.current = undefined;
+    if (document.body.classList.contains("is-resizing")) {
+      pendingProjectionRef.current = true;
+      return;
+    }
     const accumulator = projectionRef.current ?? (projectionRef.current = new ProjectionAccumulator());
     while (projectedIndexRef.current < eventsRef.current.length) {
       const event = eventsRef.current[projectedIndexRef.current];
@@ -157,6 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const flushLive = useCallback((): void => {
     liveFrameRef.current = undefined;
+    if (document.body.classList.contains("is-resizing")) return;
     const text = liveTextRef.current;
     const reasoning = liveReasoningRef.current;
     if (!text && !reasoning) return;
@@ -215,7 +221,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (frame.type === "text" && frame.text) liveTextRef.current += frame.text;
           else if (frame.type === "reasoning" && frame.text) liveReasoningRef.current += frame.text;
           else return;
-          if (liveFrameRef.current === undefined) liveFrameRef.current = requestAnimationFrame(flushLive);
+          if (!document.body.classList.contains("is-resizing") && liveFrameRef.current === undefined) {
+            liveFrameRef.current = requestAnimationFrame(flushLive);
+          }
         },
         onQueue: (queue) => {
           if (activeIdRef.current === id) setState((prev) => ({ ...prev, queue }));
@@ -336,6 +344,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    const onResizeEnd = (): void => {
+      flushLive();
+      if (pendingProjectionRef.current) {
+        pendingProjectionRef.current = false;
+        scheduleProjection();
+      }
+    };
+    window.addEventListener("subq:resize-end", onResizeEnd);
+    return () => window.removeEventListener("subq:resize-end", onResizeEnd);
+  }, [flushLive, scheduleProjection]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {

@@ -97,6 +97,7 @@ export function useResizable({
       flush();
       setDragging(false);
       setSize(sizeRef.current);
+      window.dispatchEvent(new CustomEvent("subq:resize-end"));
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
