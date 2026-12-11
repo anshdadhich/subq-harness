@@ -271,7 +271,7 @@ body.is-resizing {
   display: none;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 840px) {
   .stage {
     grid-template-columns: minmax(0, 1fr);
     padding: 8px;

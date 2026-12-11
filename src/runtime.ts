@@ -65,6 +65,7 @@ export interface RuntimeOptions {
 
 const DEFERRED_MCP_TOKEN_BUDGET = 27_500;
 const DEFERRED_MCP_TOOL_COUNT = 64;
+const MODEL_CATALOG_TTL_MS = 30_000;
 
 export class HarnessRuntime implements HarnessApi {
   readonly cwd: string;
@@ -92,6 +93,7 @@ export class HarnessRuntime implements HarnessApi {
   private readonly queueListeners = new Set<(sessionId: string, queue: QueuedMessage[]) => void>();
   private readonly mcpDisposers: (() => void)[] = [];
   private readonly summaryCache = new Map<string, { lastSeq: number; title: string; summary: SessionSummary }>();
+  private modelCatalogCache: { at: number; entries: ModelInfo[] } | undefined;
   private readonly bootReady: Promise<void>;
 
   constructor(options: RuntimeOptions) {
@@ -540,11 +542,13 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   async listModelCatalog(): Promise<ModelInfo[]> {
+    const cached = this.modelCatalogCache;
+    if (cached && Date.now() - cached.at < MODEL_CATALOG_TTL_MS) return cached.entries;
     const listings = await this.llm.listModels?.().catch(() => undefined);
     const entries = new Map<string, ModelInfo>();
     for (const listing of listings ?? []) entries.set(listing.id, listing);
     if (!entries.has(this.config.model)) entries.set(this.config.model, { id: this.config.model });
-    return [...entries.values()].map((listing) => {
+    const catalog = [...entries.values()].map((listing) => {
       const provider = this.config.providers?.[listing.id];
       const name = provider?.name ?? listing.name;
       const baseUrl = provider?.baseUrl ?? this.config.baseUrl;
@@ -559,6 +563,8 @@ export class HarnessRuntime implements HarnessApi {
         hasApiKey,
       };
     });
+    this.modelCatalogCache = { at: Date.now(), entries: catalog };
+    return catalog;
   }
 
   listProviders(): ProviderModelInfo[] {
@@ -589,6 +595,7 @@ export class HarnessRuntime implements HarnessApi {
     saveProviderConfig(this.config.dataDir, model, entry);
     this.routing.setModelProvider(model, entry);
     this.config.providers = { ...(this.config.providers ?? {}), [model]: entry };
+    this.modelCatalogCache = undefined;
     return { model, effortSupported };
   }
 
@@ -612,6 +619,7 @@ export class HarnessRuntime implements HarnessApi {
     saveProviderConfig(this.config.dataDir, id, entry);
     this.routing.setModelProvider(id, entry);
     this.config.providers = { ...(this.config.providers ?? {}), [id]: entry };
+    this.modelCatalogCache = undefined;
     return { model: id, effortSupported };
   }
 

@@ -26,7 +26,7 @@ import type {
 } from "./contracts";
 import { useToast } from "../components/Toasts";
 
-const NARROW_QUERY = "(max-width: 1080px)";
+const NARROW_QUERY = "(max-width: 840px)";
 const ACTIVE_SESSION_KEY = "subq:active-session";
 const IDLE_STREAMING: StreamingState = { active: false, text: "", reasoning: "" };
 

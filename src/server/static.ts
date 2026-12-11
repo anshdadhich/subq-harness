@@ -1,4 +1,5 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
+import type { Stats } from "node:fs";
 import path from "node:path";
 import type { ServerResponse } from "node:http";
 
@@ -23,21 +24,40 @@ const MIME: Record<string, string> = {
   ".md": "text/markdown; charset=utf-8",
 };
 
+const STAT_TTL_MS = 1000;
+const statCache = new Map<string, { at: number; stat: Stats }>();
+
+function statCached(target: string): Stats | undefined {
+  const now = Date.now();
+  const hit = statCache.get(target);
+  if (hit && now - hit.at < STAT_TTL_MS) return hit.stat;
+  try {
+    const stat = statSync(target);
+    statCache.set(target, { at: now, stat });
+    return stat;
+  } catch {
+    statCache.delete(target);
+    return undefined;
+  }
+}
+
 export function serveStatic(root: string, pathname: string, res: ServerResponse): boolean {
-  if (!existsSync(root)) return false;
+  if (!statCached(root)?.isDirectory()) return false;
+  const resolvedRoot = path.resolve(root);
   const decoded = decodeURIComponent(pathname);
   const relative = decoded.replace(/^\/+/, "");
-  let target = path.resolve(root, relative);
-  if (!target.startsWith(path.resolve(root))) return false;
+  let target = path.resolve(resolvedRoot, relative);
+  if (!target.startsWith(resolvedRoot)) return false;
 
-  if (!existsSync(target) || statSync(target).isDirectory()) {
-    const index = path.join(root, "index.html");
-    if (!existsSync(index)) return false;
+  const direct = statCached(target);
+  if (!direct || direct.isDirectory()) {
+    const index = path.join(resolvedRoot, "index.html");
+    if (!statCached(index)) return false;
     target = index;
   }
 
-  const stat = statSync(target);
-  if (!stat.isFile()) return false;
+  const stat = statCached(target);
+  if (!stat?.isFile()) return false;
   const ext = path.extname(target).toLowerCase();
   const immutable = target.includes(`${path.sep}assets${path.sep}`);
   res.writeHead(200, {

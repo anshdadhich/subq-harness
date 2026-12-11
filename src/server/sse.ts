@@ -48,8 +48,9 @@ export class SseClient {
     }
     if (frame.event) this.res.write(`event: ${frame.event}\n`);
     const payload = typeof frame.data === "string" ? frame.data : JSON.stringify(frame.data);
-    for (const line of payload.split("\n")) this.res.write(`data: ${line}\n`);
-    this.res.write("\n");
+    let chunk = "";
+    for (const line of payload.split("\n")) chunk += `data: ${line}\n`;
+    this.res.write(`${chunk}\n`);
   }
 
   comment(text: string): void {
