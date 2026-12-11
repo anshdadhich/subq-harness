@@ -45,22 +45,29 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
     });
   };
 
+  const clear = (): void => {
+    if (!sessionId) return;
+    void Promise.all(queued.map((item) => removeQueuedMessage(sessionId, item.id))).then((results) => {
+      const failed = results.find((result) => !result.ok);
+      if (failed) actions.toast(failed.error ?? "Failed to clear the queue");
+    });
+  };
+
   return (
     <div className="chat__queue" aria-label="Queued messages">
+      <div className="chat__queue-head">
+        <span>
+          Queued ({queued.length}) · runs next
+        </span>
+        <button type="button" className="chat__queue-clear" onClick={clear}>
+          Clear
+        </button>
+      </div>
       {queued.map((item) => {
         const position = queuedIds.indexOf(item.id);
         return (
           <div className="chat__queue-chip" key={item.id}>
-            <button
-              type="button"
-              className="chat__queue-steer"
-              aria-label={`Steer queued message: ${item.text}`}
-              title="Stop the current step and send this now"
-              disabled={!running}
-              onClick={() => steer(item.id)}
-            >
-              Steer
-            </button>
+            <span className="chat__queue-index">{position + 1}</span>
             <span className="chat__queue-text truncate" title={item.text}>
               {item.text}
             </span>
@@ -87,6 +94,16 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
                 onClick={() => move(item.id, 1)}
               >
                 <svg className="icon" aria-hidden="true"><use href="#i-right" /></svg>
+              </button>
+              <button
+                type="button"
+                className="chat__queue-steer"
+                aria-label={`Steer queued message: ${item.text}`}
+                title="Stop the current step and send this now"
+                disabled={!running}
+                onClick={() => steer(item.id)}
+              >
+                Steer now
               </button>
               <button
                 type="button"

@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
-import { AgentAvatar, Markdown, Message, ReasoningBlock } from "./Message";
+import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
 import { prefillComposer } from "./Composer";
 import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
@@ -38,6 +38,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const [atBottom, setAtBottom] = useState(true);
 
   const messages = view.projection?.messages ?? [];
+  const segments = toSegments(messages);
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const streamingActive = view.streaming.active;
@@ -142,13 +143,17 @@ export function ChatView({ view, actions }: ViewProps) {
             {empty && (view.loading || sessionPending) && <LoadingState />}
             {empty && !view.loading && !sessionPending && <EmptyState onPick={prefillComposer} />}
 
-            {messages.map((message, index) => (
-              <Message
-                key={message.id}
-                message={message}
-                working={running && index === messages.length - 1 && message.role === "assistant"}
-              />
-            ))}
+            {segments.map((segment, index) => {
+              const isLast = index === segments.length - 1;
+              return (
+                <Fragment key={segment.user?.id ?? segment.assistants[0]?.id ?? index}>
+                  {segment.user && <UserMessage message={segment.user} />}
+                  {segment.assistants.length > 0 && (
+                    <AgentTurn messages={segment.assistants} working={running && isLast} />
+                  )}
+                </Fragment>
+              );
+            })}
 
             {(streamingActive || running) && (
               <div
@@ -216,6 +221,29 @@ export function ChatView({ view, actions }: ViewProps) {
       </div>
     </div>
   );
+}
+
+interface ChatSegment {
+  user?: UiMessage;
+  assistants: UiMessage[];
+}
+
+function toSegments(messages: UiMessage[]): ChatSegment[] {
+  const segments: ChatSegment[] = [];
+  let current: ChatSegment | undefined;
+  for (const message of messages) {
+    if (message.role === "user") {
+      current = { user: message, assistants: [] };
+      segments.push(current);
+      continue;
+    }
+    if (!current) {
+      current = { assistants: [] };
+      segments.push(current);
+    }
+    current.assistants.push(message);
+  }
+  return segments;
 }
 
 function runningActivity(messages: UiMessage[]): string | undefined {

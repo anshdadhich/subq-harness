@@ -547,6 +547,7 @@ export const runCodeTool = defineTool({
     "The code is the body of an async function: call tools with `await tools.<tool_name>(args)`, log with console.log, and `return` a JSON value.",
     "Child calls still go through validation, hooks, permissions and session logging. Limits: 100 child calls, 4 in flight, 8 MiB per child message, 120s default wall clock (timeout_ms up to 600000).",
     "Prefer it when you would otherwise make many similar tool calls or need to post-process their results.",
+    "Do not use it for a single straightforward call, or when each result must be inspected before choosing the next step.",
   ].join(" "),
   schema: runCodeSchema,
   concurrencySafe: false,

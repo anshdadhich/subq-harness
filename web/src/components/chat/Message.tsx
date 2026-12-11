@@ -6,64 +6,85 @@ import { MermaidBlock } from "./MermaidBlock";
 import { CopyButton, Spinner, ToolCard, formatDuration } from "./ToolCard";
 import { prefillComposer } from "./Composer";
 
-export function Message({ message, working = false }: { message: UiMessage; working?: boolean }) {
-  if (message.role === "user") {
-    return (
-      <div className="message message--user">
-        <div className="message__bubble">{message.text}</div>
-        <div className="message__user-actions">
-          <button
-            type="button"
-            className="message__user-action"
-            aria-label="Copy prompt"
-            title="Copy prompt"
-            onClick={() => {
-              void navigator.clipboard?.writeText(message.text);
-            }}
-          >
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-copy" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="message__user-action"
-            aria-label="Edit prompt"
-            title="Edit prompt in the composer"
-            onClick={() => prefillComposer(message.text)}
-          >
-            <svg className="icon" aria-hidden="true">
-              <use href="#i-pencil" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const tools = message.toolCalls;
-  const speed = generationSpeed(message);
+export function UserMessage({ message }: { message: UiMessage }) {
   return (
-    <article className="message message--agent" data-step-id={message.id}>
+    <div className="message message--user">
+      <div className="message__bubble">{message.text}</div>
+      <div className="message__user-actions">
+        <button
+          type="button"
+          className="message__user-action"
+          aria-label="Copy prompt"
+          title="Copy prompt"
+          onClick={() => {
+            void navigator.clipboard?.writeText(message.text);
+          }}
+        >
+          <svg className="icon" aria-hidden="true">
+            <use href="#i-copy" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="message__user-action"
+          aria-label="Edit prompt"
+          title="Edit prompt in the composer"
+          onClick={() => prefillComposer(message.text)}
+        >
+          <svg className="icon" aria-hidden="true">
+            <use href="#i-pencil" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AgentTurn({ messages, working = false }: { messages: UiMessage[]; working?: boolean }) {
+  const reasoning = messages
+    .map((message) => message.reasoning)
+    .filter((text): text is string => Boolean(text))
+    .join("\n\n");
+  const text = messages
+    .map((message) => message.text)
+    .filter(Boolean)
+    .join("\n\n");
+  const model = [...messages].reverse().find((message) => message.model)?.model;
+  const durationMs = messages.reduce((sum, message) => sum + (message.durationMs ?? 0), 0);
+  const outputTokens = messages.reduce((sum, message) => sum + (message.usage?.outputTokens ?? 0), 0);
+  const speed = outputTokens > 0 && durationMs > 0 ? outputTokens / (durationMs / 1000) : undefined;
+  return (
+    <article className="message message--agent">
       <AgentAvatar working={working} />
       <div className="message__body">
-        {message.reasoning && <ReasoningBlock text={message.reasoning} />}
-        {message.text && <Markdown text={message.text} />}
-        {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
-        {(message.model || message.durationMs !== undefined) && (
+        {reasoning && <ReasoningBlock text={reasoning} />}
+        {messages.map((message) => (
+          <AgentMessage key={message.id} message={message} />
+        ))}
+        {(model || durationMs > 0) && (
           <footer className="message__meta">
-            {message.model && <span>{message.model}</span>}
-            {message.durationMs !== undefined && <span>{formatDuration(message.durationMs)}</span>}
+            {model && <span>{model}</span>}
+            {durationMs > 0 && <span>{formatDuration(durationMs)}</span>}
           </footer>
         )}
-        {(message.text || speed !== undefined) && (
+        {(text || speed !== undefined) && (
           <div className="message__actions">
-            {message.text && <ResponseCopy text={message.text} />}
+            {text && <ResponseCopy text={text} />}
             {speed !== undefined && <span className="message__speed">{formatSpeed(speed)} tok/s</span>}
           </div>
         )}
       </div>
     </article>
+  );
+}
+
+function AgentMessage({ message }: { message: UiMessage }) {
+  const tools = message.toolCalls;
+  return (
+    <div className="message__segment" data-step-id={message.id}>
+      {message.text && <Markdown text={message.text} />}
+      {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
+    </div>
   );
 }
 
@@ -101,12 +122,6 @@ function ResponseCopy({ text }: { text: string }) {
       </span>
     </span>
   );
-}
-
-function generationSpeed(message: UiMessage): number | undefined {
-  const tokens = message.usage?.outputTokens;
-  if (tokens === undefined || message.durationMs === undefined || message.durationMs <= 0) return undefined;
-  return tokens / (message.durationMs / 1000);
 }
 
 function formatSpeed(value: number): string {

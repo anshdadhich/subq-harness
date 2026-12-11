@@ -552,24 +552,50 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             </svg>
           </button>
 
-          {running && !canSend ? (
-            <button
-              type="button"
-              className="send composer__send is-stop"
-              aria-label="Stop the run"
-              title="Stop the run"
-              onClick={() => actions.interrupt()}
-            >
-              <svg className="icon" aria-hidden="true">
-                <rect x="5" y="5" width="6" height="6" rx="1.4" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
+          {running ? (
+            canSend ? (
+              <div className="send-group">
+                <button
+                  type="button"
+                  className="btn-steer"
+                  title="Send now and interrupt the current step (Ctrl+Enter)"
+                  onClick={() => submit("steer")}
+                >
+                  <svg className="icon icon--sm" aria-hidden="true">
+                    <use href="#i-steer" />
+                  </svg>
+                  Steer
+                </button>
+                <button
+                  type="button"
+                  className="send composer__send"
+                  aria-label="Queue message"
+                  title="Queue after the current step (Enter)"
+                  onClick={() => submit("queue")}
+                >
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#i-arrow-up" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="send composer__send is-stop"
+                aria-label="Stop the run"
+                title="Stop the run"
+                onClick={() => actions.interrupt()}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <rect x="5" y="5" width="6" height="6" rx="1.4" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
+            )
           ) : (
             <button
               type="button"
               className="send composer__send"
-              aria-label={running ? "Queue message" : "Send message"}
-              title={running ? "Queue after the current step (Ctrl+Enter steers)" : undefined}
+              aria-label="Send message"
               disabled={!canSend}
               onClick={() => submit()}
             >
