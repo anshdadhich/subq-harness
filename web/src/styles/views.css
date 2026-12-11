@@ -780,3 +780,7 @@
   background: var(--live-soft);
   color: var(--live-ink);
 }
+.view__empty {
+  min-height: 46vh;
+  align-content: center;
+}

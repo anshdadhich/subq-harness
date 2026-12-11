@@ -251,6 +251,7 @@ export default function App() {
             <div className="seg seg--sliding" role="tablist" aria-label="Workspace views">
               {TABS.map((tab) => {
                 const active = showSheet && section === tab.id;
+                const count = tab.id === "tasks" ? taskCount : tab.id === "artifacts" ? fileCount : tab.id === "chat" ? pendingCount : 0;
                 return (
                   <button
                     key={tab.id}
@@ -264,13 +265,13 @@ export default function App() {
                       <motion.span
                         layoutId="sheet-tab-thumb"
                         className="seg__thumb"
-                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
+                        transition={{ duration: 0.18, ease: EASE }}
                       />
                     ) : null}
                     <span className="seg__label">{tab.label}</span>
-                    {tab.id === "tasks" && taskCount > 0 ? <span className="count">{taskCount}</span> : null}
-                    {tab.id === "artifacts" && fileCount > 0 ? <span className="count">{fileCount}</span> : null}
-                    {tab.id === "chat" && pendingCount > 0 ? <span className="count">{pendingCount}</span> : null}
+                    {tab.id !== "traces" ? (
+                      <span className={`count${count > 0 ? "" : " is-empty"}`}>{count}</span>
+                    ) : null}
                   </button>
                 );
               })}

@@ -227,6 +227,10 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const projectsMenu = projectsMenuOpen && projectsAnchor
     ? createPortal(
         <div className="menu projects-menu" role="menu" aria-label="Project list options" style={{ position: "fixed", top: projectsAnchor.top, left: projectsAnchor.left }}>
+          <button type="button" role="menuitem" className="menu__item" onClick={() => { setProjectsMenuOpen(false); setPickerOpen(true); }}>
+            <span className="row"><Icon name="i-plus" />New project folder</span>
+          </button>
+          <div className="menu__sep" />
           <div className="menu__label">Sort</div>
           {(["recent", "name"] as const).map((mode) => (
             <button key={mode} type="button" role="menuitemradio" aria-checked={sortMode === mode} className={`menu__item${sortMode === mode ? " is-selected" : ""}`} onClick={() => setSortMode(mode)}>

@@ -152,8 +152,8 @@ export function TasksView({ view, actions }: ViewProps) {
               })}
             </ul>
           </>
-        ) : (
-          <div className="empty">
+        ) : backgroundCount === 0 ? (
+          <div className="empty view__empty">
             <span className="empty__icon" aria-hidden="true">
               <svg className="icon" viewBox="0 0 16 16">
                 <rect x="3" y="2.5" width="10" height="11" rx="1.5" />
@@ -165,20 +165,18 @@ export function TasksView({ view, actions }: ViewProps) {
               The checklist appears here once the agent writes a plan. You can also add a task yourself.
             </p>
           </div>
-        )}
+        ) : null}
       </section>
 
-      <section className="view__section" aria-label="Background work">
-        <div className="section-head">
-          <h2>Background work</h2>
-          <span className="section-sub">
-            {subagents.length} {subagents.length === 1 ? "subagent" : "subagents"} · {jobs.length}{" "}
-            {jobs.length === 1 ? "job" : "jobs"}
-          </span>
-        </div>
-        {backgroundCount === 0 ? (
-          <p className="view__hint">No subagents or background jobs in this run.</p>
-        ) : (
+      {backgroundCount > 0 ? (
+        <section className="view__section" aria-label="Background work">
+          <div className="section-head">
+            <h2>Background work</h2>
+            <span className="section-sub">
+              {subagents.length} {subagents.length === 1 ? "subagent" : "subagents"} · {jobs.length}{" "}
+              {jobs.length === 1 ? "job" : "jobs"}
+            </span>
+          </div>
           <ul className="card-list">
             {subagents.map((subagent) => {
               const status = SUBAGENT_STATUS[subagent.status];
@@ -225,8 +223,8 @@ export function TasksView({ view, actions }: ViewProps) {
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      ) : null}
     </div>
   );
 }

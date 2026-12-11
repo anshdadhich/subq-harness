@@ -559,8 +559,15 @@ kbd .icon {
 }
 
 .seg > button .count {
+  min-width: 1.2em;
+  text-align: center;
   font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
+}
+
+.seg > button .count.is-empty {
+  visibility: hidden;
 }
 
 .card {
