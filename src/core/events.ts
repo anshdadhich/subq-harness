@@ -158,6 +158,7 @@ export type SessionEvent =
       multiple: boolean;
     }>
   | EventEnvelope<"question/answer", { questionId: string; answers: string[] }>
+  | EventEnvelope<"steer/receipt", { text: string; atSeq: number; lastToolCalls: string[] }>
   | EventEnvelope<"file/change", FileChangeRecord>
   | EventEnvelope<"todo/update", { todos: TodoItem[] }>
   | EventEnvelope<"queue/update", { items: QueueItem[] }>

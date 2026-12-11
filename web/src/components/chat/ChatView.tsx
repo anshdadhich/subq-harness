@@ -8,11 +8,37 @@ import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
+const NEAR_BOTTOM_PX = 56;
+const SCROLL_MEMORY_PREFIX = "subq:scroll:";
+const SCROLL_SAVE_MS = 200;
+
+function readScrollMemory(sessionId: string): number | undefined {
+  try {
+    const raw = window.localStorage.getItem(SCROLL_MEMORY_PREFIX + sessionId);
+    if (raw === null) return undefined;
+    const top = Number(raw);
+    return Number.isFinite(top) ? top : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeScrollMemory(sessionId: string, top: number): void {
+  try {
+    window.localStorage.setItem(SCROLL_MEMORY_PREFIX + sessionId, String(top));
+  } catch {
+    return;
+  }
+}
 
 export function ChatView({ view, actions }: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const programmaticRef = useRef(false);
+  const scrollMemoryRef = useRef<Map<string, number>>(new Map());
+  const restoreRef = useRef<number | undefined>(undefined);
+  const saveTimerRef = useRef<number | undefined>(undefined);
+  const pendingSaveRef = useRef<{ sessionId: string; top: number } | undefined>(undefined);
   const [atBottom, setAtBottom] = useState(true);
 
   const messages = view.projection?.messages ?? [];
@@ -73,10 +99,35 @@ export function ChatView({ view, actions }: ViewProps) {
     );
   };
 
+  const scheduleScrollSave = (sessionId: string, top: number): void => {
+    pendingSaveRef.current = { sessionId, top };
+    if (saveTimerRef.current !== undefined) return;
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = undefined;
+      const pending = pendingSaveRef.current;
+      pendingSaveRef.current = undefined;
+      if (pending) writeScrollMemory(pending.sessionId, pending.top);
+    }, SCROLL_SAVE_MS);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== undefined) window.clearTimeout(saveTimerRef.current);
+      const pending = pendingSaveRef.current;
+      if (pending) writeScrollMemory(pending.sessionId, pending.top);
+    };
+  }, []);
+
   const onScroll = () => {
     const element = scrollRef.current;
-    if (!element || programmaticRef.current) return;
-    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 56;
+    if (!element) return;
+    const sessionId = view.activeSessionId;
+    if (sessionId && view.projection?.id === sessionId) {
+      scrollMemoryRef.current.set(sessionId, element.scrollTop);
+      scheduleScrollSave(sessionId, element.scrollTop);
+    }
+    if (programmaticRef.current) return;
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
     stickRef.current = nearBottom;
     setAtBottom(nearBottom);
   };
@@ -127,11 +178,42 @@ export function ChatView({ view, actions }: ViewProps) {
   }, [releaseStick]);
 
   useLayoutEffect(() => {
+    const sessionId = view.activeSessionId;
+    if (!sessionId) return;
+    const saved = scrollMemoryRef.current.get(sessionId) ?? readScrollMemory(sessionId);
+    if (saved === undefined) {
+      restoreRef.current = undefined;
+      stickRef.current = true;
+      setAtBottom(true);
+      scrollToBottom();
+      return;
+    }
+    scrollMemoryRef.current.set(sessionId, saved);
+    restoreRef.current = saved;
+  }, [view.activeSessionId, scrollToBottom]);
+
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    if (restoreRef.current !== undefined && view.projection?.id === view.activeSessionId) {
+      const top = restoreRef.current;
+      restoreRef.current = undefined;
+      programmaticRef.current = true;
+      element.scrollTop = top;
+      requestAnimationFrame(() => {
+        programmaticRef.current = false;
+      });
+      const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
+      stickRef.current = nearBottom;
+      setAtBottom(nearBottom);
+      return;
+    }
     if (lastMessage?.role === "user") stickRef.current = true;
     if (!stickRef.current) return;
     scrollToBottom();
   }, [
-    view.projection?.lastSeq,
+    view.projection,
+    view.activeSessionId,
     lastMessage,
     streamingText,
     streamingActive,
@@ -141,11 +223,21 @@ export function ChatView({ view, actions }: ViewProps) {
     scrollToBottom,
   ]);
 
-  useLayoutEffect(() => {
-    stickRef.current = true;
-    setAtBottom(true);
-    scrollToBottom();
-  }, [view.activeSessionId, scrollToBottom]);
+  useEffect(() => {
+    const element = scrollRef.current;
+    const content = element?.firstElementChild;
+    if (!element || !content) return;
+    const observer = new ResizeObserver(() => {
+      if (!stickRef.current) return;
+      programmaticRef.current = true;
+      element.scrollTop = element.scrollHeight;
+      requestAnimationFrame(() => {
+        programmaticRef.current = false;
+      });
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
 
   const jumpToLatest = () => {
     stickRef.current = true;
@@ -202,34 +294,24 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
-            {(!atBottom || showBanner) && (
+            {showBanner && turnBanner && (
               <div className="chat__tail">
-                {showBanner && turnBanner && (
-                  <div className={`inline-banner ${turnBanner.tone} chat__banner`}>
-                    <span className="b-msg">
-                      <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-                        <use href={turnBanner.tone === "is-warn" ? "#i-alert" : "#i-check"} />
-                      </svg>
-                      {turnBanner.label}
-                    </span>
-                    <span className="b-acts">
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => actions.forkSession()}>
-                        Fork run
-                      </button>
-                      <button type="button" className="btn btn--sm" onClick={() => copyResponse(lastMessage?.text ?? "")}>
-                        Copy response
-                      </button>
-                    </span>
-                  </div>
-                )}
-                {!atBottom && (
-                  <button type="button" className="chat__jump" onClick={jumpToLatest}>
+                <div className={`inline-banner ${turnBanner.tone} chat__banner`}>
+                  <span className="b-msg">
                     <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M4.5 6.5 8 10l3.5-3.5" />
+                      <use href={turnBanner.tone === "is-warn" ? "#i-alert" : "#i-check"} />
                     </svg>
-                    <span>Jump to latest</span>
-                  </button>
-                )}
+                    {turnBanner.label}
+                  </span>
+                  <span className="b-acts">
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => actions.forkSession()}>
+                      Fork run
+                    </button>
+                    <button type="button" className="btn btn--sm" onClick={() => copyResponse(lastMessage?.text ?? "")}>
+                      Copy response
+                    </button>
+                  </span>
+                </div>
               </div>
             )}
 
@@ -245,6 +327,16 @@ export function ChatView({ view, actions }: ViewProps) {
             )}
           </div>
         </div>
+        {!atBottom && (
+          <div className="chat__jump-dock">
+            <button type="button" className="chat__jump" onClick={jumpToLatest}>
+              <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4.5 6.5 8 10l3.5-3.5" />
+              </svg>
+              <span>Jump to latest</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

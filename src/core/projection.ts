@@ -347,6 +347,16 @@ export class ProjectionAccumulator {
       case "question/answer":
         projection.questions = projection.questions.filter((entry) => entry.questionId !== event.data.questionId);
         break;
+      case "steer/receipt":
+        projection.traces.push({
+          seq: event.seq,
+          ts: event.ts,
+          lane: "human",
+          name: "Steer",
+          detail: firstLine(event.data.text),
+          status: "ok",
+        });
+        break;
       case "file/change": {
         const existing = fileMap.get(event.data.path);
         fileMap.set(event.data.path, {

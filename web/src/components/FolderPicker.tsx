@@ -17,6 +17,7 @@ export interface FolderPickerProps {
 export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerProps) {
   const [listing, setListing] = useState<DirListing | undefined>(undefined);
   const [pathInput, setPathInput] = useState(initialPath ?? "");
+  const [selectedPath, setSelectedPath] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
@@ -31,6 +32,7 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
         return;
       }
       setListing(result.data);
+      setSelectedPath(undefined);
       setPathInput(result.data.path);
     });
   }, []);
@@ -48,6 +50,7 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
   }, [onClose]);
 
   const dirs = listing?.dirs ?? [];
+  const selectedName = selectedPath ? dirs.find((dir) => dir.path === selectedPath)?.name : undefined;
 
   return (
     <div className="backdrop" role="presentation" onClick={onClose}>
@@ -134,21 +137,32 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
             ) : (
               dirs.map((dir) => (
                 <li key={dir.path}>
-                  <button
-                    type="button"
-                    className="folder-picker__row"
-                    title={dir.path}
-                    onClick={() => navigate(dir.path)}
-                    onDoubleClick={() => onSelect(dir.path)}
-                  >
-                    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
-                      <use href="#i-folder" />
-                    </svg>
-                    <span className="truncate">{dir.name}</span>
-                    <svg className="icon folder-picker__chev" viewBox="0 0 16 16" aria-hidden="true">
-                      <use href="#i-chevron" />
-                    </svg>
-                  </button>
+                  <div className={`folder-picker__row${selectedPath === dir.path ? " is-selected" : ""}`}>
+                    <button
+                      type="button"
+                      className="folder-picker__pick"
+                      title={dir.path}
+                      aria-pressed={selectedPath === dir.path}
+                      onClick={() => setSelectedPath(dir.path)}
+                      onDoubleClick={() => onSelect(dir.path)}
+                    >
+                      <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+                        <use href="#i-folder" />
+                      </svg>
+                      <span className="truncate">{dir.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="folder-picker__open"
+                      aria-label={`Open folder ${dir.name}`}
+                      title="Open folder"
+                      onClick={() => navigate(dir.path)}
+                    >
+                      <svg className="icon folder-picker__chev" viewBox="0 0 16 16" aria-hidden="true">
+                        <use href="#i-chevron" />
+                      </svg>
+                    </button>
+                  </div>
                 </li>
               ))
             )}
@@ -158,8 +172,17 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
           <button type="button" className="btn btn--ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn btn--primary" disabled={!listing} onClick={() => listing && onSelect(listing.path)}>
-            Use this folder
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={!listing}
+            title={selectedPath ?? listing?.path}
+            onClick={() => {
+              const folder = selectedPath ?? listing?.path;
+              if (folder) onSelect(folder);
+            }}
+          >
+            {selectedName ? `Use ${selectedName}` : "Use this folder"}
           </button>
         </div>
       </div>

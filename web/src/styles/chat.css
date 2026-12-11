@@ -123,6 +123,14 @@
   color: var(--text-3);
 }
 
+.chat__jump-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  transform: translateX(-50%);
+}
+
 .chat__jump {
   display: inline-flex;
   align-items: center;
@@ -131,8 +139,8 @@
   height: var(--control);
   padding: 0 11px 0 9px;
   border-radius: var(--radius-pill);
-  background: transparent;
-  box-shadow: none;
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
   color: var(--text-2);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -284,7 +292,8 @@
   align-items: center;
   gap: 1px;
   flex: none;
-  margin-left: 2px;
+  margin-left: auto;
+  padding-left: 2px;
 }
 
 .chat__queue-steer {

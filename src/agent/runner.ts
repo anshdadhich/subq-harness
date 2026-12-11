@@ -43,6 +43,7 @@ export class SessionRunner {
     this.hydrate(session);
     const state = this.state(session.id);
     if (!state.running) return false;
+    this.recordSteer(session, text);
     state.loop?.interrupt("Steered by the user");
     this.push(
       state,
@@ -99,6 +100,7 @@ export class SessionRunner {
     const state = this.state(session.id);
     const item = state.queue.find((entry) => entry.id === messageId && entry.status === "queued");
     if (!item || !state.running) return false;
+    this.recordSteer(session, item.text);
     state.loop?.interrupt("Steered by the user");
     item.steer = true;
     state.queue = [item, ...state.queue.filter((entry) => entry.id !== messageId)];
@@ -131,8 +133,16 @@ export class SessionRunner {
     if (state) await state.done;
   }
 
-  private hydrate(session: Session): void {
-    const state = this.state(session.id);
+  private recordSteer(session: Session, text: string): void {
+    const lastAssistant = session.last("assistant/message");
+    session.append("steer/receipt", {
+      text,
+      atSeq: session.lastSeq,
+      lastToolCalls: lastAssistant ? lastAssistant.data.toolCalls.map((call) => call.name) : [],
+    });
+  }
+
+  private hydrate(session: Session): void {    const state = this.state(session.id);
     if (state.hydrated) return;
     state.hydrated = true;
     let last: QueueItem[] | undefined;

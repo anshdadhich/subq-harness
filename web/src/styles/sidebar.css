@@ -458,8 +458,15 @@
 .folder-picker__row {
   display: flex;
   align-items: center;
+  border-radius: var(--radius-xs);
+}
+
+.folder-picker__pick {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 30px;
   padding: 0 8px;
   border-radius: var(--radius-xs);
@@ -467,9 +474,15 @@
   text-align: left;
 }
 
-.folder-picker__row:hover {
+.folder-picker__pick:hover {
   background: var(--well);
   color: var(--text);
+}
+
+.folder-picker__row.is-selected .folder-picker__pick {
+  background: var(--running-soft);
+  color: var(--running-ink);
+  font-weight: 500;
 }
 
 .folder-picker__row .icon {
@@ -477,8 +490,32 @@
   color: var(--text-3);
 }
 
+.folder-picker__row.is-selected .folder-picker__pick .icon {
+  color: inherit;
+}
+
+.folder-picker__open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  color: var(--text-3);
+}
+
+.folder-picker__open:hover {
+  background: var(--well);
+  color: var(--text);
+}
+
+.folder-picker__open:hover .icon {
+  color: var(--text);
+}
+
 .folder-picker__chev {
-  margin-left: auto;
+  width: 11px;
+  height: 11px;
 }
 
 .folder-picker__empty {

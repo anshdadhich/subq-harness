@@ -211,6 +211,10 @@ export class AgentLoop {
             break;
           }
           const snapshot = this.snapshotTools(mode, config);
+          const backgroundCompaction =
+            shouldCompact(config, estimateRequestTokens(request.system, request.messages, request.tools))
+              ? compactNow({ config, llm: this.options.llm }, session, signal).catch(() => false)
+              : undefined;
           const executed = await executeToolBatch({
             calls: toolCalls,
             tools: snapshot,
@@ -220,6 +224,7 @@ export class AgentLoop {
             config,
             services,
           });
+          if (backgroundCompaction) await backgroundCompaction;
           toolCallCount += executed.length;
           if (executed.some((entry) => EDIT_TOOLS.has(entry.name))) editedThisTurn = true;
           if (mode === "plan" && toolCalls.some((call) => call.name === "submit_plan")) {
