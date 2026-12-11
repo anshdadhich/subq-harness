@@ -1176,10 +1176,6 @@
   border-radius: var(--radius-md);
 }
 
-.message--agent:hover .message__avatar {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--running) 18%, transparent);
-}
-
 .step__row {
   transition: background var(--dur-fast);
 }

@@ -92,6 +92,25 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
+  const [transcriptMenu, setTranscriptMenu] = useState(false);
+
+  useEffect(() => {
+    if (!transcriptMenu) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".transcript-row")) return;
+      setTranscriptMenu(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setTranscriptMenu(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [transcriptMenu]);
 
   const loadChange = async (entry: FileSummary) => {
     setLoaded((prev) => ({ ...prev, [entry.path]: { status: "loading", touches: entry.touches } }));
@@ -169,13 +188,16 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
     );
   };
 
-  const copyTranscript = () => {
-    const text = messages
+  const transcriptText = (): string =>
+    messages
       .map((message) => {
         const role = message.role === "user" ? "User" : "Assistant";
         return `${role}${message.model ? ` (${message.model})` : ""}: ${message.text}`;
       })
       .join("\n\n");
+
+  const copyTranscript = () => {
+    const text = transcriptText();
     if (!text) {
       actions.toast("Nothing to export yet");
       return;
@@ -188,6 +210,24 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
       () => actions.toast("Transcript copied"),
       () => actions.toast("Could not copy transcript"),
     );
+  };
+
+  const downloadTranscript = () => {
+    const text = transcriptText();
+    if (!text) {
+      actions.toast("Nothing to export yet");
+      return;
+    }
+    const blob = new Blob([text], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `subq-transcript-${sessionId.slice(0, 8) || "session"}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    actions.toast("Transcript downloaded");
   };
 
   const totals = files.reduce(
@@ -253,13 +293,46 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                   <span>{files.length} changed</span>
                 </span>
               </button>
-              <button className="inspector-row" onClick={copyTranscript}>
-                <DownloadIcon />
-                <span>Transcript</span>
-                <span className="inspector-row__value">
-                  <span>{messages.length} messages</span>
-                </span>
-              </button>
+              <div className="transcript-row">
+                <button
+                  className="inspector-row"
+                  aria-haspopup="menu"
+                  aria-expanded={transcriptMenu}
+                  onClick={() => setTranscriptMenu((open) => !open)}
+                >
+                  <DownloadIcon />
+                  <span>Transcript</span>
+                  <span className="inspector-row__value">
+                    <span>{messages.length} messages</span>
+                  </span>
+                </button>
+                {transcriptMenu && (
+                  <div className="transcript-menu" role="menu" aria-label="Transcript actions">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTranscriptMenu(false);
+                        copyTranscript();
+                      }}
+                    >
+                      <CopyIcon />
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTranscriptMenu(false);
+                        downloadTranscript();
+                      }}
+                    >
+                      <DownloadIcon />
+                      Download
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="inspector-row">
                 <AgentsIcon />
                 <span>Tasks</span>

@@ -635,3 +635,38 @@
 .timeline__pop .popover__list::-webkit-scrollbar {
   display: none;
 }
+
+.transcript-row {
+  position: relative;
+}
+
+.transcript-menu {
+  position: absolute;
+  right: 8px;
+  top: calc(100% + 3px);
+  z-index: 6;
+  display: grid;
+  gap: 1px;
+  min-width: 138px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.transcript-menu button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.transcript-menu button:hover {
+  background: var(--well);
+  color: var(--text);
+}
