@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, Menu, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
 import { HarnessRuntime } from "../runtime.js";
 import { HarnessServer } from "../server/server.js";
 
@@ -34,6 +34,7 @@ function createWindow(url: string): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(app.getAppPath(), "desktop-preload.cjs"),
     },
   });
   mainWindow = window;
@@ -90,6 +91,11 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(async () => {
     if (app.isPackaged) Menu.setApplicationMenu(null);
+    ipcMain.handle("subq:pick-folder", async () => {
+      const options: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"] };
+      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? undefined : result.filePaths[0];
+    });
     const url = await boot();
     createWindow(url);
     app.on("activate", () => {

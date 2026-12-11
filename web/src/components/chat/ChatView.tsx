@@ -4,34 +4,10 @@ import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
-import { prefillComposer } from "./Composer";
 import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
-
-const SUGGESTIONS = [
-  {
-    title: "Explain this codebase",
-    hint: "Map the architecture and main entry points",
-    prompt: "Explain the architecture of this codebase and where the main entry points are.",
-  },
-  {
-    title: "Find and fix a bug",
-    hint: "Trace a failure and patch it",
-    prompt: "Find the most likely bug in my current changes, explain it, and fix it.",
-  },
-  {
-    title: "Write tests",
-    hint: "Cover the last change and run them",
-    prompt: "Write tests for the last change and run them.",
-  },
-  {
-    title: "Review my diff",
-    hint: "Check correctness and edge cases",
-    prompt: "Review my uncommitted changes for correctness, edge cases, and style.",
-  },
-];
 
 export function ChatView({ view, actions }: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -145,7 +121,7 @@ export function ChatView({ view, actions }: ViewProps) {
             )}
 
             {empty && (view.loading || sessionPending) && <LoadingState />}
-            {empty && !view.loading && !sessionPending && <EmptyState onPick={prefillComposer} />}
+            {empty && !view.loading && !sessionPending && <EmptyState />}
 
             {segments.map((segment, index) => {
               const isLast = index === segments.length - 1;
@@ -283,30 +259,11 @@ function runningActivity(messages: UiMessage[]): string | undefined {
   return undefined;
 }
 
-function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+function EmptyState() {
   return (
     <div className="chat__empty">
-      <span className="empty__icon" aria-hidden="true">
-        <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={18} height={18} />
-      </span>
+      <img className="brand-logo empty__logo" src="/brand/subq-symbol.svg" alt="" width={40} height={40} />
       <h2 className="empty__title">What are we building?</h2>
-      <p className="empty__text">
-        Describe a task, paste an error, or pick a starting point. The agent can read files, run commands, and edit
-        code in this workspace.
-      </p>
-      <div className="chat__suggestions">
-        {SUGGESTIONS.map((suggestion) => (
-          <button
-            type="button"
-            className="chat__suggestion"
-            key={suggestion.title}
-            onClick={() => onPick(suggestion.prompt)}
-          >
-            <span className="chat__suggestion-title">{suggestion.title}</span>
-            <span className="chat__suggestion-hint">{suggestion.hint}</span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

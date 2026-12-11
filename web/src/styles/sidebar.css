@@ -153,8 +153,8 @@
 .projects-head__menu {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 5px;
   color: var(--text-3);
 }
@@ -166,13 +166,13 @@
 }
 
 .projects-head__add .icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 .projects-head__menu .icon {
-  width: 11px;
-  height: 11px;
+  width: 13px;
+  height: 13px;
 }
 
 .projects-menu {

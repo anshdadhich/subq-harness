@@ -17,4 +17,10 @@ export default tseslint.config(
       "no-var": "error",
     },
   },
+  {
+    files: ["**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 );

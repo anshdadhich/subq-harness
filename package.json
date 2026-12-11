@@ -36,6 +36,7 @@
     "files": [
       "dist/**/*",
       "web/dist/**/*",
+      "desktop-preload.cjs",
       "package.json"
     ],
     "win": {
