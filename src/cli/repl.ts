@@ -5,6 +5,7 @@ import type { HarnessRuntime } from "../runtime.js";
 import type { Session } from "../core/session.js";
 import type { Attachment, SessionEvent } from "../core/events.js";
 import { projectSession, type SessionProjection } from "../core/projection.js";
+import { verifyChain } from "../core/receipts.js";
 import type { LiveFrame } from "../protocol.js";
 import { compactNow } from "../agent/compaction.js";
 import {
@@ -486,6 +487,15 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
         verbose = !verbose;
         print(style.gray(`verbose ${verbose ? "on" : "off"}`));
         break;
+      case "verify": {
+        const result = verifyChain(active.all);
+        print(
+          result.ok
+            ? style.green(`${sym.check} event chain verified (${active.all.length} events)`)
+            : style.red(`${sym.cross} chain broken at event ${result.brokenAt}`),
+        );
+        break;
+      }
       case "cost": {
         const usage = projection().usage;
         print(heading("usage"));
@@ -637,6 +647,7 @@ const COMMANDS: [string, string][] = [
   ["/stop", "Interrupt the running turn"],
   ["/verbose", "Toggle reasoning and diff detail"],
   ["/cost", "Token usage"],
+  ["/verify", "Check the session event hash chain"],
   ["/export [path]", "Write a markdown transcript"],
   ["/init", "Generate SUBQ.md for this project"],
   ["/quit", "Exit"],

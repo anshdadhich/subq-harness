@@ -248,6 +248,7 @@ export class AgentLoop {
           : stopReason === "max-steps" || stopReason === "loop-detected"
             ? { kind: "max-steps" }
             : { kind: "completed" },
+        chainHash: session.chainHead,
       });
       return { turnId, text: finalText, toolCalls: toolCallCount, usage, stopReason };
     } catch (error) {
@@ -256,6 +257,7 @@ export class AgentLoop {
       session.append("turn/end", {
         turnId,
         reason: aborted ? { kind: "aborted", message } : { kind: "error", message },
+        chainHash: session.chainHead,
       });
       if (aborted) return { turnId, text: finalText, toolCalls: toolCallCount, usage, stopReason: "aborted" };
       throw error;

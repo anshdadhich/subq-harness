@@ -4,6 +4,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { SessionStore } from "../src/core/store.js";
+import { verifyChain } from "../src/core/receipts.js";
 
 function withStore(fn: (store: SessionStore, root: string) => void): void {
   const root = mkdtempSync(path.join(tmpdir(), "subq-test-"));
@@ -24,6 +25,19 @@ test("events round-trip through the JSONL log with dense sequence numbers", () =
     assert.equal(reopened.all.length, 2);
     assert.deepEqual(reopened.all.map((event) => event.seq), [1, 2]);
     assert.equal(reopened.all[0]?.type, "user/message");
+  });
+});
+
+test("the event chain detects tampering", () => {
+  withStore((store) => {
+    const session = store.createSession({ cwd: process.cwd(), model: "m" });
+    session.append("user/message", { text: "hello" });
+    session.append("system/notice", { text: "note" });
+    assert.deepEqual(verifyChain(session.all), { ok: true });
+    const tampered = session.all.map((event) =>
+      event.type === "system/notice" ? { ...event, data: { text: "changed" } } : event,
+    );
+    assert.deepEqual(verifyChain(tampered), { ok: false, brokenAt: 2 });
   });
 });
 

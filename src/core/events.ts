@@ -65,6 +65,7 @@ interface EventEnvelope<T extends string, P> {
   ts: number;
   type: T;
   data: P;
+  hash?: string;
 }
 
 export type SessionEvent =
@@ -85,7 +86,7 @@ export type SessionEvent =
   | EventEnvelope<"session/rewind", { toSeq: number }>
   | EventEnvelope<"session/archived", { archived: boolean }>
   | EventEnvelope<"turn/start", { turnId: string }>
-  | EventEnvelope<"turn/end", { turnId: string; reason: TurnReason }>
+  | EventEnvelope<"turn/end", { turnId: string; reason: TurnReason; chainHash?: string }>
   | EventEnvelope<"user/message", { text: string; attachments?: Attachment[] }>
   | EventEnvelope<"assistant/message", {
       text: string;
