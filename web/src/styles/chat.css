@@ -1691,3 +1691,10 @@
 .question.is-done {
   opacity: 0.75;
 }
+
+.chat__queue-steer:active:not(:disabled),
+.chat__queue-remove:active,
+.chat__queue-move:active:not(:disabled),
+.question__option:active:not(:disabled) {
+  transform: scale(0.97);
+}
