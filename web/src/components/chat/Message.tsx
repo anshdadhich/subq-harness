@@ -6,7 +6,7 @@ import { MermaidBlock } from "./MermaidBlock";
 import { CopyButton, Spinner, ToolCard, formatDuration } from "./ToolCard";
 import { prefillComposer } from "./Composer";
 
-export function Message({ message }: { message: UiMessage }) {
+export function Message({ message, working = false }: { message: UiMessage; working?: boolean }) {
   if (message.role === "user") {
     return (
       <div className="message message--user">
@@ -45,7 +45,7 @@ export function Message({ message }: { message: UiMessage }) {
   const speed = generationSpeed(message);
   return (
     <article className="message message--agent" data-step-id={message.id}>
-      <AgentAvatar />
+      <AgentAvatar working={working} />
       <div className="message__body">
         {message.reasoning && <ReasoningBlock text={message.reasoning} />}
         {message.text && <Markdown text={message.text} />}
@@ -131,11 +131,50 @@ export function ReasoningBlock({ text, live = false }: { text: string; live?: bo
   );
 }
 
-export function AgentAvatar() {
+const SYMBOL_CORNERS = [
+  { x: 84.81, y: 85.57 },
+  { x: 84.81, y: 371.84 },
+  { x: 371.07, y: 371.84 },
+  { x: 371.07, y: 85.57 },
+] as const;
+
+const SYMBOL_FILLS = ["#fee235", "#ea5324", "#3f7d3c", "#2f499e"];
+
+export function AgentAvatar({ working = false }: { working?: boolean }) {
   return (
     <span className="tile tile--lg message__avatar" aria-hidden="true">
-      <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={16} height={16} />
+      {working ? (
+        <AnimatedSymbol />
+      ) : (
+        <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={16} height={16} />
+      )}
     </span>
+  );
+}
+
+function AnimatedSymbol() {
+  const [fills, setFills] = useState<string[]>(SYMBOL_FILLS);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFills((prev) => {
+        const next = [...prev];
+        const first = Math.floor(Math.random() * next.length);
+        const second = (first + 1 + Math.floor(Math.random() * (next.length - 1))) % next.length;
+        const swap = next[first] ?? "";
+        next[first] = next[second] ?? "";
+        next[second] = swap;
+        return next;
+      });
+    }, 220);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <svg className="brand-hero" viewBox="84.81 85.57 429.39 429.4" width={18} height={18} aria-hidden="true">
+      <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888" />
+      {SYMBOL_CORNERS.map((corner, index) => (
+        <rect key={`${corner.x}-${corner.y}`} x={corner.x} y={corner.y} width="143.13" height="143.13" fill={fills[index]} />
+      ))}
+    </svg>
   );
 }
 

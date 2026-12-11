@@ -18,6 +18,7 @@
 
 .chat__scroll {
   height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-bottom: 24px;

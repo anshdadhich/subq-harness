@@ -31,6 +31,7 @@
   line-height: var(--lh-normal);
   letter-spacing: -0.009em;
   resize: none;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 

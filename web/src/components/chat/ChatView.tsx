@@ -142,8 +142,12 @@ export function ChatView({ view, actions }: ViewProps) {
             {empty && (view.loading || sessionPending) && <LoadingState />}
             {empty && !view.loading && !sessionPending && <EmptyState onPick={prefillComposer} />}
 
-            {messages.map((message) => (
-              <Message key={message.id} message={message} />
+            {messages.map((message, index) => (
+              <Message
+                key={message.id}
+                message={message}
+                working={running && index === messages.length - 1 && message.role === "assistant"}
+              />
             ))}
 
             {(streamingActive || running) && (
@@ -151,7 +155,7 @@ export function ChatView({ view, actions }: ViewProps) {
                 className={`message message--agent chat__streaming${lastMessage?.role === "assistant" ? " is-continuation" : ""}`}
                 aria-live="polite"
               >
-                {lastMessage?.role !== "assistant" && <AgentAvatar />}
+                {lastMessage?.role !== "assistant" && <AgentAvatar working />}
                 <div className="message__body">
                   {streamingReasoning && <ReasoningBlock text={streamingReasoning} live />}
                   {streamingText ? (
