@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool, type ToolContext, type ToolDefinition, type ToolExecutionResult } from "./types.js";
+import { extractDocument, sniffDocument } from "../documents/extract.js";
 
 const USER_AGENT = "subq-harness/0.1";
 const FETCH_TIMEOUT_MS = 30_000;
@@ -104,12 +105,11 @@ function createDecoder(contentType: string) {
   return new TextDecoder();
 }
 
-async function readBody(response: Response): Promise<{ text: string; truncated: boolean }> {
+async function readBody(response: Response): Promise<{ bytes: Uint8Array; truncated: boolean }> {
   const body = response.body;
-  if (!body) return { text: "", truncated: false };
+  if (!body) return { bytes: new Uint8Array(), truncated: false };
   const reader = body.getReader();
-  const decoder = createDecoder(response.headers.get("content-type") ?? "");
-  let text = "";
+  const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
   try {
@@ -119,17 +119,17 @@ async function readBody(response: Response): Promise<{ text: string; truncated: 
       if (!value || value.byteLength === 0) continue;
       const remaining = MAX_BODY_BYTES - total;
       if (value.byteLength > remaining) {
-        if (remaining > 0) text += decoder.decode(value.subarray(0, remaining), { stream: true });
+        if (remaining > 0) chunks.push(value.subarray(0, remaining));
         truncated = true;
         break;
       }
-      text += decoder.decode(value, { stream: true });
+      chunks.push(value);
       total += value.byteLength;
     }
   } finally {
     await reader.cancel().catch(() => undefined);
   }
-  return { text: text + decoder.decode(), truncated };
+  return { bytes: Buffer.concat(chunks), truncated };
 }
 
 function decodeEntities(text: string): string {
@@ -345,7 +345,7 @@ type WebFetchInput = z.infer<typeof webFetchInput>;
 export const webFetchTool = defineTool({
   name: "web_fetch",
   description:
-    "Fetch a URL over HTTP(S) and return its content. HTML is converted to readable text (scripts, styles and boilerplate removed, main/article content preferred, links kept as text (url)); JSON, Markdown and plain text are returned as-is. Follows redirects, has a 30s timeout, reads at most 5 MB and truncates output to max_chars.",
+    "Fetch a URL over HTTP(S) and return its content. HTML is converted to readable text (scripts, styles and boilerplate removed, main/article content preferred, links kept as text (url)); JSON, Markdown and plain text are returned as-is; PDF responses are extracted to text. Follows redirects, has a 30s timeout, reads at most 5 MB and truncates output to max_chars.",
   schema: webFetchInput,
   concurrencySafe: true,
   searchHint: "fetch a web page or URL and read its content",
@@ -368,24 +368,34 @@ export const webFetchTool = defineTool({
         redirect: "follow",
         headers: {
           "user-agent": USER_AGENT,
-          accept: "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.9,text/markdown;q=0.9,*/*;q=0.8",
+          accept: "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.9,text/markdown;q=0.9,application/pdf;q=0.8,*/*;q=0.8",
         },
       });
-      const { text: raw, truncated: bodyTruncated } = await readBody(response);
+      const { bytes, truncated: bodyTruncated } = await readBody(response);
       const contentType = response.headers.get("content-type") ?? "";
       const mime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
       const statusLine = `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""} · ${contentType || "unknown content type"}`;
+      const raw = createDecoder(contentType).decode(bytes);
       const isHtml =
         mime === "text/html" || mime === "application/xhtml+xml" || (mime === "" && /^\s*(?:<!doctype html|<html)/i.test(raw));
 
       let content: string;
-      if (isHtml) {
+      if (mime === "application/pdf" || sniffDocument(bytes) === "pdf") {
+        const document = await extractDocument(bytes);
+        if (!document) {
+          return {
+            output: `${statusLine}\n\nCould not extract text from this PDF.`,
+            isError: true,
+          };
+        }
+        content = `[${document.kind}${document.pages ? ` · ${document.pages} pages` : ""}]\n\n${document.text}`;
+      } else if (isHtml) {
         content = htmlToText(raw, response.url || target.toString());
       } else if (isTextualMime(mime)) {
         content = raw;
       } else {
         return {
-          output: `${statusLine}\n\nUnsupported content type; web_fetch only reads HTML, JSON, XML, Markdown and plain text responses.`,
+          output: `${statusLine}\n\nUnsupported content type; web_fetch only reads HTML, JSON, XML, Markdown, plain text and PDF responses.`,
           isError: true,
         };
       }
@@ -441,11 +451,12 @@ export const webSearchTool = defineTool({
             accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           },
         });
-        const { text } = await readBody(response);
+        const { bytes } = await readBody(response);
         if (!response.ok) {
           problems.push(`${target.host} returned HTTP ${response.status}`);
           continue;
         }
+        const text = createDecoder("text/html").decode(bytes);
         const results = finalizeResults(target.parse(text), limit);
         if (results.length === 0) {
           problems.push(`${target.host} returned no parseable results`);

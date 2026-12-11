@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import { HarnessRuntime } from "../runtime.js";
 import { HarnessServer } from "../server/server.js";
 
@@ -19,6 +19,7 @@ function isAppUrl(target: string, appUrl: string): boolean {
 }
 
 function createWindow(url: string): void {
+  nativeTheme.themeSource = "light";
   const window = new BrowserWindow({
     width: 1320,
     height: 880,
@@ -28,6 +29,7 @@ function createWindow(url: string): void {
     title: "subq",
     backgroundColor: "#ecedf0",
     autoHideMenuBar: true,
+    ...(!app.isPackaged ? { icon: path.join(app.getAppPath(), "build", "icon.png") } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

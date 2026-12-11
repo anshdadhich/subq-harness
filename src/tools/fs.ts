@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { readFile } from "node:fs/promises";
 import { defineTool } from "./types.js";
+import { extractDocument } from "../documents/extract.js";
 import type { ToolContext, ToolDefinition } from "./types.js";
 import {
   MAX_READ_CHARS,
@@ -33,11 +35,28 @@ type ReadInput = z.infer<typeof readInput>;
 export const readTool = defineTool({
   name: "read",
   description:
-    "Read a text file from disk. Returns 1-based numbered lines. Use offset and limit to page through large files; output is capped at 2000 lines and about 50k characters. Binary files are refused.",
+    "Read a text file from disk. Returns 1-based numbered lines. Use offset and limit to page through large files; output is capped at 2000 lines and about 50k characters. PDF documents are extracted to plain text. Binary files are refused.",
   concurrencySafe: true,
   schema: readInput,
   async execute(input: ReadInput, ctx: ToolContext) {
     const { abs } = resolvePath(ctx.cwd, input.path);
+    if (/\.pdf$/i.test(abs)) {
+      const display = displayPath(ctx.cwd, abs);
+      try {
+        const document = await extractDocument(await readFile(abs));
+        if (!document) return errorResult(`${display} is not a readable document.`);
+        const text =
+          document.text.length > MAX_READ_CHARS
+            ? `${document.text.slice(0, MAX_READ_CHARS)}\n\n[… document truncated at ${MAX_READ_CHARS} characters …]`
+            : document.text;
+        return {
+          output: `[${document.kind}${document.pages ? ` · ${document.pages} pages` : ""}]\n\n${text}`,
+          meta: { path: display, pages: document.pages },
+        };
+      } catch (error) {
+        return errorResult(`Could not read ${display}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     const file = await readTextFile(abs);
     if (!file.ok) return errorResult(file.message);
     markRead(ctx.session, abs, file.text);
