@@ -178,13 +178,13 @@ export function ToolCard({ call }: { call: UiToolCall }) {
       className={`tool-card${call.status === "error" ? " is-error" : ""}${call.status === "running" ? " is-running" : ""}`}
     >
       <button type="button" className="tool-card__head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <ToolGlyph name={call.name} />
-        <span className={`tool-badge tool-badge--${badgeKind(call.name)}`} title={toolTitle(call.name)}>
-          {call.name}
+        <ToolStatusMark status={call.status} />
+        <span className="tool-card__name">{call.name}</span>
+        <span className="tool-card__state">
+          {call.status === "running" ? "running" : call.status === "error" ? "failed" : "finished"}
         </span>
         {target && <span className="tool-card__target truncate">{target}</span>}
         <span className="tool-card__meta">
-          {call.status === "running" && <Spinner />}
           {call.durationMs !== undefined && <span className="num">{formatDuration(call.durationMs)}</span>}
           {additions !== undefined && (
             <span className="tool-card__delta">
@@ -200,6 +200,26 @@ export function ToolCard({ call }: { call: UiToolCall }) {
         </div>
       </div>
     </div>
+  );
+}
+
+export function ToolStatusMark({ status }: { status: UiToolCall["status"] }) {
+  if (status === "running") return <Spinner />;
+  if (status === "error") {
+    return (
+      <span className="node node--error" aria-hidden="true">
+        <svg className="icon" viewBox="0 0 16 16">
+          <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className="node" aria-hidden="true">
+      <svg className="icon" viewBox="0 0 16 16">
+        <path d="m3.8 8.4 2.7 2.7 5.7-6" />
+      </svg>
+    </span>
   );
 }
 
@@ -489,92 +509,6 @@ function Glyph({ children, className = "icon" }: { children: ReactNode; classNam
   );
 }
 
-const TOOL_GLYPHS: Record<string, ReactNode> = {
-  file: (
-    <>
-      <path d="M4.4 2.2h4.5l3.3 3.3v7.1c0 .66-.54 1.2-1.2 1.2H4.4c-.66 0-1.2-.54-1.2-1.2V3.4c0-.66.54-1.2 1.2-1.2Z" />
-      <path d="M8.8 2.4v2.2c0 .55.45 1 1 1H12" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="7" cy="7" r="4.2" />
-      <path d="m10.2 10.2 3.2 3.2" />
-    </>
-  ),
-  terminal: (
-    <>
-      <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6" />
-      <path d="m5.2 6.6 2 1.6-2 1.6M8.6 10h2.2" />
-    </>
-  ),
-  edit: (
-    <>
-      <path d="M9.6 2.9 13.1 6.4 5.9 13.6 2.4 14.1l.5-3.5 6.7-7.7Z" />
-      <path d="m8.4 4.1 3.5 3.5" />
-    </>
-  ),
-  agent: (
-    <>
-      <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
-      <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
-    </>
-  ),
-  globe: (
-    <>
-      <circle cx="8" cy="8" r="5.7" />
-      <path d="M2.4 8h11.2M8 2.3c1.5 1.6 2.3 3.5 2.3 5.7S9.5 12.1 8 13.7C6.5 12.1 5.7 10.2 5.7 8S6.5 3.9 8 2.3Z" />
-    </>
-  ),
-  list: (
-    <>
-      <path d="M6 4.2h7M6 8h7M6 11.8h5" />
-      <path d="m2.4 4.1.8.8 1.4-1.6M2.4 7.9l.8.8 1.4-1.6M2.4 11.7l.8.8 1.4-1.6" />
-    </>
-  ),
-  wrench: (
-    <>
-      <path d="M6.1 2.2v2.6M9.9 2.2v2.6M4.4 4.8h7.2v2.4a3.6 3.6 0 0 1-7.2 0V4.8Z" />
-      <path d="M8 10.8v3" />
-    </>
-  ),
-};
-
-function glyphKind(name: string): string {
-  switch (name) {
-    case "read":
-    case "write":
-      return "file";
-    case "glob":
-    case "grep":
-    case "tool_search":
-      return "search";
-    case "shell":
-    case "background_run":
-    case "background_output":
-      return "terminal";
-    case "edit":
-    case "multi_edit":
-    case "apply_patch":
-      return "edit";
-    case "task":
-    case "task_output":
-      return "agent";
-    case "web_fetch":
-    case "web_search":
-      return "globe";
-    case "todo_write":
-    case "submit_plan":
-      return "list";
-    default:
-      return "wrench";
-  }
-}
-
-function ToolGlyph({ name }: { name: string }) {
-  return <Glyph className="icon tool-card__glyph">{TOOL_GLYPHS[glyphKind(name)]}</Glyph>;
-}
-
 function AgentIcon() {
   return (
     <Glyph>
@@ -599,15 +533,6 @@ function CopyIcon() {
       <path d="M3.2 10.6V4.4c0-.66.54-1.2 1.2-1.2h6.2" />
     </svg>
   );
-}
-
-function badgeKind(name: string): "search" | "term" | "code" | "web" | "agent" | "plain" {
-  if (["read", "glob", "grep", "tool_search"].includes(name)) return "search";
-  if (["shell", "background_run", "background_output", "run_code"].includes(name)) return "term";
-  if (["edit", "write", "multi_edit", "apply_patch"].includes(name)) return "code";
-  if (["web_fetch", "web_search"].includes(name) || name.startsWith("mcp__")) return "web";
-  if (["task", "task_output", "task_list", "task_cancel"].includes(name)) return "agent";
-  return "plain";
 }
 
 function WebOutput({ text }: { text: string }) {

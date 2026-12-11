@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
-import { Spinner, ToolBody, describeToolCounts, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
+import { Spinner, ToolBody, ToolStatusMark, describeToolCounts, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
 
 const AUTO_FOLD_MS = 7000;
 
@@ -48,7 +48,7 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
         title={calls.map((call) => call.name).join(", ")}
         onClick={() => setFolded(false)}
       >
-        <StepMarker status={failed ? "error" : "done"} />
+        <ToolStatusMark status={failed ? "error" : "done"} />
         <span className="step-fold__count">{describeToolCounts(calls)}</span>
         <span className="step-fold__hint">{failed ? "finished with errors" : "finished"}</span>
         {totalMs > 0 && <time className="step-fold__time">{formatDuration(totalMs)}</time>}
@@ -96,7 +96,7 @@ function Step({ call, open, onToggle }: { call: UiToolCall; open: boolean; onTog
       data-call-id={call.callId}
     >
       <button type="button" className="step__row" aria-expanded={open} onClick={onToggle}>
-        <StepMarker status={call.status} />
+        <ToolStatusMark status={call.status} />
         <span className="step__main">
           <code className="step__tool">{call.name}</code>
           {target && <span className="step__note">{target}</span>}
@@ -168,22 +168,6 @@ function useTicker(active: boolean): number {
     return () => window.clearInterval(timer);
   }, [active]);
   return now;
-}
-
-function StepMarker({ status }: { status: UiToolCall["status"] }) {
-  if (status === "running") return <Spinner />;
-  if (status === "error") {
-    return (
-      <span className="node node--error">
-        <XIcon />
-      </span>
-    );
-  }
-  return (
-    <span className="node">
-      <CheckIcon />
-    </span>
-  );
 }
 
 function CheckIcon() {
