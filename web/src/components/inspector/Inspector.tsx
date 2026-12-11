@@ -74,7 +74,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const changesRef = useRef<HTMLElement>(null);
 
   const sessionId = view.activeSessionId ?? projection?.id ?? "";
-  const shortId = sessionId ? sessionId.slice(0, 8) : "new";
+  const title = view.detail?.summary.title ?? projection?.title ?? "New session";
   const startedAt = projection?.startedAt;
   const stoppedAt = projection?.endedAt ?? now;
   const elapsedMs = startedAt !== undefined ? Math.max(0, (running ? now : stoppedAt) - startedAt) : 0;
@@ -200,8 +200,8 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
       <div className={`drawer-backdrop${open ? " is-open" : ""}`} onClick={onClose} aria-hidden="true" />
       <aside className={`inspector${open ? " is-open" : ""}`} aria-label="Run inspector">
         <header className="inspector__head">
-          <h2 className="inspector__title">
-            Run <span className="run-id">{shortId}</span>
+          <h2 className="inspector__title truncate" title={sessionId}>
+            {title}
           </h2>
           <span className={`run-status run-status--${status}`}>
             {running ? (
@@ -215,7 +215,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
               </span>
             )}
             <b>{STATUS_LABELS[status]}</b>
-            <time>{formatClock(elapsedMs)}</time>
+            {running && <time>{formatClock(elapsedMs)}</time>}
             <button
               className="run-status__btn"
               onClick={() => actions.interrupt()}

@@ -339,6 +339,8 @@
 
 .message__avatar {
   margin-top: 1px;
+  background: none;
+  box-shadow: none;
 }
 
 .message__meta {
@@ -1132,6 +1134,15 @@
   cursor: not-allowed;
   filter: none;
   transform: none;
+}
+
+.send.is-stop {
+  background: var(--danger);
+  box-shadow: 0 1px 2px rgba(226, 89, 80, 0.35);
+}
+
+.send.is-stop:hover {
+  background: var(--danger-ink);
 }
 
 @media (max-width: 740px) {

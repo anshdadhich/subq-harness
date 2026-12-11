@@ -281,7 +281,7 @@ function renderOutput(kind: ToolKind, call: UiToolCall, output: string): ReactNo
     case "shell":
       return <ShellOutput call={call} text={output} />;
     case "edit":
-      return <EditOutput call={call} text={output} />;
+      return call.name === "write" ? <WriteOutput call={call} text={output} /> : <EditOutput call={call} text={output} />;
     case "task":
       return <TaskOutput call={call} />;
     case "web":
@@ -392,6 +392,22 @@ function EditOutput({ call, text }: { call: UiToolCall; text: string }) {
     <div className="tool-edit">
       {summary && <div className="tool-summary">{summary}</div>}
       {diff.length > 0 ? <DiffBlock diff={diff.join("\n")} path={path} maxLines={60} /> : <Clamp text={text} maxLines={24} />}
+    </div>
+  );
+}
+
+function WriteOutput({ call, text }: { call: UiToolCall; text: string }) {
+  const path = inputString(call.input, "path");
+  const content = inputString(call.input, "content");
+  const rows = content ? content.split("\n") : [];
+  return (
+    <div className="tool-edit">
+      <div className="tool-summary">{text}</div>
+      {rows.length > 0 ? (
+        <DiffBlock diff={rows.map((line) => `+${line}`).join("\n")} path={path} maxLines={60} />
+      ) : (
+        <Clamp text={text} maxLines={24} />
+      )}
     </div>
   );
 }

@@ -13,7 +13,7 @@ export interface AutonomySliderProps {
 export default function AutonomySlider({ value, onChange }: AutonomySliderProps) {
   const index = Math.max(0, ACCESS_LEVELS.findIndex((level) => level.id === value));
   const [draft, setDraft] = useState(index);
-  const trackRef = useRef<HTMLSpanElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const emitted = useRef(index);
 
@@ -74,18 +74,21 @@ export default function AutonomySlider({ value, onChange }: AutonomySliderProps)
   };
 
   const level = ACCESS_LEVELS[draft] ?? ACCESS_LEVELS[0];
-  const label = level?.label ?? "Ask";
+  const label = level?.label ?? "Ask first";
   const percent = (draft / LAST_LEVEL) * 100;
 
   return (
-    <div className="inspector-row autonomy">
-      <span className="inspector-row__label">Autonomy</span>
+    <div className="autonomy">
+      <div className="eff-head">
+        <span className="eff-title">Autonomy</span>
+        <span className="autonomy__value">{label}</span>
+      </div>
       <div
-        className="autonomy__slider"
+        ref={trackRef}
+        className="eff-track"
         role="slider"
         tabIndex={0}
         aria-label="Autonomy"
-        aria-orientation="horizontal"
         aria-valuemin={0}
         aria-valuemax={LAST_LEVEL}
         aria-valuenow={draft}
@@ -97,20 +100,26 @@ export default function AutonomySlider({ value, onChange }: AutonomySliderProps)
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        <span ref={trackRef} className="autonomy__track" aria-hidden="true">
-          <span className="autonomy__fill" style={{ width: `${percent}%` }} />
-          {ACCESS_LEVELS.map((entry, stop) => (
-            <span
-              key={entry.id}
-              className={`autonomy__stop${stop <= draft ? " is-filled" : ""}`}
-              style={{ left: `${(stop / LAST_LEVEL) * 100}%` }}
-              title={entry.hint}
-            />
+        <div className="eff-fill" style={{ width: `${percent}%` }} />
+        <div className="eff-detents" aria-hidden="true">
+          {ACCESS_LEVELS.map((entry) => (
+            <i key={entry.id} />
           ))}
-          <span className="autonomy__thumb" style={{ left: `${percent}%` }} />
-        </span>
+        </div>
       </div>
-      <span className="autonomy__value">{label}</span>
+      <div className="eff-labels">
+        {ACCESS_LEVELS.map((entry, stop) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={`eff-lbl${stop === draft ? " is-active" : ""}`}
+            title={entry.hint}
+            onClick={() => emit(stop)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

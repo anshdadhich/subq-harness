@@ -51,6 +51,16 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
         const position = queuedIds.indexOf(item.id);
         return (
           <div className="chat__queue-chip" key={item.id}>
+            <button
+              type="button"
+              className="chat__queue-steer"
+              aria-label={`Steer queued message: ${item.text}`}
+              title="Stop the current step and send this now"
+              disabled={!running}
+              onClick={() => steer(item.id)}
+            >
+              Steer
+            </button>
             <span className="chat__queue-text truncate" title={item.text}>
               {item.text}
             </span>
@@ -77,16 +87,6 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
                 onClick={() => move(item.id, 1)}
               >
                 <svg className="icon" aria-hidden="true"><use href="#i-right" /></svg>
-              </button>
-              <button
-                type="button"
-                className="chat__queue-steer"
-                aria-label={`Steer queued message: ${item.text}`}
-                title="Stop the current step and send this now"
-                disabled={!running}
-                onClick={() => steer(item.id)}
-              >
-                Steer
               </button>
               <button
                 type="button"

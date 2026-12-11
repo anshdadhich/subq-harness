@@ -139,6 +139,7 @@ const SYMBOL_CORNERS = [
 ] as const;
 
 const SYMBOL_FILLS = ["#fee235", "#ea5324", "#3f7d3c", "#2f499e"];
+const SYMBOL_SWAP_MS = 140;
 
 export function AgentAvatar({ working = false }: { working?: boolean }) {
   return (
@@ -165,15 +166,30 @@ function AnimatedSymbol() {
         next[second] = swap;
         return next;
       });
-    }, 220);
+    }, SYMBOL_SWAP_MS);
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <svg className="brand-hero" viewBox="84.81 85.57 429.39 429.4" width={18} height={18} aria-hidden="true">
-      <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888" />
-      {SYMBOL_CORNERS.map((corner, index) => (
-        <rect key={`${corner.x}-${corner.y}`} x={corner.x} y={corner.y} width="143.13" height="143.13" fill={fills[index]} />
-      ))}
+    <svg className="brand-hero" viewBox="84.81 85.57 429.39 429.4" width={16} height={16} aria-hidden="true">
+      <defs>
+        <filter id="subq-hero-grain" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" stitchTiles="stitch" result="noise" />
+          <feColorMatrix in="noise" type="saturate" values="0" result="mono" />
+          <feComponentTransfer in="mono" result="grain">
+            <feFuncA type="linear" slope="0.28" />
+          </feComponentTransfer>
+          <feMerge>
+            <feMergeNode in="SourceGraphic" />
+            <feMergeNode in="grain" />
+          </feMerge>
+        </filter>
+      </defs>
+      <g filter="url(#subq-hero-grain)">
+        <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888" />
+        {SYMBOL_CORNERS.map((corner, index) => (
+          <rect key={`${corner.x}-${corner.y}`} x={corner.x} y={corner.y} width="143.13" height="143.13" fill={fills[index]} />
+        ))}
+      </g>
     </svg>
   );
 }
