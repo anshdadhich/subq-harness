@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type mermaid from "mermaid";
+import { CopyButton } from "./ToolCard";
 
 type MermaidApi = typeof mermaid;
 
@@ -51,6 +52,8 @@ export function MermaidBlock({ code }: { code: string }) {
       <div className="code md-codeblock">
         <div className="code__head">
           <span>mermaid</span>
+          <span className="grow" />
+          <CopyButton text={code} label="Copy diagram" />
         </div>
         <pre className="code__body">
           <code>{code}</code>
@@ -67,5 +70,13 @@ export function MermaidBlock({ code }: { code: string }) {
     );
   }
 
-  return <div className="md-mermaid" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <div className="md-mermaid">
+      <div className="md-mermaid__bar">
+        <span>mermaid</span>
+        <CopyButton text={code} label="Copy diagram" />
+      </div>
+      <div className="md-mermaid__body" dangerouslySetInnerHTML={{ __html: svg }} />
+    </div>
+  );
 }
