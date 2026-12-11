@@ -426,7 +426,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         return;
       }
     }
-    if (slashMenu.length > 0 && panel === null) {
+    if (slashMenu.length > 0 && panel === null && !mention) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const delta = event.key === "ArrowDown" ? 1 : -1;
@@ -506,7 +506,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           onKeyDown={onKeyDown}
         />
 
-        {slashMenu.length > 0 && panel === null ? (
+        {slashMenu.length > 0 && panel === null && !mention ? (
           <div className="composer__slash" role="listbox" aria-label="Skills">
             {slashMenu.map((skill, index) => (
               <button

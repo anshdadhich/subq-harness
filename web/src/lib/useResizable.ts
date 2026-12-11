@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 export interface ResizableOptions {
   key: string;
@@ -8,6 +8,7 @@ export interface ResizableOptions {
   max: number;
   invert?: boolean;
   cssVar?: string;
+  targetRef?: RefObject<HTMLElement | null>;
 }
 
 export interface ResizableHandle {
@@ -19,7 +20,15 @@ export interface ResizableHandle {
 
 const STORAGE_PREFIX = "subq:panel:";
 
-export function useResizable({ key, initial, min, max, invert = false, cssVar }: ResizableOptions): ResizableHandle {
+export function useResizable({
+  key,
+  initial,
+  min,
+  max,
+  invert = false,
+  cssVar,
+  targetRef,
+}: ResizableOptions): ResizableHandle {
   const [size, setSize] = useState<number>(() => {
     try {
       const stored = Number(window.localStorage.getItem(STORAGE_PREFIX + key));
@@ -32,37 +41,60 @@ export function useResizable({ key, initial, min, max, invert = false, cssVar }:
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startSize: number } | null>(null);
   const sizeRef = useRef(size);
+  const pendingRef = useRef<number | undefined>(undefined);
+  const frameRef = useRef<number | undefined>(undefined);
+
+  const applyWidth = useCallback(
+    (value: number) => {
+      const target = targetRef?.current;
+      if (!target || !cssVar) return;
+      target.style.setProperty(cssVar, `${value}px`);
+    },
+    [cssVar, targetRef],
+  );
 
   useEffect(() => {
     sizeRef.current = size;
-    if (cssVar) document.documentElement.style.setProperty(cssVar, `${size}px`);
-  }, [size, cssVar]);
+    applyWidth(size);
+  }, [size, applyWidth]);
 
-  const onPointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragRef.current = { startX: event.clientX, startSize: sizeRef.current };
-      setDragging(true);
-    },
-    [],
-  );
+  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { startX: event.clientX, startSize: sizeRef.current };
+    setDragging(true);
+  }, []);
 
   useEffect(() => {
     if (!dragging) return;
     const clamp = (value: number): number => Math.min(max, Math.max(min, value));
+    const flush = (): void => {
+      frameRef.current = undefined;
+      const pending = pendingRef.current;
+      pendingRef.current = undefined;
+      if (pending !== undefined) applyWidth(pending);
+    };
     const onMove = (event: PointerEvent): void => {
       const drag = dragRef.current;
       if (!drag) return;
       const delta = event.clientX - drag.startX;
       const next = clamp(drag.startSize + (invert ? -delta : delta));
       sizeRef.current = next;
-      if (cssVar) document.documentElement.style.setProperty(cssVar, `${next}px`);
-      else setSize(next);
+      if (cssVar) {
+        pendingRef.current = next;
+        if (frameRef.current === undefined) frameRef.current = requestAnimationFrame(flush);
+      } else {
+        setSize(next);
+      }
     };
     const onUp = (): void => {
       dragRef.current = null;
+      if (frameRef.current !== undefined) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = undefined;
+      }
+      flush();
       setDragging(false);
       setSize(sizeRef.current);
     };
@@ -75,8 +107,12 @@ export function useResizable({ key, initial, min, max, invert = false, cssVar }:
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       document.body.classList.remove("is-resizing");
+      if (frameRef.current !== undefined) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = undefined;
+      }
     };
-  }, [dragging, invert, min, max, cssVar]);
+  }, [dragging, invert, min, max, cssVar, applyWidth]);
 
   useEffect(() => {
     try {

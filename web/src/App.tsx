@@ -47,8 +47,10 @@ export default function App() {
     narrow,
   } = useApp();
 
-  const left = useResizable({ key: "left", initial: 268, min: 200, max: 420, cssVar: "--left-w" });
-  const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true, cssVar: "--right-w" });
+  const leftSlotRef = useRef<HTMLDivElement | null>(null);
+  const rightSlotRef = useRef<HTMLDivElement | null>(null);
+  const left = useResizable({ key: "left", initial: 268, min: 200, max: 420, cssVar: "--left-w", targetRef: leftSlotRef });
+  const right = useResizable({ key: "right", initial: 332, min: 272, max: 560, invert: true, cssVar: "--right-w", targetRef: rightSlotRef });
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
@@ -192,7 +194,7 @@ export default function App() {
           ) : null}
         </AnimatePresence>
       ) : (
-        <div className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? "var(--left-w, 268px)" : 0 }}>
+        <div ref={leftSlotRef} className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? "var(--left-w, 268px)" : 0 }}>
           <div className="left-slot__inner" style={{ width: "var(--left-w, 268px)" }}>
             {sidebar}
           </div>
@@ -413,6 +415,7 @@ export default function App() {
               onDoubleClick={right.reset}
             />
             <div
+              ref={rightSlotRef}
               className={`right-slot${inspectorOpen ? " is-open" : ""}`}
               style={{ width: inspectorOpen ? "var(--right-w, 332px)" : 0 }}
             >
