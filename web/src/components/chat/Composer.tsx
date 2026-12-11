@@ -3,7 +3,7 @@ import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } fr
 import { createPortal } from "react-dom";
 import type { Attachment, MemoryEntry, ModelInfo, ProviderModelInfo, UpdateModelInput } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
-import { addModel, getModelCatalog, listProviders, updateModel } from "../../lib/api";
+import { addModel, getModelCatalog, listProviders, searchFiles, updateModel } from "../../lib/api";
 import { ACCESS_LEVELS } from "../../lib/access";
 import { QueueDock } from "./QueueDock";
 import "../../styles/composer.css";
@@ -56,6 +56,9 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [modelQuery, setModelQuery] = useState("");
   const [modelTab, setModelTab] = useState<"all" | "savant" | "snap">("all");
   const [slashIndex, setSlashIndex] = useState(0);
+  const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionFiles, setMentionFiles] = useState<string[]>([]);
   const [catalog, setCatalog] = useState<ModelInfo[]>([]);
   const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const [accessPop, setAccessPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
@@ -135,7 +138,45 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     updateDraft(`Use the skill "${name}" for this task. `);
     textareaRef.current?.focus();
   };
+  const updateMention = (value: string): void => {
+    const element = textareaRef.current;
+    const caret = element?.selectionStart ?? value.length;
+    const before = value.slice(0, caret);
+    const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    if (!match) {
+      setMention(null);
+      return;
+    }
+    const query = match[1] ?? "";
+    setMention({ query, start: before.length - query.length - 1 });
+  };
+  const pickMention = (file: string): void => {
+    if (!mention) return;
+    const before = draftValue.slice(0, mention.start);
+    const after = draftValue.slice(mention.start + mention.query.length + 1);
+    updateDraft(`${before}@${file} ${after}`);
+    setMention(null);
+    textareaRef.current?.focus();
+  };
   useEffect(() => setSlashIndex(0), [slashQuery]);
+  useEffect(() => {
+    if (!mention) {
+      setMentionFiles([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchFiles(mention.query).then((result) => {
+        if (cancelled || !result.ok || !result.data) return;
+        setMentionFiles(result.data);
+        setMentionIndex(0);
+      });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mention]);
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
   const effortLevel = effortIndex >= 0 ? EFFORT_LEVELS[effortIndex] : undefined;
   const effortPct = effortIndex < 0 ? 0 : (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
@@ -366,6 +407,25 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && mentionFiles.length > 0) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        setMentionIndex((index) => (index + delta + mentionFiles.length) % mentionFiles.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        const file = mentionFiles[mentionIndex];
+        if (file) pickMention(file);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
     if (slashMenu.length > 0 && panel === null) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -439,7 +499,10 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           placeholder={placeholder}
           aria-label="Message the agent"
           disabled={locked}
-          onChange={(event) => updateDraft(event.target.value)}
+          onChange={(event) => {
+            updateDraft(event.target.value);
+            updateMention(event.target.value);
+          }}
           onKeyDown={onKeyDown}
         />
 
@@ -460,6 +523,31 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 </svg>
                 <span className="composer__slash-name">{skill.name}</span>
                 <span className="composer__slash-desc truncate">{skill.description}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {mention && mentionFiles.length > 0 ? (
+          <div className="composer__slash composer__mention" role="listbox" aria-label="Files">
+            {mentionFiles.map((file, index) => (
+              <button
+                key={file}
+                type="button"
+                role="option"
+                aria-selected={index === mentionIndex}
+                className={`composer__slash-item${index === mentionIndex ? " is-active" : ""}`}
+                onMouseEnter={() => setMentionIndex(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pickMention(file);
+                }}
+              >
+                <svg className="icon icon--sm" aria-hidden="true">
+                  <use href="#i-file" />
+                </svg>
+                <span className="composer__slash-name">{file.split("/").pop()}</span>
+                <span className="composer__slash-desc truncate">{file}</span>
               </button>
             ))}
           </div>

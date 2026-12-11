@@ -75,6 +75,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onToggleSidebar = (): void => setSidebarOpen((open) => !open);
+    window.addEventListener("subq:toggle-sidebar", onToggleSidebar);
+    return () => window.removeEventListener("subq:toggle-sidebar", onToggleSidebar);
+  }, []);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem("subq:sidebar", sidebarOpen ? "open" : "closed");
     } catch {
@@ -196,16 +202,11 @@ export default function App() {
           ) : null}
         </AnimatePresence>
       ) : (
-        <motion.div
-          className="left-slot"
-          initial={false}
-          animate={{ width: sidebarOpen ? left.size : 0, opacity: sidebarOpen ? 1 : 0 }}
-          transition={{ type: "spring", stiffness: 700, damping: 45, mass: 0.6 }}
-        >
+        <div className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? left.size : 0 }}>
           <div className="left-slot__inner" style={{ width: left.size }}>
             {sidebar}
           </div>
-        </motion.div>
+        </div>
       )}
 
       <div
@@ -421,16 +422,14 @@ export default function App() {
               onPointerDown={right.onPointerDown}
               onDoubleClick={right.reset}
             />
-            <motion.div
-              className="right-slot"
-              initial={false}
-              animate={{ width: inspectorOpen ? right.size : 0, opacity: inspectorOpen ? 1 : 0 }}
-              transition={{ type: "spring", stiffness: 700, damping: 45, mass: 0.6 }}
+            <div
+              className={`right-slot${inspectorOpen ? " is-open" : ""}`}
+              style={{ width: inspectorOpen ? right.size : 0 }}
             >
               <div className="right-slot__inner" style={{ width: right.size }}>
                 {inspector}
               </div>
-            </motion.div>
+            </div>
           </>
         )}
       </main>

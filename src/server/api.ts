@@ -66,6 +66,7 @@ export interface HarnessApi {
   removeMemory(id: string): boolean;
   listModels(): Promise<string[]>;
   listModelCatalog(): Promise<ModelInfo[]>;
+  searchFiles(query: string): Promise<string[]>;
   listProviders(): ProviderModelInfo[];
   addModel(input: AddModelInput): Promise<{ model: string; effortSupported: boolean }>;
   updateModel(model: string, patch: UpdateModelInput): Promise<{ model: string; effortSupported: boolean }>;

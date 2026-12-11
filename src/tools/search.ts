@@ -200,6 +200,27 @@ async function* targetEntries(
   yield* walkDirectory(target.root, target.root, signal, keepIgnoredDirectory);
 }
 
+export async function findFiles(root: string, query: string, limit = 20): Promise<string[]> {
+  const needle = query.trim().toLowerCase();
+  const controller = new AbortController();
+  const matches: Array<{ relative: string; score: number }> = [];
+  let visited = 0;
+  for await (const entry of walkDirectory(root, root, controller.signal, () => false)) {
+    visited += 1;
+    if (visited > 4000) break;
+    const lower = entry.relative.toLowerCase();
+    const baseIndex = basename(lower).indexOf(needle);
+    const pathIndex = lower.indexOf(needle);
+    if (needle && pathIndex === -1) continue;
+    matches.push({ relative: entry.relative, score: baseIndex === -1 ? 1000 + pathIndex : baseIndex });
+    if (matches.length >= limit * 10) break;
+  }
+  return matches
+    .sort((a, b) => a.score - b.score || a.relative.localeCompare(b.relative))
+    .slice(0, limit)
+    .map((match) => match.relative);
+}
+
 function errnoCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
   return String((error as { code: unknown }).code);

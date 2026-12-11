@@ -16,7 +16,7 @@ import { RoutingProvider, normalizeBaseUrl } from "./llm/routing.js";
 import type { ChatRequest, LlmProvider } from "./llm/types.js";
 import { ToolRegistry } from "./tools/types.js";
 import { fsTools } from "./tools/fs.js";
-import { globTool, grepTool } from "./tools/search.js";
+import { globTool, grepTool, findFiles } from "./tools/search.js";
 import { shellTool } from "./tools/shell.js";
 import { webTools } from "./tools/web.js";
 import { mcpTools, mcpToolDefinitions } from "./tools/mcp.js";
@@ -510,6 +510,10 @@ export class HarnessRuntime implements HarnessApi {
 
   removeMemory(id: string): boolean {
     return this.memory.remove(id);
+  }
+
+  async searchFiles(query: string): Promise<string[]> {
+    return findFiles(this.cwd, query, 20);
   }
 
   async listModels(): Promise<string[]> {

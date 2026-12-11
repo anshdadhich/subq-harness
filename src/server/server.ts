@@ -184,6 +184,12 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.get("/api/files", async (ctx) => {
+      const query = ctx.url.searchParams.get("q") ?? "";
+      sendJson(ctx.res, 200, { files: await api.searchFiles(query) });
+      return true;
+    });
+
     this.router.get("/api/sessions/:id", (ctx) => {
       const detail = api.sessionDetail(id(ctx));
       if (!detail) throw new HttpError(404, "Session not found");

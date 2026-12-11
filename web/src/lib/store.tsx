@@ -335,6 +335,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setInspectorOpen((prev) => !prev);
         return;
       }
+      if (mod && !event.altKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("subq:toggle-sidebar"));
+        return;
+      }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         window.dispatchEvent(new CustomEvent("subq:new-project"));
