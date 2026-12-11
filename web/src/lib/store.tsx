@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { projectSession, type SessionProjection } from "@harness/core/projection";
+import { ProjectionAccumulator, type SessionProjection } from "@harness/core/projection";
 import type { SendMessageInput, UpdateSessionInput } from "@harness/protocol";
 import * as api from "./api";
 import type {
@@ -100,6 +100,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const lastSeqRef = useRef(0);
   const streamCloseRef = useRef<(() => void) | undefined>(undefined);
   const frameRef = useRef<number | undefined>(undefined);
+  const projectionRef = useRef<ProjectionAccumulator | undefined>(undefined);
+  const projectedIndexRef = useRef(0);
   const liveFrameRef = useRef<number | undefined>(undefined);
   const liveTextRef = useRef("");
   const liveReasoningRef = useRef("");
@@ -122,7 +124,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const applyProjection = useCallback((): void => {
     frameRef.current = undefined;
-    const projection = projectSession(eventsRef.current);
+    const accumulator = projectionRef.current ?? (projectionRef.current = new ProjectionAccumulator());
+    while (projectedIndexRef.current < eventsRef.current.length) {
+      const event = eventsRef.current[projectedIndexRef.current];
+      if (!event) break;
+      accumulator.push(event);
+      projectedIndexRef.current += 1;
+    }
+    const projection = accumulator.snapshot();
     setState((prev) => ({
       ...prev,
       projection,
@@ -233,6 +242,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearLive();
       eventsRef.current = [];
       lastSeqRef.current = 0;
+      projectionRef.current = undefined;
+      projectedIndexRef.current = 0;
       patch({
         activeSessionId: id,
         detail: undefined,
@@ -257,9 +268,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       eventsRef.current = eventsResult.data;
       lastSeqRef.current = eventsRef.current.reduce((max, event) => Math.max(max, event.seq), 0);
+      const accumulator = new ProjectionAccumulator();
+      for (const event of eventsRef.current) accumulator.push(event);
+      projectionRef.current = accumulator;
+      projectedIndexRef.current = eventsRef.current.length;
       patch({
         detail: detailResult.data,
-        projection: projectSession(eventsRef.current),
+        projection: accumulator.snapshot(),
         queue: detailResult.data.queue,
         error: undefined,
       });

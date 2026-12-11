@@ -62,22 +62,11 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const status = projection?.status ?? "idle";
   const running = status === "running";
 
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-
   const changesRef = useRef<HTMLElement>(null);
 
   const sessionId = view.activeSessionId ?? projection?.id ?? "";
   const title = view.detail?.summary.title ?? projection?.title ?? "New session";
   const startedAt = projection?.startedAt;
-  const stoppedAt = projection?.endedAt ?? now;
-  const elapsedMs = startedAt !== undefined ? Math.max(0, (running ? now : stoppedAt) - startedAt) : 0;
 
   const files = projection?.files ?? [];
   const messages = projection?.messages ?? [];
@@ -255,7 +244,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
               </span>
             )}
             <b>{STATUS_LABELS[status]}</b>
-            {running && <time>{formatClock(elapsedMs)}</time>}
+            {running && startedAt !== undefined && <RunClock startedAt={startedAt} />}
             <button
               className="run-status__btn"
               onClick={() => actions.interrupt()}
@@ -582,6 +571,15 @@ function ContextBlock({ context, workspaceMax }: { context?: ContextSnapshotView
       </div>
     </div>
   );
+}
+
+function RunClock({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <time>{formatClock(Math.max(0, now - startedAt))}</time>;
 }
 
 function StepCheckIcon() {

@@ -126,7 +126,7 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
     apiKey,
     contextWindow,
     maxOutputTokens,
-    compactionTrigger: clamp(numberOr(merged.SUBQ_COMPACTION_TRIGGER, raw.compactionTrigger, 0.6), 0.2, 0.95),
+    compactionTrigger: clamp(numberOr(merged.SUBQ_COMPACTION_TRIGGER, raw.compactionTrigger, 0.8), 0.2, 0.95),
     permission: (merged.SUBQ_PERMISSION as PermissionMode | undefined) ?? raw.permission ?? "auto",
     autonomy: (Number(merged.SUBQ_AUTONOMY ?? raw.autonomy ?? 2) as AutonomyLevel),
     maxSteps: numberOr(merged.SUBQ_MAX_STEPS, raw.maxSteps, 80),

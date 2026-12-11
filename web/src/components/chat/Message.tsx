@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import { StepList } from "./StepList";
@@ -219,10 +219,10 @@ type Block =
   | { kind: "mermaid"; code: string }
   | { kind: "rule" };
 
-export function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const blocks = parseBlocks(text);
   return <div className="md">{blocks.map((block, index) => renderBlock(block, index))}</div>;
-}
+});
 
 function parseBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");

@@ -125,41 +125,55 @@ export interface SessionProjection {
   notices: { seq: number; ts: number; text: string; level: string }[];
 }
 
-export function projectSession(events: readonly SessionEvent[]): SessionProjection {
-  const projection: SessionProjection = {
-    id: "",
-    title: "New session",
-    model: "",
-    mode: "build",
-    permission: "ask",
-    autonomy: 2,
-    cwd: "",
-    status: "idle",
-    messages: [],
-    traces: [],
-    steps: [],
-    files: [],
-    todos: [],
-    usage: emptyUsage(),
-    approvals: [],
-    subagents: [],
-    jobs: [],
-    turnCount: 0,
-    stepCount: 0,
-    lastSeq: 0,
-    notices: [],
-  };
+export class ProjectionAccumulator {
+  readonly projection: SessionProjection;
 
-  const calls = new Map<string, UiToolCall>();
-  const messageByCall = new Map<string, UiMessage>();
-  const stepByMessage = new Map<string, StepSummary>();
-  const fileMap = new Map<string, FileSummary>();
-  const jobMap = new Map<string, JobView>();
-  const subagentMap = new Map<string, SubagentView>();
-  let openTurn = false;
-  let stepIndex = 0;
+  private readonly calls = new Map<string, UiToolCall>();
+  private readonly messageByCall = new Map<string, UiMessage>();
+  private readonly stepByMessage = new Map<string, StepSummary>();
+  private readonly fileMap = new Map<string, FileSummary>();
+  private readonly jobMap = new Map<string, JobView>();
+  private readonly subagentMap = new Map<string, SubagentView>();
+  private openTurn = false;
+  private stepIndex = 0;
 
-  for (const event of events) {
+  constructor() {
+    this.projection = {
+      id: "",
+      title: "New session",
+      model: "",
+      mode: "build",
+      permission: "ask",
+      autonomy: 2,
+      cwd: "",
+      status: "idle",
+      messages: [],
+      traces: [],
+      steps: [],
+      files: [],
+      todos: [],
+      usage: emptyUsage(),
+      approvals: [],
+      subagents: [],
+      jobs: [],
+      turnCount: 0,
+      stepCount: 0,
+      lastSeq: 0,
+      notices: [],
+    };
+  }
+
+  push(event: SessionEvent): void {
+    const projection = this.projection;
+    const calls = this.calls;
+    const messageByCall = this.messageByCall;
+    const stepByMessage = this.stepByMessage;
+    const fileMap = this.fileMap;
+    const jobMap = this.jobMap;
+    const subagentMap = this.subagentMap;
+    let openTurn = this.openTurn;
+    let stepIndex = this.stepIndex;
+
     projection.lastSeq = Math.max(projection.lastSeq, event.seq);
     switch (event.type) {
       case "session/created":
@@ -398,25 +412,37 @@ export function projectSession(events: readonly SessionEvent[]): SessionProjecti
       default:
         break;
     }
+
+    this.openTurn = openTurn;
+    this.stepIndex = stepIndex;
   }
 
-  projection.files = [...fileMap.values()];
-  projection.jobs = [...jobMap.values()];
-  projection.subagents = [...subagentMap.values()];
-  projection.status = projection.approvals.length > 0
-    ? "waiting"
-    : openTurn
-      ? "running"
-      : projection.error
-        ? "error"
-        : "idle";
-  if (openTurn) {
-    const lastStep = projection.steps[projection.steps.length - 1];
-    if (lastStep && lastStep.status === "running") lastStep.status = "running";
-  } else {
-    for (const step of projection.steps) if (step.status === "running") step.status = "done";
+  snapshot(): SessionProjection {
+    const projection = this.projection;
+    projection.files = [...this.fileMap.values()];
+    projection.jobs = [...this.jobMap.values()];
+    projection.subagents = [...this.subagentMap.values()];
+    projection.status = projection.approvals.length > 0
+      ? "waiting"
+      : this.openTurn
+        ? "running"
+        : projection.error
+          ? "error"
+          : "idle";
+    if (this.openTurn) {
+      const lastStep = projection.steps[projection.steps.length - 1];
+      if (lastStep && lastStep.status === "running") lastStep.status = "running";
+    } else {
+      for (const step of projection.steps) if (step.status === "running") step.status = "done";
+    }
+    return projection;
   }
-  return projection;
+}
+
+export function projectSession(events: readonly SessionEvent[]): SessionProjection {
+  const accumulator = new ProjectionAccumulator();
+  for (const event of events) accumulator.push(event);
+  return accumulator.snapshot();
 }
 
 export interface ModelEntry {
