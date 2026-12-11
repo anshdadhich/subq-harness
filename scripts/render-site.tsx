@@ -149,7 +149,7 @@ const view: AppView = {
     permission: "auto",
     autonomy: 2,
     cwd,
-    status: "idle",
+    status: "waiting",
     messages: [
       {
         id: "evt_demo01",
@@ -239,6 +239,7 @@ const view: AppView = {
     files: [
       { path: "src/middleware/rateLimit.ts", kind: "add", additions: 9, deletions: 0, touches: 2 },
       { path: "src/routes/invites.ts", kind: "modify", additions: 4, deletions: 1, touches: 1 },
+      { path: "tests/invites.test.ts", kind: "modify", additions: 12, deletions: 0, touches: 1 },
     ],
     todos: [
       { id: "todo_demo1", content: "Add sliding-window limiter keyed by workspace", status: "completed" },
@@ -246,10 +247,45 @@ const view: AppView = {
       { id: "todo_demo3", content: "Cover the 429 response with a test", status: "in_progress" },
     ],
     usage: { inputTokens: 1_200, cachedTokens: 980, outputTokens: 340, costUsd: 0.02 },
-    approvals: [],
-    questions: [],
-    subagents: [],
-    jobs: [],
+    approvals: [
+      {
+        approvalId: "apr_demo01",
+        callId: "call_demo05",
+        toolName: "shell",
+        summary: "shell npm run migrate -- --dry-run",
+        detail: "npm run migrate -- --dry-run",
+        displayReason: "Touches the database schema",
+        expiresAt: base + 600_000,
+      },
+    ],
+    questions: [
+      {
+        questionId: "q_demo01",
+        callId: "call_demo06",
+        question: "Should the limiter key on workspace or user?",
+        header: "Rate limit key",
+        options: ["Workspace", "User", "IP address"],
+        multiple: false,
+      },
+    ],
+    subagents: [
+      {
+        childSessionId: "ses_demo_child",
+        description: "Scan for other invite endpoints",
+        agentType: "explore",
+        background: true,
+        status: "running",
+      },
+    ],
+    jobs: [
+      {
+        jobId: "job_demo01",
+        command: "npm run dev",
+        cwd,
+        output: "server listening on http://localhost:3000",
+        status: "running",
+      },
+    ],
     context: { systemTokens: 7_100, toolsTokens: 2_900, messagesTokens: 12_400, totalTokens: 22_400, maxTokens: 4_194_304, toolCount: 18 },
     turnCount: 2,
     stepCount: 2,

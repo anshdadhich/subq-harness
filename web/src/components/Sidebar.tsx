@@ -24,7 +24,10 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [projectsMenuOpen, setProjectsMenuOpen] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const initial = view.workspace?.workspace?.path;
+    return initial ? new Set([initial]) : new Set();
+  });
   const [showAll, setShowAll] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("recent");
