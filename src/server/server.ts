@@ -323,6 +323,13 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.post("/api/sessions/:id/questions/:questionId", async (ctx) => {
+      const body = await ctx.body<{ answers?: string[] }>();
+      const answered = api.answerQuestion(id(ctx), ctx.params.questionId ?? "", body.answers ?? []);
+      sendJson(ctx.res, 200, { answered });
+      return true;
+    });
+
     this.router.patch("/api/sessions/:id", async (ctx) => {
       const patch = await ctx.body<UpdateSessionInput>();
       api.updateSession(id(ctx), patch);

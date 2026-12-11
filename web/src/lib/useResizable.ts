@@ -12,8 +12,6 @@ export interface ResizableOptions {
 }
 
 export interface ResizableHandle {
-  size: number;
-  dragging: boolean;
   onPointerDown(event: ReactPointerEvent<HTMLElement>): void;
   reset(): void;
 }
@@ -29,15 +27,7 @@ export function onResizeEnd(listener: () => void): () => void {
   return () => window.removeEventListener("subq:resize-end", listener);
 }
 
-export function useResizable({
-  key,
-  initial,
-  min,
-  max,
-  invert = false,
-  cssVar,
-  targetRef,
-}: ResizableOptions): ResizableHandle {
+export function useResizable({ key, initial, min, max, invert = false, cssVar, targetRef }: ResizableOptions): ResizableHandle {
   const [size, setSize] = useState<number>(() => {
     try {
       const stored = Number(window.localStorage.getItem(STORAGE_PREFIX + key));
@@ -47,11 +37,10 @@ export function useResizable({
     }
     return initial;
   });
-  const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{ startX: number; startSize: number } | null>(null);
   const sizeRef = useRef(size);
   const pendingRef = useRef<number | undefined>(undefined);
   const frameRef = useRef<number | undefined>(undefined);
+  const detachRef = useRef<(() => void) | undefined>(undefined);
 
   const applyWidth = useCallback(
     (value: number) => {
@@ -67,62 +56,60 @@ export function useResizable({
     applyWidth(size);
   }, [size, applyWidth]);
 
-  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { startX: event.clientX, startSize: sizeRef.current };
-    setDragging(true);
-  }, []);
+  useEffect(() => () => detachRef.current?.(), []);
 
-  useEffect(() => {
-    if (!dragging) return;
-    const clamp = (value: number): number => Math.min(max, Math.max(min, value));
-    const flush = (): void => {
-      frameRef.current = undefined;
-      const pending = pendingRef.current;
-      pendingRef.current = undefined;
-      if (pending !== undefined) applyWidth(pending);
-    };
-    const onMove = (event: PointerEvent): void => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const delta = event.clientX - drag.startX;
-      const next = Math.round(clamp(drag.startSize + (invert ? -delta : delta)));
-      sizeRef.current = next;
-      if (cssVar) {
-        pendingRef.current = next;
-        if (frameRef.current === undefined) frameRef.current = requestAnimationFrame(flush);
-      } else {
-        setSize(next);
-      }
-    };
-    const onUp = (): void => {
-      dragRef.current = null;
-      if (frameRef.current !== undefined) {
-        cancelAnimationFrame(frameRef.current);
+  const onPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const startX = event.clientX;
+      const startSize = sizeRef.current;
+      document.body.classList.add("is-resizing");
+      window.dispatchEvent(new CustomEvent("subq:resize-start"));
+
+      const clamp = (value: number): number => Math.min(max, Math.max(min, value));
+      const flush = (): void => {
         frameRef.current = undefined;
-      }
-      flush();
-      setDragging(false);
-      setSize(sizeRef.current);
-      window.dispatchEvent(new CustomEvent("subq:resize-end"));
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    document.body.classList.add("is-resizing");
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      document.body.classList.remove("is-resizing");
-      if (frameRef.current !== undefined) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = undefined;
-      }
-    };
-  }, [dragging, invert, min, max, cssVar, applyWidth]);
+        const pending = pendingRef.current;
+        pendingRef.current = undefined;
+        if (pending !== undefined) applyWidth(pending);
+      };
+      const onMove = (pointerEvent: PointerEvent): void => {
+        const delta = pointerEvent.clientX - startX;
+        const next = Math.round(clamp(startSize + (invert ? -delta : delta)));
+        sizeRef.current = next;
+        if (cssVar) {
+          pendingRef.current = next;
+          if (frameRef.current === undefined) frameRef.current = requestAnimationFrame(flush);
+        } else {
+          setSize(next);
+        }
+      };
+      const detach = (): void => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        document.body.classList.remove("is-resizing");
+        detachRef.current = undefined;
+      };
+      const onUp = (): void => {
+        detach();
+        if (frameRef.current !== undefined) {
+          cancelAnimationFrame(frameRef.current);
+          frameRef.current = undefined;
+        }
+        flush();
+        setSize(sizeRef.current);
+        window.dispatchEvent(new CustomEvent("subq:resize-end"));
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+      detachRef.current = detach;
+    },
+    [invert, min, max, cssVar, applyWidth],
+  );
 
   useEffect(() => {
     try {
@@ -134,5 +121,5 @@ export function useResizable({
 
   const reset = useCallback(() => setSize(initial), [initial]);
 
-  return { size, dragging, onPointerDown, reset };
+  return { onPointerDown, reset };
 }

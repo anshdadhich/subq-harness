@@ -52,6 +52,7 @@ export interface HarnessApi {
     decision: "approved" | "denied",
     scope: "once" | "session" | "always",
   ): boolean;
+  answerQuestion(sessionId: string, questionId: string, answers: string[]): boolean;
   updateSession(id: string, patch: UpdateSessionInput): void;
   forkSession(id: string, seq?: number): Session;
   rewindSession(id: string, seq: number): RewindResult;

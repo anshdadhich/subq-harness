@@ -41,6 +41,7 @@ export interface AppActions {
     decision: "approved" | "denied",
     scope: "once" | "session" | "always",
   ): Promise<boolean>;
+  answerQuestion(questionId: string, answers: string[]): Promise<boolean>;
   newSession(cwd?: string): void;
   selectSession(id: string): void;
   updateSession(patch: UpdateSessionInput): void;

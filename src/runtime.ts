@@ -25,6 +25,7 @@ import { todoWriteTool, TodoStoreImpl } from "./tools/todo.js";
 import { skillTool } from "./tools/skill.js";
 import { memoryTool } from "./tools/memory.js";
 import { submitPlanTool } from "./tools/plan.js";
+import { questionTool } from "./tools/question.js";
 import { ptcTools } from "./tools/run-code.js";
 import { JobManagerImpl } from "./jobs/manager.js";
 import { McpManagerImpl } from "./mcp/manager.js";
@@ -33,6 +34,7 @@ import { MemoryServiceImpl } from "./memory/service.js";
 import { HookRunnerImpl } from "./hooks/runner.js";
 import { PermissionServiceImpl } from "./permissions/service.js";
 import { ruleContent } from "./permissions/service.js";
+import { QuestionServiceImpl } from "./questions/service.js";
 import { PluginHost } from "./plugins/host.js";
 import { SubagentManagerImpl } from "./agent/subagents.js";
 import { SessionRunner } from "./agent/runner.js";
@@ -73,6 +75,7 @@ export class HarnessRuntime implements HarnessApi {
   readonly tools: ToolRegistry;
   readonly services: ToolServices;
   readonly permissions: PermissionServiceImpl;
+  readonly questions: QuestionServiceImpl;
   readonly jobs: JobManagerImpl;
   readonly mcp: McpManagerImpl;
   readonly skills: SkillRegistryImpl;
@@ -104,6 +107,7 @@ export class HarnessRuntime implements HarnessApi {
     this.llm = this.routing;
 
     this.permissions = new PermissionServiceImpl({ config: this.config });
+    this.questions = new QuestionServiceImpl();
     this.plugins = new PluginHost({ cwd: this.cwd, dataDir: this.config.dataDir });
     const pluginConfig = this.plugins.declarativeConfig();
     const mergedHooks = { ...this.config.hooks };
@@ -134,6 +138,7 @@ export class HarnessRuntime implements HarnessApi {
       skillTool,
       memoryTool,
       submitPlanTool,
+      questionTool,
       ...ptcTools,
     ]) {
       this.tools.register(tool);
@@ -151,6 +156,7 @@ export class HarnessRuntime implements HarnessApi {
 
     this.services = {
       permissions: this.permissions,
+      questions: this.questions,
       store: this.store,
       jobs: this.jobs,
       subagents: this.subagents,
@@ -354,6 +360,14 @@ export class HarnessRuntime implements HarnessApi {
     const toolName = request?.data.toolName ?? "";
     const content = call ? ruleContentOf(toolName, call.data.input) : "";
     return this.permissions.resolve(approvalId, { outcome: decision, scope }, toolName, content);
+  }
+
+  answerQuestion(sessionId: string, questionId: string, answers: string[]): boolean {
+    const session = this.openSession(sessionId);
+    if (!session) return false;
+    if (!this.questions.answer(questionId, answers)) return false;
+    session.append("question/answer", { questionId, answers });
+    return true;
   }
 
   updateSession(id: string, patch: UpdateSessionInput): void {

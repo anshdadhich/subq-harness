@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
+import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
 import { prefillComposer } from "./Composer";
 import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
@@ -41,6 +42,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const segments = toSegments(messages);
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
+  const questions = view.projection?.questions ?? [];
   const streamingActive = view.streaming.active;
   const streamingText = view.streaming.text;
   const streamingReasoning = view.streaming.reasoning;
@@ -111,6 +113,7 @@ export function ChatView({ view, actions }: ViewProps) {
     streamingText,
     streamingActive,
     approvals[0]?.approvalId,
+    questions[0]?.questionId,
     running,
   ]);
 
@@ -209,10 +212,13 @@ export function ChatView({ view, actions }: ViewProps) {
               </div>
             )}
 
-            {approvals.length > 0 && (
+            {(approvals.length > 0 || questions.length > 0) && (
               <div className="chat__dock">
                 {approvals.map((approval, index) => (
                   <ApprovalCard key={approval.approvalId} approval={approval} actions={actions} primary={index === 0} />
+                ))}
+                {questions.map((question) => (
+                  <QuestionCard key={question.questionId} question={question} actions={actions} />
                 ))}
               </div>
             )}

@@ -148,6 +148,7 @@ function requestedMode(flags: Record<string, string | boolean>): "build" | "plan
 async function runWeb(cwd: string, overrides: Partial<HarnessConfig>, flags: Record<string, string | boolean>): Promise<number> {
   const runtime = new HarnessRuntime({ cwd, config: overrides });
   runtime.permissions.setApprovalAvailable(true);
+  runtime.questions.setAnswerAvailable(true);
   const port = typeof flags.port === "string" ? Number(flags.port) : runtime.config.web.port;
   const server = new HarnessServer(runtime, {
     port,

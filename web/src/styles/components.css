@@ -19,14 +19,6 @@
   box-shadow: var(--shadow-ink);
 }
 
-.app-shell {
-  height: 100vh;
-  height: 100dvh;
-  display: grid;
-  grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
-  overflow: hidden;
-}
-
 .titlebar {
   position: relative;
   z-index: var(--z-titlebar);
@@ -139,14 +131,6 @@
 
 .drawer-toggle time {
   color: var(--text-2);
-}
-
-.stage {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--inspector-w);
-  min-height: 0;
-  padding: 0 8px 8px;
 }
 
 .sheet {
@@ -1683,6 +1667,8 @@ kbd .icon {
 .message {
   display: flex;
   margin-bottom: 22px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
 }
 
 .message--user {

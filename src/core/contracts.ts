@@ -31,6 +31,23 @@ export interface PermissionService {
   setApprovalAvailable(available: boolean): void;
 }
 
+export interface QuestionRequest {
+  questionId: string;
+  callId: string;
+  question: string;
+  header?: string;
+  options: string[];
+  multiple: boolean;
+  session: Session;
+  signal?: AbortSignal;
+}
+
+export interface QuestionService {
+  request(request: QuestionRequest): Promise<string[] | undefined>;
+  answer(questionId: string, answers: string[]): boolean;
+  setAnswerAvailable(available: boolean): void;
+}
+
 export interface JobInfo {
   id: string;
   command: string;
@@ -138,6 +155,7 @@ export interface HookRunner {
 
 export interface ToolServices {
   permissions: PermissionService;
+  questions: QuestionService;
   store: SessionStore;
   jobs: JobManager;
   subagents: SubagentManager;

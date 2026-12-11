@@ -1,0 +1,87 @@
+import { useState } from "react";
+import type { QuestionView } from "@harness/core/projection";
+import type { AppActions } from "../../lib/contracts";
+
+interface QuestionCardProps {
+  question: QuestionView;
+  actions: AppActions;
+}
+
+export function QuestionCard({ question, actions }: QuestionCardProps) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [custom, setCustom] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const pick = (option: string): void => {
+    if (question.multiple) {
+      setSelected((current) =>
+        current.includes(option) ? current.filter((entry) => entry !== option) : [...current, option],
+      );
+    } else {
+      setSelected([option]);
+    }
+  };
+
+  const answers = custom.trim() ? [custom.trim()] : selected;
+  const canSubmit = answers.length > 0 && !busy && !done;
+
+  const submit = (): void => {
+    if (!canSubmit) return;
+    setBusy(true);
+    void actions.answerQuestion(question.questionId, answers).then((ok) => {
+      setBusy(false);
+      if (ok) setDone(true);
+    });
+  };
+
+  return (
+    <section className={`question${done ? " is-done" : ""}`} aria-label="Question from the agent">
+      <header className="question__head">
+        <span className="question__icon" aria-hidden="true">
+          <svg className="icon" viewBox="0 0 16 16">
+            <path d="M6.1 6.1a1.9 1.9 0 1 1 2.6 1.75c-.5.2-.7.5-.7 1v.3" />
+            <circle cx="8" cy="11.9" r=".6" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <div className="question__title">
+          {question.header && <span className="question__kicker">{question.header}</span>}
+          <b>{question.question}</b>
+        </div>
+      </header>
+      <div className="question__options" role="group" aria-label="Answers">
+        {question.options.map((option) => {
+          const active = selected.includes(option);
+          return (
+            <button
+              key={option}
+              type="button"
+              className={`question__option${active ? " is-selected" : ""}`}
+              aria-pressed={active}
+              disabled={busy || done}
+              onClick={() => pick(option)}
+            >
+              <span className={`question__dot${question.multiple ? " is-square" : ""}`} aria-hidden="true" />
+              {option}
+            </button>
+          );
+        })}
+      </div>
+      <div className="question__custom">
+        <input
+          className="input input--sm input--well"
+          value={custom}
+          placeholder="Or type your own answer"
+          disabled={busy || done}
+          onChange={(event) => setCustom(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") submit();
+          }}
+        />
+        <button type="button" className="btn btn--primary btn--sm" disabled={!canSubmit} onClick={submit}>
+          {done ? "Answered" : busy ? "Sending…" : "Send"}
+        </button>
+      </div>
+    </section>
+  );
+}

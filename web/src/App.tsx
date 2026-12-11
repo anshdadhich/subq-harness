@@ -195,9 +195,7 @@ export default function App() {
         </AnimatePresence>
       ) : (
         <div ref={leftSlotRef} className={`left-slot${sidebarOpen ? " is-open" : ""}`} style={{ width: sidebarOpen ? "var(--left-w, 268px)" : 0 }}>
-          <div className="left-slot__inner" style={{ width: "var(--left-w, 268px)" }}>
-            {sidebar}
-          </div>
+          <div className="left-slot__inner">{sidebar}</div>
         </div>
       )}
 
@@ -419,9 +417,7 @@ export default function App() {
               className={`right-slot${inspectorOpen ? " is-open" : ""}`}
               style={{ width: inspectorOpen ? "var(--right-w, 332px)" : 0 }}
             >
-              <div className="right-slot__inner" style={{ width: "var(--right-w, 332px)" }}>
-                {inspector}
-              </div>
+              <div className="right-slot__inner">{inspector}</div>
             </div>
           </>
         )}

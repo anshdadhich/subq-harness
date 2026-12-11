@@ -35,11 +35,13 @@ interface PendingApproval {
 
 export async function startRepl(runtime: HarnessRuntime, session: Session, options: ReplOptions = {}): Promise<void> {
   runtime.permissions.setApprovalAvailable(true);
+  runtime.questions.setAnswerAvailable(true);
   let active = session;
   let busy = false;
   let streamedText = false;
   let verbose = false;
   let pendingApproval: PendingApproval | undefined;
+  let pendingQuestion: { questionId: string; options: string[]; multiple: boolean } | undefined;
   let turnStartedAt = 0;
   let sigintHits = 0;
   const spinner = new Spinner();
@@ -138,6 +140,30 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
         );
         setPrompt(busy ? busyPrompt() : idlePrompt(active));
         break;
+      case "question/request":
+        pendingQuestion = {
+          questionId: event.data.questionId,
+          options: event.data.options,
+          multiple: event.data.multiple,
+        };
+        spinner.stop();
+        print();
+        print(style.amber(`┌ question${event.data.header ? ` · ${event.data.header}` : ""}`));
+        print(`│ ${style.bold(oneLine(event.data.question, 300))}`);
+        event.data.options.forEach((option, index) => print(`│ ${style.gray(`${index + 1}.`)} ${option}`));
+        print(`│ ${style.gray(pendingQuestion.multiple ? "Numbers or text, comma separated" : "A number, or type your own answer")}`);
+        print(style.amber("└─"));
+        setPrompt(style.amber("answer? › "));
+        break;
+      case "question/answer":
+        pendingQuestion = undefined;
+        print(
+          event.data.answers.length > 0
+            ? style.green(`${sym.check} answered: ${event.data.answers.join(", ")}`)
+            : style.gray("question dismissed"),
+        );
+        setPrompt(busy ? busyPrompt() : idlePrompt(active));
+        break;
       case "turn/end": {
         spinner.stop();
         busy = false;
@@ -227,6 +253,23 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
     }
     runtime.resolveApproval(active.id, pendingApproval.approvalId, decision.outcome, decision.scope);
     pendingApproval = undefined;
+  };
+
+  const handleQuestion = (line: string) => {
+    if (!pendingQuestion) return;
+    const parts = line.split(",").map((part) => part.trim()).filter(Boolean);
+    const answers = parts.map((part) => {
+      const index = Number(part);
+      return Number.isInteger(index) && index >= 1 && index <= pendingQuestion!.options.length
+        ? (pendingQuestion!.options[index - 1] ?? part)
+        : part;
+    });
+    if (answers.length === 0) {
+      setPrompt(style.amber("answer? › "));
+      return;
+    }
+    runtime.answerQuestion(active.id, pendingQuestion.questionId, pendingQuestion.multiple ? answers : answers.slice(0, 1));
+    pendingQuestion = undefined;
   };
 
   const printHistory = (target: Session) => {
@@ -493,6 +536,10 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
     void (async () => {
       if (pendingApproval) {
         handleApproval(line);
+        return;
+      }
+      if (pendingQuestion) {
+        handleQuestion(line);
         return;
       }
       const text = line.trim();

@@ -154,6 +154,14 @@ export function resolveApproval(
   return request(`/api/sessions/${seg(id)}/approvals/${seg(approvalId)}`, jsonInit("POST", { decision, scope }));
 }
 
+export function answerQuestion(
+  id: string,
+  questionId: string,
+  answers: string[],
+): Promise<ApiResult<{ answered: boolean }>> {
+  return request(`/api/sessions/${seg(id)}/questions/${seg(questionId)}`, jsonInit("POST", { answers }));
+}
+
 export function updateSession(id: string, patch: UpdateSessionInput): Promise<ApiResult<SessionSummary>> {
   return request<SessionSummary>(`/api/sessions/${seg(id)}`, jsonInit("PATCH", patch));
 }

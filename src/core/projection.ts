@@ -69,6 +69,15 @@ export interface ApprovalView {
   expiresAt?: number;
 }
 
+export interface QuestionView {
+  questionId: string;
+  callId: string;
+  question: string;
+  header?: string;
+  options: string[];
+  multiple: boolean;
+}
+
 export interface SubagentView {
   childSessionId: string;
   description: string;
@@ -114,6 +123,7 @@ export interface SessionProjection {
   todos: TodoItem[];
   usage: Usage;
   approvals: ApprovalView[];
+  questions: QuestionView[];
   subagents: SubagentView[];
   jobs: JobView[];
   context?: ContextSnapshotView;
@@ -155,6 +165,7 @@ export class ProjectionAccumulator {
       todos: [],
       usage: emptyUsage(),
       approvals: [],
+      questions: [],
       subagents: [],
       jobs: [],
       turnCount: 0,
@@ -322,6 +333,19 @@ export class ProjectionAccumulator {
         });
         break;
       }
+      case "question/request":
+        projection.questions.push({
+          questionId: event.data.questionId,
+          callId: event.data.callId,
+          question: event.data.question,
+          ...(event.data.header !== undefined ? { header: event.data.header } : {}),
+          options: event.data.options,
+          multiple: event.data.multiple,
+        });
+        break;
+      case "question/answer":
+        projection.questions = projection.questions.filter((entry) => entry.questionId !== event.data.questionId);
+        break;
       case "file/change": {
         const existing = fileMap.get(event.data.path);
         fileMap.set(event.data.path, {
@@ -424,7 +448,7 @@ export class ProjectionAccumulator {
     projection.files = [...this.fileMap.values()];
     projection.jobs = [...this.jobMap.values()];
     projection.subagents = [...this.subagentMap.values()];
-    projection.status = projection.approvals.length > 0
+    projection.status = projection.approvals.length > 0 || projection.questions.length > 0
       ? "waiting"
       : this.openTurn
         ? "running"

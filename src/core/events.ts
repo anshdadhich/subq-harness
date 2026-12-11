@@ -147,6 +147,15 @@ export type SessionEvent =
       decision: "approved" | "denied";
       scope: "once" | "session" | "always";
     }>
+  | EventEnvelope<"question/request", {
+      questionId: string;
+      callId: string;
+      question: string;
+      header?: string;
+      options: string[];
+      multiple: boolean;
+    }>
+  | EventEnvelope<"question/answer", { questionId: string; answers: string[] }>
   | EventEnvelope<"file/change", FileChangeRecord>
   | EventEnvelope<"todo/update", { todos: TodoItem[] }>
   | EventEnvelope<"queue/update", { items: QueueItem[] }>

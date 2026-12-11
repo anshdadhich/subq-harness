@@ -347,11 +347,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onResizeEnd = (): void => {
-      flushLive();
-      if (pendingProjectionRef.current) {
-        pendingProjectionRef.current = false;
-        scheduleProjection();
-      }
+      requestAnimationFrame(() => {
+        flushLive();
+        if (pendingProjectionRef.current) {
+          pendingProjectionRef.current = false;
+          scheduleProjection();
+        }
+      });
     };
     window.addEventListener("subq:resize-end", onResizeEnd);
     return () => window.removeEventListener("subq:resize-end", onResizeEnd);
@@ -419,6 +421,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return false;
         }
         return result.data?.resolved !== false;
+      });
+    },
+    [toast],
+  );
+
+  const answerQuestion = useCallback(
+    (questionId: string, answers: string[]): Promise<boolean> => {
+      const id = activeIdRef.current;
+      if (!id) return Promise.resolve(false);
+      return api.answerQuestion(id, questionId, answers).then((result) => {
+        if (!result.ok) {
+          toast(result.error ?? "Failed to answer the question");
+          return false;
+        }
+        return result.data?.answered !== false;
       });
     },
     [toast],
@@ -633,6 +650,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       send,
       interrupt,
       resolveApproval,
+      answerQuestion,
       newSession,
       selectSession,
       updateSession,
@@ -651,6 +669,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       send,
       interrupt,
       resolveApproval,
+      answerQuestion,
       newSession,
       selectSession,
       updateSession,
