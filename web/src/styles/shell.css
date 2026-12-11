@@ -149,10 +149,9 @@ body.is-resizing .resizer::after {
   pointer-events: none;
 }
 
-body.is-resizing,
-body.is-resizing * {
-  cursor: col-resize !important;
-  user-select: none !important;
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .sheet-menu-wrap {

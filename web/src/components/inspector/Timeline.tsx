@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { StepSummary, TraceEntry } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
+import { isResizing, onResizeEnd } from "../../lib/useResizable";
 import StepPopover from "./StepPopover";
 import type { StepCallView } from "./StepPopover";
 
@@ -121,11 +122,26 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const measure = () => setWidth(element.clientWidth);
+    let pending = false;
+    const measure = () => {
+      if (isResizing()) {
+        pending = true;
+        return;
+      }
+      setWidth(element.clientWidth);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    const off = onResizeEnd(() => {
+      if (!pending) return;
+      pending = false;
+      measure();
+    });
+    return () => {
+      observer.disconnect();
+      off();
+    };
   }, [collapsed]);
 
   useEffect(

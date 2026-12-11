@@ -20,6 +20,15 @@ export interface ResizableHandle {
 
 const STORAGE_PREFIX = "subq:panel:";
 
+export function isResizing(): boolean {
+  return document.body.classList.contains("is-resizing");
+}
+
+export function onResizeEnd(listener: () => void): () => void {
+  window.addEventListener("subq:resize-end", listener);
+  return () => window.removeEventListener("subq:resize-end", listener);
+}
+
 export function useResizable({
   key,
   initial,
@@ -79,7 +88,7 @@ export function useResizable({
       const drag = dragRef.current;
       if (!drag) return;
       const delta = event.clientX - drag.startX;
-      const next = clamp(drag.startSize + (invert ? -delta : delta));
+      const next = Math.round(clamp(drag.startSize + (invert ? -delta : delta)));
       sizeRef.current = next;
       if (cssVar) {
         pendingRef.current = next;

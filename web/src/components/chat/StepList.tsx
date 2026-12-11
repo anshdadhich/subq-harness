@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
+import { isResizing, onResizeEnd } from "../../lib/useResizable";
 import { Spinner, ToolBody, ToolStatusMark, describeToolCounts, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
 
 const AUTO_FOLD_MS = 7000;
@@ -26,7 +27,12 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
+    let pending = false;
     const measure = () => {
+      if (isResizing()) {
+        pending = true;
+        return;
+      }
       const step = openId ? list.querySelector<HTMLElement>(`[data-call-id="${CSS.escape(openId)}"]`) : null;
       const y = step ? step.offsetTop : null;
       setPillY((prev) => (prev === y ? prev : y));
@@ -34,7 +40,15 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(list);
-    return () => observer.disconnect();
+    const off = onResizeEnd(() => {
+      if (!pending) return;
+      pending = false;
+      measure();
+    });
+    return () => {
+      observer.disconnect();
+      off();
+    };
   }, [openId, calls]);
 
   const openGroup = openId ? groups.find((group) => group[0]?.callId === openId) : undefined;
