@@ -57,6 +57,9 @@ const { Sidebar } = await import("../web/src/components/Sidebar.js");
 const { ChatView } = await import("../web/src/components/chat/ChatView.js");
 const { Composer } = await import("../web/src/components/chat/Composer.js");
 const { Inspector } = await import("../web/src/components/inspector/Inspector.js");
+const { TasksView } = await import("../web/src/components/views/TasksView.js");
+const { ArtifactsView } = await import("../web/src/components/views/ArtifactsView.js");
+const { TracesView } = await import("../web/src/components/views/TracesView.js");
 type AppView = import("../web/src/lib/contracts.js").AppView;
 type AppActions = import("../web/src/lib/contracts.js").AppActions;
 
@@ -306,13 +309,25 @@ const rendered = renderToString(
           createElement(
             "div",
             { className: "seg seg--sliding", role: "tablist", "aria-label": "Workspace views" },
-            ["Chat", "Tasks", "Artifacts", "Traces"].map((label, index) =>
+            [
+              ["chat", "Chat", 0],
+              ["tasks", "Tasks", 3],
+              ["artifacts", "Artifacts", 2],
+              ["traces", "Traces", 0],
+            ].map(([id, label, count], index) =>
               createElement(
                 "button",
-                { key: label, type: "button", role: "tab", "aria-selected": index === 0, className: index === 0 ? "is-active" : undefined },
+                {
+                  key: id,
+                  type: "button",
+                  role: "tab",
+                  "data-tab": id,
+                  "aria-selected": index === 0,
+                  className: index === 0 ? "is-active" : undefined,
+                },
                 index === 0 ? createElement("span", { className: "seg__thumb" }) : null,
                 createElement("span", { className: "seg__label" }, label),
-                index === 2 ? createElement("span", { className: "count" }, "2") : null,
+                id !== "traces" ? createElement("span", { className: `count${count ? "" : " is-empty"}` }, String(count)) : null,
               ),
             ),
           ),
@@ -323,8 +338,11 @@ const rendered = renderToString(
             createElement("button", { type: "button", className: "btn btn--ghost btn--icon", "aria-label": "Session history" }, createElement("svg", { className: "icon" }, createElement("use", { href: "#i-clock" }))),
           ),
         ),
-        createElement("div", { className: "view-pane" }, createElement(ChatView, { view, actions })),
-        createElement("footer", { className: "composer-wrap" }, createElement(Composer, { view, actions })),
+        createElement("div", { className: "view-pane", "data-pane": "chat" }, createElement(ChatView, { view, actions })),
+        createElement("div", { className: "view-pane", "data-pane": "tasks", hidden: true }, createElement(TasksView, { view, actions })),
+        createElement("div", { className: "view-pane", "data-pane": "artifacts", hidden: true }, createElement(ArtifactsView, { view, actions })),
+        createElement("div", { className: "view-pane", "data-pane": "traces", hidden: true }, createElement(TracesView, { view, actions })),
+        createElement("footer", { className: "composer-wrap", "data-pane": "chat" }, createElement(Composer, { view, actions })),
       ),
       createElement("div", { className: "resizer resizer--right" }),
       createElement(
@@ -347,6 +365,7 @@ html,body{height:100%}
 body{display:grid;grid-template-rows:52px minmax(0,1fr);overflow:hidden}
 .site-body{min-height:0;padding:0 8px 8px}
 .site-shell{height:100%;border-radius:var(--radius-lg);overflow:hidden}
+.left-dock{opacity:1!important;transform:none!important}
 .nav{display:flex;align-items:center;gap:8px;padding:0 18px}
 .nav__brand{display:flex;align-items:center;gap:9px;font-weight:600;color:var(--text);text-decoration:none}
 .nav__mark{width:20px;height:20px}
@@ -359,6 +378,85 @@ body{display:grid;grid-template-rows:52px minmax(0,1fr);overflow:hidden}
 .loader.is-done{opacity:0;visibility:hidden}
 .loader__mark{width:34px;height:34px;animation:breathe 1.1s ease-in-out infinite}
 @keyframes breathe{50%{transform:scale(.9);opacity:.65}}
+.seg__thumb{transition:transform .18s var(--ease)}
+`;
+
+const siteScript = `
+document.querySelectorAll("[data-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((other) => {
+      const active = other === tab;
+      other.classList.toggle("is-active", active);
+      other.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll("[data-pane]").forEach((pane) => {
+      pane.hidden = pane.dataset.pane !== tab.dataset.tab;
+    });
+    const thumb = document.querySelector(".seg__thumb");
+    if (thumb) tab.insertBefore(thumb, tab.firstChild);
+  });
+});
+
+const input = document.querySelector(".composer__input");
+const send = document.querySelector(".composer__send");
+const column = document.querySelector("[data-pane='chat'] .chat__col");
+const logo = document.querySelector(".ws-btn__mark img");
+const check = '<span class="node"><svg class="icon" viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>';
+const esc = (value) => value.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const scroll = () => {
+  const target = document.querySelector("[data-pane='chat'] .chat__scroll");
+  if (target) target.scrollTop = target.scrollHeight;
+};
+const row = (tool, target, time) => '<li class="step"><button type="button" class="step__row">' + check +
+  '<span class="step__main"><code class="step__tool">' + tool + '</code><span class="step__note">' + target +
+  '</span></span><time class="step__time">' + time + "</time></button></li>";
+const appendTurn = (text) => {
+  if (!column) return;
+  const user = document.createElement("div");
+  user.className = "message message--user";
+  user.innerHTML = '<div class="message__bubble">' + esc(text) + "</div>";
+  column.appendChild(user);
+  const turn = document.createElement("article");
+  turn.className = "message message--agent";
+  turn.innerHTML = '<span class="tile tile--lg message__avatar">' + (logo ? logo.outerHTML : "") + "</span>" +
+    '<div class="message__body"><ol class="steps step-list">' + row("grep", "inviteLimit", "31ms") + row("read", "src/middleware/rateLimit.ts", "7ms") +
+    '</ol><div class="md"><p class="demo-answer"></p></div></div>';
+  column.appendChild(turn);
+  scroll();
+  const answer = turn.querySelector(".demo-answer");
+  const reply = "Found the limiter and the single call site. The window is enforced per workspace, and the new test covers the 429 response.";
+  let shown = 0;
+  const timer = setInterval(() => {
+    shown = Math.min(reply.length, shown + 2);
+    answer.textContent = reply.slice(0, shown);
+    scroll();
+    if (shown >= reply.length) clearInterval(timer);
+  }, 20);
+};
+const submit = () => {
+  if (!input) return;
+  const value = input.value.trim();
+  if (!value) return;
+  input.value = "";
+  input.style.height = "auto";
+  appendTurn(value);
+};
+if (input) {
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 160) + "px";
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  });
+}
+if (send) {
+  send.removeAttribute("disabled");
+  send.addEventListener("click", submit);
+}
 `;
 
 const mark = (size: number, className: string): string => `
@@ -390,7 +488,10 @@ const page = `<!doctype html>
   </a>
 </header>
 <div class="site-body">${markup}</div>
-<script>window.addEventListener("load", () => { setTimeout(() => document.getElementById("loader").classList.add("is-done"), 500); });</script>
+<script>
+window.addEventListener("load", () => { setTimeout(() => document.getElementById("loader").classList.add("is-done"), 500); });
+${siteScript}
+</script>
 </body>
 </html>
 `;

@@ -809,10 +809,12 @@ const FOLDER_DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
 
 const WINDOWS_FOLDER_SCRIPT = `Add-Type -AssemblyName System.Windows.Forms
 $o = New-Object System.Windows.Forms.Form
-$o.TopMost = $true
+$o.FormBorderStyle = 'None'
+$o.Size = New-Object System.Drawing.Size(1, 1)
+$o.StartPosition = 'CenterScreen'
 $o.ShowInTaskbar = $false
+$o.TopMost = $true
 $o.Opacity = 0
-$o.WindowState = 'Minimized'
 $o.Show()
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
 $d.Description = 'Choose a project folder'
