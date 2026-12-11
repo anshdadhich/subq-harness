@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, shell } from "electron";
 import { HarnessRuntime } from "../runtime.js";
 import { HarnessServer } from "../server/server.js";
 
@@ -89,6 +89,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    if (app.isPackaged) Menu.setApplicationMenu(null);
     const url = await boot();
     createWindow(url);
     app.on("activate", () => {

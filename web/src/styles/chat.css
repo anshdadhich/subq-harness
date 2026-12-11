@@ -371,6 +371,25 @@
   margin-top: 10px;
 }
 
+.message__segment,
+.step-list,
+.step,
+.step__row,
+.tool-card,
+.tool-card__head,
+.tool-card__drawer,
+.tool-card__body,
+.tool-body,
+.tool-shell,
+.tool-edit,
+.udiff,
+.tool-out,
+.chat__col,
+.message {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .message__avatar {
   margin-top: 1px;
   background: none;

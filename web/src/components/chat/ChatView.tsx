@@ -260,10 +260,7 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
   return (
     <div className="chat__empty">
       <span className="empty__icon" aria-hidden="true">
-        <svg className="icon" viewBox="0 0 16 16">
-          <path d="M8 1.9 13.3 4.95v6.1L8 14.1l-5.3-3.05v-6.1L8 1.9Z" />
-          <path d="M2.9 5.1 8 8l5.1-2.9M8 8v5.9" />
-        </svg>
+        <img className="brand-logo" src="/brand/subq-symbol.svg" alt="" width={18} height={18} />
       </span>
       <h2 className="empty__title">What are we building?</h2>
       <p className="empty__text">
