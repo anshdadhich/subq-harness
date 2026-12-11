@@ -14,7 +14,7 @@ export interface SkillRegistryOptions {
 
 interface LoadedSkill {
   summary: SkillSummary;
-  content: string;
+  body?: string;
 }
 
 export class SkillRegistryImpl implements SkillRegistry {
@@ -52,7 +52,7 @@ export class SkillRegistryImpl implements SkillRegistry {
   get(name: string): SkillDefinition | undefined {
     const key = name.trim();
     const skill = this.skills.get(key) ?? this.findCaseInsensitive(key);
-    return skill ? { ...skill.summary, content: skill.content } : undefined;
+    return skill ? { ...skill.summary, content: readBody(skill) } : undefined;
   }
 
   catalog(maxTokens = 5000): string {
@@ -154,8 +154,19 @@ function parseSkill(file: string, dirName: string, source: string): LoadedSkill 
   const description = (meta.description ?? firstHeading(body) ?? firstParagraph(body) ?? "").trim();
   return {
     summary: { name, description, path: file, source },
-    content: body.trim(),
   };
+}
+
+function readBody(skill: LoadedSkill): string {
+  if (skill.body !== undefined) return skill.body;
+  try {
+    const raw = readFileSync(skill.summary.path, "utf8").replace(/^\uFEFF/, "");
+    const frontmatter = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(raw);
+    skill.body = (frontmatter ? raw.slice(frontmatter[0].length) : raw).trim();
+  } catch {
+    skill.body = "";
+  }
+  return skill.body;
 }
 
 function parseFrontmatter(text: string): Record<string, string> {

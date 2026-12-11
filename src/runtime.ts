@@ -91,6 +91,7 @@ export class HarnessRuntime implements HarnessApi {
   private readonly liveListeners = new Set<(frame: LiveFrame) => void>();
   private readonly queueListeners = new Set<(sessionId: string, queue: QueuedMessage[]) => void>();
   private readonly mcpDisposers: (() => void)[] = [];
+  private readonly summaryCache = new Map<string, { lastSeq: number; title: string; summary: SessionSummary }>();
   private readonly bootReady: Promise<void>;
 
   constructor(options: RuntimeOptions) {
@@ -327,6 +328,7 @@ export class HarnessRuntime implements HarnessApi {
   deleteSession(id: string): boolean {
     if (this.runner.isRunning(id)) return false;
     this.sessions.delete(id);
+    this.summaryCache.delete(id);
     return this.store.deleteSession(id);
   }
 
@@ -335,7 +337,10 @@ export class HarnessRuntime implements HarnessApi {
     if (targets.some((session) => this.runner.isRunning(session.id))) {
       throw new Error("A session in this workspace is still running. Stop it first.");
     }
-    for (const session of targets) this.sessions.delete(session.id);
+    for (const session of targets) {
+      this.sessions.delete(session.id);
+      this.summaryCache.delete(session.id);
+    }
     return this.store.deleteWorkspace(cwd);
   }
 
@@ -684,11 +689,13 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   private summaryOf(session: Session, title: string): SessionSummary {
+    const cached = this.summaryCache.get(session.id);
+    if (cached && cached.lastSeq === session.lastSeq && cached.title === title) return cached.summary;
     const projection = projectSession(session.all);
     const meta = this.store.readMeta(session.id);
     const live = this.runner.isRunning(session.id);
     const status = projection.status === "running" && !live ? "idle" : projection.status;
-    return {
+    const summary: SessionSummary = {
       id: session.id,
       title: projection.title && projection.title !== "New session" ? projection.title : title,
       model: projection.model || this.config.model,
@@ -701,11 +708,12 @@ export class HarnessRuntime implements HarnessApi {
       ...(meta?.parentSessionId ? { parentSessionId: meta.parentSessionId } : {}),
       ...(meta?.archived ? { archived: true } : {}),
     };
+    this.summaryCache.set(session.id, { lastSeq: session.lastSeq, title, summary });
+    return summary;
   }
 
   private maybeAutoTitle(session: Session, text: string): void {
-    const projection = projectSession(session.all);
-    if (projection.messages.some((message) => message.role === "user")) return;
+    if (session.last("user/message")) return;
     const firstLine = text.trim().split("\n")[0] ?? "";
     if (!firstLine) return;
     const title = firstLine.length > 70 ? `${firstLine.slice(0, 70)}…` : firstLine;

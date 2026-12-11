@@ -46,6 +46,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const streamingActive = view.streaming.active;
   const streamingText = view.streaming.text;
   const streamingReasoning = view.streaming.reasoning;
+  const renderedStreamingText = useThrottledValue(streamingText, 100);
   const running = streamingActive || view.projection?.status === "running";
   const empty = messages.length === 0 && !streamingActive && !running;
   const sessionPending = !view.projection && !view.error;
@@ -166,8 +167,8 @@ export function ChatView({ view, actions }: ViewProps) {
                 {lastMessage?.role !== "assistant" && <AgentAvatar working />}
                 <div className="message__body">
                   {streamingReasoning && <ReasoningBlock text={streamingReasoning} live />}
-                  {streamingText ? (
-                    <Markdown text={streamingText} />
+                  {renderedStreamingText ? (
+                    <Markdown text={renderedStreamingText} />
                   ) : (
                     !streamingReasoning && (
                       <div className="chat__thinking">
@@ -227,6 +228,26 @@ export function ChatView({ view, actions }: ViewProps) {
       </div>
     </div>
   );
+}
+
+function useThrottledValue<T>(value: T, intervalMs: number): T {
+  const [throttled, setThrottled] = useState(value);
+  const lastRef = useRef(0);
+  const timerRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const elapsed = Date.now() - lastRef.current;
+    if (elapsed >= intervalMs) {
+      lastRef.current = Date.now();
+      setThrottled(value);
+      return;
+    }
+    timerRef.current = window.setTimeout(() => {
+      lastRef.current = Date.now();
+      setThrottled(value);
+    }, intervalMs - elapsed);
+    return () => window.clearTimeout(timerRef.current);
+  }, [value, intervalMs]);
+  return throttled;
 }
 
 interface ChatSegment {
