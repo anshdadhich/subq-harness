@@ -187,6 +187,7 @@ export class AgentLoop {
           stopReason: assistant.stopReason,
           ...(assistant.usage ? { usage: assistant.usage } : {}),
           durationMs,
+          ...(assistant.firstTokenMs !== undefined ? { firstTokenMs: assistant.firstTokenMs } : {}),
         });
         steps++;
 
@@ -308,6 +309,7 @@ export class AgentLoop {
       const assembler = new StreamAssembler();
       let failure: { message: string; retryable: boolean; retryAfterMs?: number } | undefined;
       const started = Date.now();
+      let firstTokenAt: number | undefined;
 
       for await (const event of this.options.llm.stream(
         {
@@ -322,6 +324,12 @@ export class AgentLoop {
         signal,
       )) {
         assembler.push(event);
+        if (
+          firstTokenAt === undefined &&
+          (event.type === "text-delta" || event.type === "reasoning-delta" || event.type === "tool-call-delta")
+        ) {
+          firstTokenAt = Date.now() - started;
+        }
         if (event.type === "text-delta") {
           this.options.onLive?.({ sessionId: session.id, type: "text", text: event.text });
         } else if (event.type === "reasoning-delta") {
@@ -346,7 +354,7 @@ export class AgentLoop {
           });
           continue;
         }
-        return assembled;
+        return firstTokenAt !== undefined ? { ...assembled, firstTokenMs: firstTokenAt } : assembled;
       }
 
       if (signal.aborted && assembled.text) {

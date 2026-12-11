@@ -95,6 +95,7 @@ export type SessionEvent =
       stopReason?: string;
       usage?: Usage;
       durationMs?: number;
+      firstTokenMs?: number;
     }>
   | EventEnvelope<"assistant/attempt", {
       attempt: number;

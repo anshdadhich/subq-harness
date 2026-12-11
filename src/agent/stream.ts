@@ -6,6 +6,7 @@ export interface AssembledAssistant {
   toolCalls: ToolCall[];
   usage?: Usage;
   stopReason: string;
+  firstTokenMs?: number;
 }
 
 interface PendingToolCall {

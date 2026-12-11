@@ -24,6 +24,7 @@ export interface UiMessage {
   reasoning?: string;
   model?: string;
   durationMs?: number;
+  firstTokenMs?: number;
   usage?: Usage;
   stopReason?: string;
   toolCalls: UiToolCall[];
@@ -230,6 +231,7 @@ export class ProjectionAccumulator {
           ...(event.data.reasoning !== undefined ? { reasoning: event.data.reasoning } : {}),
           model: event.data.model,
           ...(event.data.durationMs !== undefined ? { durationMs: event.data.durationMs } : {}),
+          ...(event.data.firstTokenMs !== undefined ? { firstTokenMs: event.data.firstTokenMs } : {}),
           ...(event.data.usage ? { usage: event.data.usage } : {}),
           ...(event.data.stopReason ? { stopReason: event.data.stopReason } : {}),
           toolCalls: [],

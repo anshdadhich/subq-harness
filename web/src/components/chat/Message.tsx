@@ -51,8 +51,15 @@ export function AgentTurn({ messages, working = false }: { messages: UiMessage[]
     .join("\n\n");
   const model = [...messages].reverse().find((message) => message.model)?.model;
   const durationMs = messages.reduce((sum, message) => sum + (message.durationMs ?? 0), 0);
-  const outputTokens = messages.reduce((sum, message) => sum + (message.usage?.outputTokens ?? 0), 0);
-  const speed = outputTokens > 0 && durationMs > 0 ? outputTokens / (durationMs / 1000) : undefined;
+  const measured = messages.filter(
+    (message) => message.durationMs !== undefined && (message.usage?.outputTokens ?? 0) > 0,
+  );
+  const outputTokens = measured.reduce((sum, message) => sum + (message.usage?.outputTokens ?? 0), 0);
+  const decodeMs = measured.reduce(
+    (sum, message) => sum + Math.max(1, (message.durationMs ?? 0) - (message.firstTokenMs ?? 0)),
+    0,
+  );
+  const speed = outputTokens > 0 && decodeMs > 0 ? outputTokens / (decodeMs / 1000) : undefined;
   return (
     <article className="message message--agent">
       <AgentAvatar working={working} />
