@@ -1234,6 +1234,12 @@
   color: #fff;
 }
 
+.send.is-stop .icon {
+  width: 16px;
+  height: 16px;
+  transform: none;
+}
+
 .send.is-stop:hover {
   background: linear-gradient(180deg, #f0776e, #e2534a);
 }

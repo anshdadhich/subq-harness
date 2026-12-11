@@ -682,7 +682,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
                 onClick={() => actions.interrupt()}
               >
                 <svg className="icon" aria-hidden="true">
-                  <rect x="4.5" y="4.5" width="7" height="7" rx="1.8" fill="currentColor" stroke="none" />
+                  <rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor" stroke="none" />
                 </svg>
               </button>
             )
