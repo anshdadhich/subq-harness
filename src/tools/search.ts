@@ -415,7 +415,7 @@ async function searchWithBgrep(
 export const grepTool = defineTool({
   name: "grep",
   description:
-    "Search file contents line by line with a regular expression (or literal text). Skips node_modules, .git, dist, build, .next and coverage, binary files and files over 2 MB. Returns matches as path:line: text, capped at the limit with a files/matches summary.",
+    "Search file contents line by line with a regular expression (or literal text). Skips node_modules, .git, dist, build, .next and coverage, binary files and files over 2 MB. Returns matches as path:line: text, capped at the limit with a files/matches summary. Runs on bgrep when it is installed, so bgrep does not need to be invoked through the shell.",
   schema: grepInput,
   concurrencySafe: true,
   searchHint: "search file contents for text or a pattern",
