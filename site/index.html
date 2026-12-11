@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SubQ Harness</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../web/public/brand/subq-favicon.svg">
+<style>
+:root{
+  --text:#1b1c20;--ink2:#6b6d76;--ink3:#92949c;
+  --well:rgba(22,24,32,.05);--well-hover:rgba(22,24,32,.08);
+  --line:rgba(22,24,32,.09);--line-faint:rgba(22,24,32,.045);
+  --blue:#2f6bf0;--blue-soft:rgba(47,107,240,.08);
+  --green:#2fa56e;--red:#e25950;--graphite:#2a2b30;
+  --r-lg:15px;--r-md:11px;--r-sm:7px;
+  --sh-ctl:0 0 0 1px rgba(22,24,32,.075),0 1px 1.5px rgba(22,24,32,.08);
+  --sh-sheet:0 0 0 1px rgba(22,24,32,.055),0 1px 2px rgba(22,24,32,.04),0 14px 36px -18px rgba(22,24,32,.14);
+  --ease:cubic-bezier(.3,.7,.2,1);
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;overflow:hidden;color:var(--text);
+  font:400 13px/20px "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(52% 60% at 100% 0%,rgba(205,220,246,.52) 0%,rgba(205,220,246,0) 72%),
+    radial-gradient(40% 50% at 100% 100%,rgba(240,233,218,.52) 0%,rgba(240,233,218,0) 70%),
+    #ecedf0;
+  display:grid;grid-template-rows:52px minmax(0,1fr);
+}
+button,textarea,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{appearance:none;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:inherit}
+h1,h2,p{margin:0}
+code,pre{font-family:var(--mono)}
+
+.nav{display:flex;align-items:center;gap:8px;padding:0 18px}
+.nav__brand{display:flex;align-items:center;gap:9px;font-weight:600;color:var(--text);text-decoration:none}
+.nav__mark{width:20px;height:20px}
+.nav__spacer{flex:1}
+.nav__download{
+  display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;
+  border-radius:var(--r-sm);font-weight:550;color:var(--text);background:#fff;
+  box-shadow:var(--sh-ctl);text-decoration:none;transition:background .15s,transform .1s;
+}
+.nav__download:hover{background:#fafafb}
+.nav__download:active{transform:scale(.97)}
+.nav__download svg{width:14px;height:14px;fill:currentColor}
+
+.stage{min-height:0;padding:0 8px 8px;display:grid;place-items:center}
+.sheet{
+  display:grid;grid-template-rows:minmax(0,1fr) auto;width:min(780px,100%);height:min(640px,100%);
+  background:#fff;border-radius:var(--r-lg);box-shadow:var(--sh-sheet);overflow:hidden;
+}
+.chat{overflow-y:auto;padding:22px 24px 10px;display:grid;gap:18px;align-content:start;scrollbar-width:thin}
+.chat::-webkit-scrollbar{width:8px}
+.chat::-webkit-scrollbar-thumb{background:rgba(22,24,32,.12);border-radius:4px}
+
+.msg-user{display:flex;justify-content:flex-end}
+.msg-user p{max-width:460px;margin:0;padding:9px 14px 10px;border-radius:var(--r-lg);background:#f1f1f4;font-size:14px;line-height:22px}
+.msg-agent{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:11px}
+.tile{width:22px;height:22px;display:grid;place-items:center}
+.tile svg{width:16px;height:16px}
+.msg-agent__body{display:grid;gap:8px;min-width:0}
+.msg-agent__body p{font-size:14px;line-height:22px;margin:0}
+.msg-agent__body p strong{font-weight:600}
+.msg-agent__body code{padding:1px 5px;border-radius:5px;background:var(--well);font-size:11.5px}
+
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.step{display:flex;align-items:center;gap:9px;min-height:30px;padding:0 9px;border-radius:var(--r-sm);background:var(--well);font-size:12.5px;color:var(--ink2)}
+.step b{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--text)}
+.step span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step time{margin-left:auto;flex:none;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.node{width:16px;height:16px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--graphite);color:#fff}
+.node svg{width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.node.is-live{background:var(--blue);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+
+.composer-wrap{padding:10px 24px 18px;background:#fff}
+.composer{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;
+  padding:8px;border-radius:var(--r-lg);background:#fff;
+  box-shadow:0 0 0 1px rgba(22,24,32,.085),0 1px 2px rgba(22,24,32,.04),0 10px 28px -10px rgba(22,24,32,.14);
+  transition:box-shadow .2s;
+}
+.composer:focus-within{box-shadow:0 0 0 1px rgba(47,107,240,.55),0 0 0 4px rgba(47,107,240,.12),0 10px 28px -10px rgba(22,24,32,.14)}
+.composer textarea{
+  width:100%;min-height:38px;max-height:120px;padding:9px 10px 6px;border:0;outline:0;resize:none;background:none;
+  font-size:14px;line-height:21px;
+}
+.composer textarea::placeholder{color:var(--ink3)}
+.send{
+  width:30px;height:30px;display:grid;place-items:center;border-radius:var(--r-sm);color:#fff;
+  background:linear-gradient(180deg,#3b3d45,#1e1f24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.22);
+  transition:transform .1s,opacity .15s;
+}
+.send:active{transform:scale(.95)}
+.send:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.send svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+.loader{
+  position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#ecedf0;
+  transition:opacity .4s var(--ease),visibility .4s;
+}
+.loader.is-done{opacity:0;visibility:hidden}
+.loader__mark{width:34px;height:34px;animation:breathe 1.1s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(.9);opacity:.65}}
+
+@media (max-width:640px){
+  .nav{padding:0 12px}
+  .chat{padding:16px 14px 8px}
+  .composer-wrap{padding:8px 12px 12px}
+}
+</style>
+</head>
+<body>
+
+<div class="loader" id="loader" aria-hidden="true">
+  <svg class="loader__mark" viewBox="84.81 85.57 429.39 429.4">
+    <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888"/>
+    <rect x="84.81" y="85.57" width="143.13" height="143.13" fill="#fee235"/>
+    <rect x="371.07" y="85.57" width="143.13" height="143.13" fill="#2f499e"/>
+    <rect x="371.07" y="371.84" width="143.13" height="143.13" fill="#3f7d3c"/>
+    <rect x="84.81" y="371.84" width="143.13" height="143.13" fill="#ea5324"/>
+  </svg>
+</div>
+
+<header class="nav">
+  <a class="nav__brand" href="#">
+    <svg class="nav__mark" viewBox="84.81 85.57 429.39 429.4" aria-hidden="true">
+      <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888"/>
+      <rect x="84.81" y="85.57" width="143.13" height="143.13" fill="#fee235"/>
+      <rect x="371.07" y="85.57" width="143.13" height="143.13" fill="#2f499e"/>
+      <rect x="371.07" y="371.84" width="143.13" height="143.13" fill="#3f7d3c"/>
+      <rect x="84.81" y="371.84" width="143.13" height="143.13" fill="#ea5324"/>
+    </svg>
+    <span>SubQ Harness</span>
+  </a>
+  <span class="nav__spacer"></span>
+  <a class="nav__download" href="../release/win-unpacked/SubQ Harness.exe" download>
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M0 2.3 6.6 1.4v6.2H0V2.3Zm7.6-1L16 0v7.6H7.6V1.3ZM0 8.4h6.6v6.2L0 13.7V8.4Zm7.6 0H16V16l-8.4-1.2V8.4Z"/>
+    </svg>
+    <span>Download</span>
+  </a>
+</header>
+
+<main class="stage">
+  <section class="sheet" aria-label="SubQ Harness demo">
+    <div class="chat" id="chat">
+      <div class="msg-user"><p>Fix the failing test in auth.test.ts and check nothing else broke.</p></div>
+      <article class="msg-agent">
+        <span class="tile" aria-hidden="true">
+          <svg viewBox="84.81 85.57 429.39 429.4">
+            <rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888"/>
+            <rect x="84.81" y="85.57" width="143.13" height="143.13" fill="#fee235"/>
+            <rect x="371.07" y="85.57" width="143.13" height="143.13" fill="#2f499e"/>
+            <rect x="371.07" y="371.84" width="143.13" height="143.13" fill="#3f7d3c"/>
+            <rect x="84.81" y="371.84" width="143.13" height="143.13" fill="#ea5324"/>
+          </svg>
+        </span>
+        <div class="msg-agent__body">
+          <p>Reading the test and the auth module, then running the suite.</p>
+          <ol class="steps">
+            <li class="step">
+              <span class="node"><svg viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>
+              <b>read</b><span>src/auth.test.ts</span><time>12ms</time>
+            </li>
+            <li class="step">
+              <span class="node"><svg viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>
+              <b>read</b><span>src/auth.ts</span><time>9ms</time>
+            </li>
+            <li class="step">
+              <span class="node"><svg viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>
+              <b>shell</b><span>npm test -- auth</span><time>4.1s</time>
+            </li>
+          </ol>
+          <p>The session token expiry was compared with <code>&lt;</code> instead of <code>&lt;=</code>, so a token expiring exactly at the boundary failed. Fixed, and the full suite passes.</p>
+        </div>
+      </article>
+      <div id="extra"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="Describe a task…" aria-label="Message the agent"></textarea>
+        <button class="send" type="submit" aria-label="Send" id="send">
+          <svg viewBox="0 0 16 16"><path d="M13.7 2.3 2.5 6.6c-.3.12-.3.54 0 .66l4.3 1.7 1.7 4.3c.12.3.54.3.66 0L13.7 2.3Z"/><path d="m6.9 8.9 2.7-2.7"/></svg>
+        </button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<script>
+const mark = `<svg viewBox="84.81 85.57 429.39 429.4"><rect x="227.94" y="228.7" width="143.13" height="143.13" fill="#888"/><rect x="84.81" y="85.57" width="143.13" height="143.13" fill="#fee235"/><rect x="371.07" y="85.57" width="143.13" height="143.13" fill="#2f499e"/><rect x="371.07" y="371.84" width="143.13" height="143.13" fill="#3f7d3c"/><rect x="84.81" y="371.84" width="143.13" height="143.13" fill="#ea5324"/></svg>`;
+const check = `<span class="node"><svg viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>`;
+const live = `<span class="node is-live"><svg viewBox="0 0 16 16"><path d="m3.8 8.4 2.7 2.7 5.7-6"/></svg></span>`;
+
+const replies = [
+  { text: "Grepped for the symbol, found one call site, and updated it with the surrounding tests still green.", calls: [["grep", "createSession", "search src"], ["edit", "src/session.ts", "+12 −3"], ["shell", "npm test", "2.8s"]] },
+  { text: "Read the failing file, patched the edge case, and re-ran the suite. Everything passes now.", calls: [["read", "src/auth.ts", "8ms"], ["write", "src/auth.ts", "+4 −1"], ["shell", "npm test", "3.4s"]] },
+];
+
+const chat = document.getElementById("chat");
+const extra = document.getElementById("extra");
+const input = document.getElementById("input");
+const composer = document.getElementById("composer");
+let replyIndex = 0;
+
+const escapeHtml = (value) => value.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+const scrollDown = () => { chat.scrollTop = chat.scrollHeight; };
+
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 120) + "px";
+});
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    composer.requestSubmit();
+  }
+});
+
+composer.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  input.style.height = "auto";
+
+  const user = document.createElement("div");
+  user.className = "msg-user";
+  user.innerHTML = `<p>${escapeHtml(text)}</p>`;
+  extra.appendChild(user);
+  scrollDown();
+
+  const reply = replies[replyIndex++ % replies.length];
+  const turn = document.createElement("article");
+  turn.className = "msg-agent";
+  turn.innerHTML = `
+    <span class="tile" aria-hidden="true">${mark}</span>
+    <div class="msg-agent__body">
+      <p>Working on it.</p>
+      <ol class="steps"></ol>
+      <p class="answer"></p>
+    </div>`;
+  extra.appendChild(turn);
+  const steps = turn.querySelector(".steps");
+  const answer = turn.querySelector(".answer");
+
+  reply.calls.forEach(([tool, target, meta], index) => {
+    const row = document.createElement("li");
+    row.className = "step";
+    row.innerHTML = `${index === reply.calls.length - 1 ? live : check}<b>${tool}</b><span>${escapeHtml(target)}</span><time>${meta}</time>`;
+    steps.appendChild(row);
+    if (index === reply.calls.length - 1) {
+      row.querySelector(".node").classList.remove("is-live");
+      row.querySelector(".node").outerHTML = check;
+    }
+  });
+
+  let shown = 0;
+  const timer = setInterval(() => {
+    shown = Math.min(reply.text.length, shown + 3);
+    answer.textContent = reply.text.slice(0, shown);
+    scrollDown();
+    if (shown >= reply.text.length) clearInterval(timer);
+  }, 24);
+});
+
+window.addEventListener("load", () => {
+  setTimeout(() => document.getElementById("loader").classList.add("is-done"), 500);
+});
+</script>
+</body>
+</html>
