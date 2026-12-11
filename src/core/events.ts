@@ -113,6 +113,7 @@ export type SessionEvent =
       totalTokens: number;
       maxTokens: number;
       toolCount: number;
+      omitted?: { tools?: number; messages?: number };
     }>
   | EventEnvelope<"tool/call", { callId: string; name: string; input: unknown; parentCallId?: string }>
   | EventEnvelope<"tool/result", {
@@ -165,6 +166,7 @@ export type SessionEvent =
       beforeTokens: number;
       afterTokens: number;
       model?: string;
+      replacedMessages?: number;
     }>
   | EventEnvelope<"subagent/start", {
       childSessionId: string;

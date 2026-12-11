@@ -8,7 +8,6 @@ import { truncateMiddle } from "../shared/text.js";
 const MEMORY_FILE = "MEMORY.md";
 const INSTRUCTION_FILES = ["SUBQ.md", "AGENTS.md", "CLAUDE.md"];
 const MAX_PROMPT_CHARS = 20_000;
-const TRUNCATION_NOTICE = "\n\n[… project instructions and memory truncated to fit …]\n\n";
 
 export interface MemoryServiceOptions {
   cwd: string;
@@ -93,7 +92,12 @@ export class MemoryServiceImpl implements MemoryService {
       "# Project memory",
       memory.length > 0 ? memory.join("\n") : "(none)",
     ].join("\n");
-    return truncateMiddle(block, MAX_PROMPT_CHARS, TRUNCATION_NOTICE).text;
+    const excess = Math.max(0, block.length - MAX_PROMPT_CHARS);
+    return truncateMiddle(
+      block,
+      MAX_PROMPT_CHARS,
+      `\n\n[… project instructions and memory truncated (${excess} characters omitted) …]\n\n`,
+    ).text;
   }
 
   private instructionFiles(): string[] {

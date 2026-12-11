@@ -409,6 +409,7 @@ export class AgentLoop {
 
   private emitContextSnapshot(session: Session, request: { messages: ChatMessage[]; tools: ToolSpec[]; system: string }): void {
     const budget = computeContextBudget(this.options.config);
+    const omittedTools = Math.max(0, this.options.tools.list().length - request.tools.length);
     const systemTokens = estimateTokens(request.system);
     const toolsTokens = request.tools.reduce((total, tool) => total + estimateTokens(JSON.stringify(tool)), 0);
     const messagesTokens = request.messages
@@ -421,6 +422,7 @@ export class AgentLoop {
       totalTokens: systemTokens + toolsTokens + messagesTokens,
       maxTokens: budget.window,
       toolCount: request.tools.length,
+      ...(omittedTools > 0 ? { omitted: { tools: omittedTools } } : {}),
     });
   }
 

@@ -105,6 +105,7 @@ export async function compactNow(
     beforeTokens,
     afterTokens,
     model,
+    replacedMessages: cut,
   });
   return true;
 }
