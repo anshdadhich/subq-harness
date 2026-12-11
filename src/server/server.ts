@@ -184,6 +184,11 @@ export class HarnessServer {
       return true;
     });
 
+    this.router.post("/api/fs/pick", async (ctx) => {
+      sendJson(ctx.res, 200, { path: await api.pickFolder() });
+      return true;
+    });
+
     this.router.get("/api/files", async (ctx) => {
       const query = ctx.url.searchParams.get("q") ?? "";
       sendJson(ctx.res, 200, { files: await api.searchFiles(query) });

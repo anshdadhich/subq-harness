@@ -102,6 +102,7 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
               value={pathInput}
               aria-label="Folder path"
               spellCheck={false}
+              autoFocus
               onChange={(event) => setPathInput(event.target.value)}
             />
             <button type="submit" className="btn btn--sm">
@@ -144,7 +145,7 @@ export function FolderPicker({ initialPath, onSelect, onClose }: FolderPickerPro
                       title={dir.path}
                       aria-pressed={selectedPath === dir.path}
                       onClick={() => setSelectedPath(dir.path)}
-                      onDoubleClick={() => onSelect(dir.path)}
+                      onDoubleClick={() => navigate(dir.path)}
                     >
                       <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                         <use href="#i-folder" />

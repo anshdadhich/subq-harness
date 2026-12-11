@@ -37,6 +37,7 @@ export interface HarnessApi {
   listSessions(): SessionSummary[];
   createSession(input?: CreateSessionInput): Session;
   listDirectories(target?: string): DirListing;
+  pickFolder(): Promise<string | undefined>;
   openSession(id: string): Session | undefined;
   sessionDetail(id: string): SessionDetail | undefined;
   sendMessage(id: string, input: SendMessageInput): Promise<{ queued: boolean; steered: boolean }>;

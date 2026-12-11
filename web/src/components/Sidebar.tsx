@@ -85,6 +85,23 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
     return () => window.removeEventListener("subq:new-project", onNewProject);
   }, []);
 
+  const openProjectFolder = (): void => {
+    const nativePick = window.subq?.pickFolder;
+    if (nativePick) {
+      void nativePick().then((folder) => {
+        if (folder) actions.newSession(folder);
+      });
+      return;
+    }
+    void api.pickFolder().then((result) => {
+      if (!result.ok) {
+        setPickerOpen(true);
+        return;
+      }
+      if (result.data?.path) actions.newSession(result.data.path);
+    });
+  };
+
   useEffect(() => {
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node;
@@ -316,7 +333,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                 className="projects-head__add"
                 aria-label="Add project folder"
                 title="Add project folder"
-                onClick={() => setPickerOpen(true)}
+                onClick={openProjectFolder}
               >
                 <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M2.2 4.7c0-.66.54-1.2 1.2-1.2h2.5c.3 0 .6.12.82.33l.86.84H12.6c.66 0 1.2.54 1.2 1.2v5.43c0 .66-.54 1.2-1.2 1.2H3.4c-.66 0-1.2-.54-1.2-1.2V4.7Z" />

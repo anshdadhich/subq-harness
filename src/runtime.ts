@@ -1,4 +1,5 @@
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
@@ -502,6 +503,10 @@ export class HarnessRuntime implements HarnessApi {
     return { path: dir, ...(parent !== dir ? { parent } : {}), home: homedir(), dirs };
   }
 
+  pickFolder(): Promise<string | undefined> {
+    return openFolderDialog();
+  }
+
   setToolEnabled(name: string, enabled: boolean): void {
     const disabled = new Set(this.config.tools.disabled ?? []);
     if (enabled) disabled.delete(name);
@@ -798,4 +803,50 @@ function isSamePath(a: string, b: string): boolean {
     return /^[a-zA-Z]:\//.test(resolved) ? resolved.toLowerCase() : resolved;
   };
   return norm(a) === norm(b);
+}
+
+const FOLDER_DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
+
+const WINDOWS_FOLDER_SCRIPT = `Add-Type -AssemblyName System.Windows.Forms
+$o = New-Object System.Windows.Forms.Form
+$o.TopMost = $true
+$o.ShowInTaskbar = $false
+$o.Opacity = 0
+$o.WindowState = 'Minimized'
+$o.Show()
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = 'Choose a project folder'
+$d.ShowNewFolderButton = $true
+$r = $d.ShowDialog($o)
+$o.Close()
+if ($r -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.SelectedPath) }`;
+
+function openFolderDialog(): Promise<string | undefined> {
+  const command =
+    process.platform === "win32"
+      ? { file: "powershell.exe", args: ["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", WINDOWS_FOLDER_SCRIPT] }
+      : process.platform === "darwin"
+        ? { file: "osascript", args: ["-e", 'POSIX path of (choose folder with prompt "Choose a project folder")'] }
+        : { file: "zenity", args: ["--file-selection", "--directory", "--title=Choose a project folder"] };
+  return new Promise((resolve) => {
+    const child = spawn(command.file, command.args, { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    let output = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(undefined);
+    }, FOLDER_DIALOG_TIMEOUT_MS);
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      output += chunk;
+    });
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const chosen = output.trim();
+      resolve(code === 0 && chosen ? chosen : undefined);
+    });
+  });
 }

@@ -114,6 +114,10 @@ export function listDirectories(path?: string): Promise<ApiResult<DirListing>> {
   return request<DirListing>(`/api/fs${path ? `?path=${seg(path)}` : ""}`);
 }
 
+export function pickFolder(): Promise<ApiResult<{ path?: string }>> {
+  return request<{ path?: string }>("/api/fs/pick", jsonInit("POST", {}));
+}
+
 export async function searchFiles(query: string): Promise<ApiResult<string[]>> {
   return mapResult(await request<{ files: string[] }>(`/api/files?q=${seg(query)}`), (data) => data.files);
 }
