@@ -525,7 +525,14 @@ const page = `<!doctype html>
 </header>
 <div class="site-body">${markup}</div>
 <script>
-window.addEventListener("load", () => { setTimeout(() => document.getElementById("loader").classList.add("is-done"), 500); });
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    const loader = document.getElementById("loader");
+    if (!loader) return;
+    loader.classList.add("is-done");
+    setTimeout(() => loader.remove(), 600);
+  }, 500);
+});
 ${siteScript}
 </script>
 </body>

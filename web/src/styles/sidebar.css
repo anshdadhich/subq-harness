@@ -238,6 +238,11 @@
 
 .project__row.is-current {
   color: var(--text);
+  font-weight: 650;
+}
+
+.project__row.is-current .icon {
+  color: var(--text-2);
 }
 
 .project__row .icon {

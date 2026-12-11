@@ -45,6 +45,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
 
   const workspace = view.workspace?.workspace;
   const sessions = view.sessions.filter((session) => showArchived || !session.archived);
+  const activeCwd = view.activeSessionId
+    ? sessions.find((session) => session.id === view.activeSessionId)?.cwd
+    : undefined;
 
   const folders = useMemo(() => {
     const map = new Map<string, SessionSummary[]>();
@@ -61,12 +64,12 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       }))
       .sort((a, b) => {
         if (sortMode === "name") return a.name.localeCompare(b.name);
-        const current = workspace?.path;
+        const current = activeCwd ?? workspace?.path;
         if (a.cwd === current) return -1;
         if (b.cwd === current) return 1;
         return (b.sessions[0]?.createdAt ?? 0) - (a.sessions[0]?.createdAt ?? 0);
       });
-  }, [sessions, sortMode, workspace?.path]);
+  }, [sessions, sortMode, workspace?.path, activeCwd]);
 
   useEffect(() => {
     if (!workspace?.path) return;
@@ -371,7 +374,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                     <div className="project-row-wrap">
                       <button
                         type="button"
-                        className={`project__row${folder.cwd === workspace?.path ? " is-current" : ""}`}
+                        className={`project__row${folder.cwd === (activeCwd ?? workspace?.path) ? " is-current" : ""}`}
                         aria-expanded={isOpen}
                         onClick={() => toggleFolder(folder.cwd)}
                         title={folder.cwd}

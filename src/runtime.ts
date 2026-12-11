@@ -906,6 +906,30 @@ public static class ModernFolder
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    public static void EnableDpiAwareness()
+    {
+        try
+        {
+            if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
+        }
+        catch
+        {
+        }
+        try
+        {
+            SetProcessDPIAware();
+        }
+        catch
+        {
+        }
+    }
+
     public static string Pick(string title)
     {
         var dialog = (IFileOpenDialog)new FileOpenDialogRCW();
@@ -926,6 +950,7 @@ public static class ModernFolder
 }
 "@
   $modern = $true
+  [ModernFolder]::EnableDpiAwareness()
   $path = [ModernFolder]::Pick('Choose a project folder')
 } catch {
   $modern = $false

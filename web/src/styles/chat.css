@@ -62,10 +62,10 @@
 
 .chat__empty {
   display: grid;
+  flex: 1;
   justify-items: center;
   align-content: center;
   gap: var(--space-3);
-  min-height: 100%;
   padding: 24px 0;
   text-align: center;
 }
