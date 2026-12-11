@@ -789,15 +789,6 @@
   font-size: var(--fs-sm);
 }
 
-.tool-diff {
-  margin: 4px 10px 6px;
-}
-
-.tool-diff .diff__code {
-  max-height: 320px;
-  overflow: auto;
-}
-
 .tool-agent {
   padding: 2px 10px 6px;
 }

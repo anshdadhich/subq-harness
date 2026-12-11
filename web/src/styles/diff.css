@@ -1,8 +1,7 @@
 .udiff {
-  border-radius: var(--radius-md);
+  border-radius: 9px;
   overflow: hidden;
-  box-shadow: var(--shadow-control);
-  background: var(--surface-subtle);
+  background: var(--well);
 }
 
 .udiff__head {
@@ -10,15 +9,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
-  background: var(--surface);
+  padding: 6px 10px;
   border-bottom: 1px solid var(--line-faint);
 }
 
 .udiff__file {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -62,24 +61,25 @@
 }
 
 .udiff__code {
-  overflow-x: auto;
+  max-height: 220px;
+  overflow: auto;
   font-family: var(--font-mono);
   font-size: 11.5px;
-  line-height: 19px;
+  line-height: 18px;
   padding: 6px 0;
 }
 
 .udiff__line {
   display: grid;
-  grid-template-columns: 40px 20px minmax(0, 1fr);
-  padding: 0 12px;
+  grid-template-columns: 30px 14px minmax(0, 1fr);
+  padding: 0 10px;
   white-space: pre;
 }
 
 .udiff__ln {
   color: var(--text-3);
   user-select: none;
-  font-size: 10.5px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -94,8 +94,7 @@
 }
 
 .udiff__line.is-add {
-  background: color-mix(in srgb, var(--ok) 11%, transparent);
-  color: var(--ok-ink);
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
 }
 
 .udiff__line.is-add .udiff__sg {
@@ -103,8 +102,7 @@
 }
 
 .udiff__line.is-del {
-  background: color-mix(in srgb, var(--danger) 9%, transparent);
-  color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .udiff__line.is-del .udiff__sg {
@@ -132,16 +130,4 @@
 .udiff__more:hover {
   background: var(--well);
   color: var(--text-2);
-}
-
-.udiff__line.is-add {
-  color: #134e32;
-}
-
-.udiff__line.is-del {
-  color: #7a221c;
-}
-
-.udiff__line.is-hunk {
-  background: rgba(47, 107, 240, 0.06);
 }

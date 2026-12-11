@@ -281,7 +281,7 @@ function renderOutput(kind: ToolKind, call: UiToolCall, output: string): ReactNo
     case "shell":
       return <ShellOutput call={call} text={output} />;
     case "edit":
-      return <EditOutput text={output} />;
+      return <EditOutput call={call} text={output} />;
     case "task":
       return <TaskOutput call={call} />;
     case "web":
@@ -385,12 +385,13 @@ function inputString(input: UiToolCall["input"], key: string): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
-function EditOutput({ text }: { text: string }) {
+function EditOutput({ call, text }: { call: UiToolCall; text: string }) {
   const { summary, diff } = splitDiff(text);
+  const path = inputString(call.input, "path");
   return (
     <div className="tool-edit">
       {summary && <div className="tool-summary">{summary}</div>}
-      {diff.length > 0 ? <DiffBlock diff={diff.join("\n")} maxLines={60} /> : <Clamp text={text} maxLines={24} />}
+      {diff.length > 0 ? <DiffBlock diff={diff.join("\n")} path={path} maxLines={60} /> : <Clamp text={text} maxLines={24} />}
     </div>
   );
 }

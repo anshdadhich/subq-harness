@@ -703,3 +703,14 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.inspector__content,
+.steps-rows,
+.timeline__pop .popover__list {
+  scrollbar-width: none;
+}
+
+.inspector__content::-webkit-scrollbar,
+.steps-rows::-webkit-scrollbar,
+.timeline__pop .popover__list::-webkit-scrollbar {
+  display: none;
+}
