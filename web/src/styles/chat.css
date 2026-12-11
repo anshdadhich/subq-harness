@@ -1214,12 +1214,20 @@
 }
 
 .send.is-stop {
-  background: var(--danger);
-  box-shadow: 0 1px 2px rgba(226, 89, 80, 0.35);
+  background: linear-gradient(180deg, #ec6a61, #d94b42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 1px rgba(160, 44, 37, 0.55),
+    0 1px 2px rgba(226, 89, 80, 0.35);
+  color: #fff;
 }
 
 .send.is-stop:hover {
-  background: var(--danger-ink);
+  background: linear-gradient(180deg, #f0776e, #e2534a);
+}
+
+.send.is-stop:active {
+  transform: scale(0.95);
 }
 
 @media (max-width: 740px) {

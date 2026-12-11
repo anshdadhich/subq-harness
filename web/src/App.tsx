@@ -124,18 +124,6 @@ export default function App() {
     }
   };
 
-  const share = (): void => {
-    const url = window.location.href;
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(url).then(
-        () => actions.toast("Link copied"),
-        () => actions.toast("Could not copy link"),
-      );
-    } else {
-      actions.toast(url);
-    }
-  };
-
   const copySessionId = (): void => {
     const id = view.activeSessionId;
     if (!id) return;
@@ -297,11 +285,6 @@ export default function App() {
               >
                 <svg className="icon" aria-hidden="true">
                   <use href="#i-clock" />
-                </svg>
-              </button>
-              <button type="button" className="btn btn--ghost btn--icon" aria-label="Share workspace link" onClick={share}>
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-share" />
                 </svg>
               </button>
               <div className="sheet-menu-wrap" ref={menuRef}>
