@@ -752,8 +752,22 @@
 }
 
 .tool-shell__label {
+  display: block;
+  padding: 4px 0 1px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.tool-shell__status {
   color: var(--text-3);
   font-size: var(--fs-xs);
+}
+
+.tool-shell .shell-line.is-cmd {
+  padding: 0 0 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tool-shell .copy-btn {

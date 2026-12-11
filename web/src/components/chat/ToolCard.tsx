@@ -259,7 +259,7 @@ function renderOutput(kind: ToolKind, call: UiToolCall, output: string): ReactNo
     case "file":
       return <FileOutput text={output} />;
     case "shell":
-      return <ShellOutput text={output} />;
+      return <ShellOutput call={call} text={output} />;
     case "edit":
       return <EditOutput text={output} />;
     case "task":
@@ -321,18 +321,26 @@ function FileOutput({ text }: { text: string }) {
   );
 }
 
-function ShellOutput({ text }: { text: string }) {
+function ShellOutput({ call, text }: { call: UiToolCall; text: string }) {
   const lines = text.split("\n");
   const exitLine = lines.find((line) => /^\[exit code: -?\d+\]$/.test(line));
   const exitCode = exitLine ? Number(/\[exit code: (-?\d+)\]/.exec(exitLine)?.[1] ?? NaN) : undefined;
   const body = exitLine ? lines.filter((line) => line !== exitLine) : lines;
+  const command = inputString(call.input, "command");
   return (
     <div className="tool-shell">
+      {command && (
+        <>
+          <span className="tool-shell__label">{"// input"}</span>
+          <div className="shell-line is-cmd">$ {command}</div>
+        </>
+      )}
+      <span className="tool-shell__label">{"// output"}</span>
       <div className="tool-shell__meta">
         {exitCode !== undefined ? (
           <span className={`badge ${exitCode === 0 ? "badge--ok" : "badge--danger"}`}>exit {exitCode}</span>
         ) : (
-          <span className="tool-shell__label">Output</span>
+          <span className="tool-shell__status">{call.status}</span>
         )}
         <span className="grow" />
         <CopyButton text={body.join("\n")} label="Copy output" iconOnly className="tool-shell__copy" />
@@ -349,6 +357,12 @@ function ShellOutput({ text }: { text: string }) {
       />
     </div>
   );
+}
+
+function inputString(input: UiToolCall["input"], key: string): string | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const value = (input as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
 }
 
 function EditOutput({ text }: { text: string }) {
