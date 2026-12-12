@@ -387,6 +387,27 @@ export default function App() {
                         Refresh
                         <svg className="icon icon--md" aria-hidden="true"><use href="#i-clock" /></svg>
                       </button>
+                      {window.subq?.updates ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu__item"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            const updates = window.subq?.updates;
+                            if (!updates) return;
+                            actions.toast("Checking for updates…");
+                            void updates.check().then(async () => {
+                              const state = await updates.getState();
+                              if (state.status === "none") actions.toast("You are on the latest version");
+                              else if (state.status === "error") actions.toast(state.message ?? "Update check failed");
+                            });
+                          }}
+                        >
+                          Check for updates
+                          <svg className="icon icon--md" aria-hidden="true"><use href="#i-down" /></svg>
+                        </button>
+                      ) : null}
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
