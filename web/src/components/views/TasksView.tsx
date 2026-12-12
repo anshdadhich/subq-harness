@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { ViewProps } from "../../lib/contracts";
 import { runTasks } from "../../lib/runTasks";
@@ -60,9 +60,12 @@ function RunningSpinner() {
 
 export function TasksView({ view, actions }: ViewProps) {
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const pendingSignatureRef = useRef<string | undefined>(undefined);
   const inputId = useId();
   const projection = view.projection;
   const todos = runTasks(projection);
+  const todoSignature = todos.map((todo) => `${todo.id}:${todo.status}:${todo.content}`).join("|");
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
   const done = todos.filter((todo) => todo.status === "completed").length;
@@ -70,11 +73,28 @@ export function TasksView({ view, actions }: ViewProps) {
   const canAdd = projection !== undefined;
   const backgroundCount = subagents.length + jobs.length;
 
+  useEffect(() => {
+    if (!pending) return;
+    if (todoSignature !== pendingSignatureRef.current) {
+      setPending(false);
+      pendingSignatureRef.current = undefined;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPending(false);
+      pendingSignatureRef.current = undefined;
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [pending, todoSignature]);
+
   function addTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || !canAdd) return;
+    if (!text || !canAdd || pending) return;
+    pendingSignatureRef.current = todoSignature;
+    setPending(true);
     actions.send({ text: `Add a task: ${text}` });
+    actions.toast("Task sent to the agent");
     setDraft("");
   }
 
@@ -98,12 +118,12 @@ export function TasksView({ view, actions }: ViewProps) {
           <input
             id={inputId}
             className="input input--well"
-            placeholder="Add a task for this run…"
+            placeholder={pending ? "Waiting for the agent…" : "Add a task for this run…"}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            disabled={!canAdd}
+            disabled={!canAdd || pending}
           />
-          <button className="btn btn--primary" type="submit" disabled={!canAdd || draft.trim().length === 0}>
+          <button className="btn btn--primary" type="submit" disabled={!canAdd || pending || draft.trim().length === 0}>
             <PlusIcon />
             Add a task
           </button>

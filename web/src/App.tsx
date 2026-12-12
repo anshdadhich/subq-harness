@@ -201,7 +201,7 @@ export default function App() {
               initial={{ x: -24, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -24, opacity: 0 }}
-              transition={{ duration: 0.18, ease: EASE }}
+              transition={{ duration: 0.14, ease: EASE }}
             >
               {sidebar}
             </motion.div>

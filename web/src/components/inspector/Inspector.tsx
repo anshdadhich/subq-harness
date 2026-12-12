@@ -336,15 +336,15 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
             {tasks.length > 0 && (
               <section className="inspector-section" aria-label="Tasks">
-                <div className="inspector-label">
+                <div className="inspector-label timeline-section__head">
                   <button
                     type="button"
-                    className="inspector-label__toggle"
+                    className="timeline-section__toggle"
                     aria-expanded={stepsOpen}
                     onClick={() => setStepsOpen((value) => !value)}
                   >
                     <svg
-                      className={`icon icon--sm inspector-label__chevron${stepsOpen ? " is-open" : ""}`}
+                      className={`icon icon--sm timeline-section__chevron${stepsOpen ? " is-open" : ""}`}
                       viewBox="0 0 16 16"
                       aria-hidden="true"
                     >
@@ -354,7 +354,12 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                   </button>{" "}
                   <span>{runningTasks > 0 ? `${runningTasks} running` : `${tasks.length} total`}</span>
                 </div>
-                {stepsOpen ? (
+                <div
+                  className={`timeline-collapse${stepsOpen ? " is-open" : ""}`}
+                  inert={!stepsOpen}
+                  aria-hidden={!stepsOpen}
+                >
+                  <div className="timeline-collapse__inner">
                 <div className="run-rows steps-rows">
                   {tasks.map((task) => {
                     const tone = taskTone(task.status);
@@ -393,7 +398,8 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                     );
                   })}
                 </div>
-                ) : null}
+                  </div>
+                </div>
               </section>
             )}
 

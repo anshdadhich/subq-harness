@@ -11,7 +11,7 @@
 .left-slot {
   min-width: 0;
   overflow: hidden;
-  transition: width var(--dur) var(--ease);
+  transition: width 120ms var(--ease);
 }
 
 .left-slot__inner {
@@ -21,8 +21,8 @@
   opacity: 0;
   transform: translateX(-6px);
   transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur) var(--ease);
+    opacity 100ms var(--ease),
+    transform 120ms var(--ease);
 }
 
 .left-slot.is-open .left-slot__inner {
@@ -115,7 +115,7 @@
 .right-slot {
   min-height: 0;
   overflow: hidden;
-  transition: width var(--dur) var(--ease);
+  transition: width 120ms var(--ease);
 }
 
 .right-slot__inner {
@@ -125,8 +125,8 @@
   opacity: 0;
   transform: translateX(6px);
   transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur) var(--ease);
+    opacity 100ms var(--ease),
+    transform 120ms var(--ease);
 }
 
 body.is-resizing .left-slot,

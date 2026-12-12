@@ -2310,7 +2310,7 @@ kbd .icon {
     background: var(--surface-overlay);
     box-shadow: var(--shadow-popover);
     transform: translateX(calc(100% + 24px));
-    transition: transform var(--dur-slow) var(--ease);
+    transition: transform 160ms var(--ease);
   }
 
   .inspector.is-open {
