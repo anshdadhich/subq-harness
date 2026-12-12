@@ -912,6 +912,23 @@ kbd .icon {
   font-weight: 550;
 }
 
+.menu__item--update {
+  margin: 2px 4px;
+  border-radius: var(--radius-pill);
+  background: var(--running-soft);
+  color: var(--running-ink);
+  font-weight: 550;
+}
+
+.menu__item--update:hover,
+.menu__item--update:focus-visible {
+  background: color-mix(in srgb, var(--running) 16%, transparent);
+}
+
+.menu__item--update .icon {
+  color: inherit;
+}
+
 .menu__item .icon {
   color: var(--text-3);
 }

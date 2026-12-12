@@ -860,6 +860,13 @@
 .tool-shell .tool-out--shell {
   padding: 2px 0 0;
   color: var(--text-2);
+  overflow-x: hidden;
+}
+
+.tool-shell .tool-line {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tool-shell .tool-more {

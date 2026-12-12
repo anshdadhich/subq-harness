@@ -17,6 +17,7 @@ export interface DesktopUpdates {
 
 export interface DesktopBridge {
   pickFolder?: () => Promise<string | undefined>;
+  setTheme?: (theme: "light" | "dark") => Promise<void>;
   updates?: DesktopUpdates;
 }
 

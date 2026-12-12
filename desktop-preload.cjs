@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("subq", {
   pickFolder: () => ipcRenderer.invoke("subq:pick-folder"),
+  setTheme: (theme) => ipcRenderer.invoke("subq:theme", theme),
   updates: {
     getState: () => ipcRenderer.invoke("subq:update-state"),
     check: () => ipcRenderer.invoke("subq:update-check"),

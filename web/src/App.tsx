@@ -91,6 +91,10 @@ export default function App() {
   }, [sidebarOpen]);
 
   useEffect(() => {
+    void window.subq?.setTheme?.(theme);
+  }, [theme]);
+
+  useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: PointerEvent): void => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
@@ -391,7 +395,7 @@ export default function App() {
                         <button
                           type="button"
                           role="menuitem"
-                          className="menu__item"
+                          className="menu__item menu__item--update"
                           onClick={() => {
                             setMenuOpen(false);
                             const updates = window.subq?.updates;
@@ -405,7 +409,10 @@ export default function App() {
                           }}
                         >
                           Check for updates
-                          <svg className="icon icon--md" aria-hidden="true"><use href="#i-down" /></svg>
+                          <svg className="icon icon--md" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M13 8a5 5 0 1 1-1.46-3.54" />
+                            <path d="M13.2 2.6v3.2h-3.2" />
+                          </svg>
                         </button>
                       ) : null}
                     </motion.div>

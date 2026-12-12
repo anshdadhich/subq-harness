@@ -152,6 +152,11 @@ if (!app.requestSingleInstanceLock()) {
       const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
       return result.canceled ? undefined : result.filePaths[0];
     });
+    ipcMain.handle("subq:theme", (_event, theme: "dark" | "light") => {
+      const dark = theme === "dark";
+      nativeTheme.themeSource = dark ? "dark" : "light";
+      mainWindow?.setBackgroundColor(dark ? "#15161a" : "#ecedf0");
+    });
     setupUpdates();
     const url = await boot();
     createWindow(url);

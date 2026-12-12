@@ -31,6 +31,7 @@
   "build": {
     "appId": "ai.subq.harness",
     "productName": "SubQ Harness",
+    "artifactName": "SubQ-Harness-Setup.${ext}",
     "directories": {
       "output": "release"
     },

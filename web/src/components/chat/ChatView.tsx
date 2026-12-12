@@ -153,7 +153,7 @@ export function ChatView({ view, actions }: ViewProps) {
     const element = scrollRef.current;
     if (!element) return;
     const onWheel = (event: WheelEvent): void => {
-      if (event.deltaY < 0) releaseStick();
+      if (event.deltaY < 0 && element.scrollTop > 0) releaseStick();
     };
     let lastTouchY: number | undefined;
     const onTouchStart = (event: TouchEvent): void => {
@@ -161,10 +161,12 @@ export function ChatView({ view, actions }: ViewProps) {
     };
     const onTouchMove = (event: TouchEvent): void => {
       const y = event.touches[0]?.clientY;
-      if (lastTouchY !== undefined && y !== undefined && y > lastTouchY) releaseStick();
+      if (element.scrollTop > 0 && lastTouchY !== undefined && y !== undefined && y > lastTouchY) releaseStick();
       lastTouchY = y;
     };
     const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") releaseStick();
     };
     element.addEventListener("wheel", onWheel, { passive: true });
