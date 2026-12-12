@@ -55,7 +55,8 @@ export function ChatView({ view, actions }: ViewProps) {
   const running = streamingActive || view.projection?.status === "running";
   const empty = messages.length === 0 && !streamingActive && !running;
   const sessionPending = !view.projection && !view.error;
-  const activity = runningActivity(messages) ?? (streamingActive ? "Reasoning" : "Waiting for the model");
+  const runningLabel = runningActivity(messages);
+  const activity = runningLabel ?? (streamingActive ? "Reasoning" : "Waiting for the model");
 
   let lastUserIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -324,7 +325,7 @@ export function ChatView({ view, actions }: ViewProps) {
               );
             })}
 
-            {(streamingActive || running) && (
+            {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (
               <div
                 className={`message message--agent chat__streaming${lastMessage?.role === "assistant" ? " is-continuation" : ""}`}
                 aria-live="polite"
@@ -335,7 +336,8 @@ export function ChatView({ view, actions }: ViewProps) {
                   {renderedStreamingText ? (
                     <Markdown text={renderedStreamingText} />
                   ) : (
-                    !streamingReasoning && (
+                    !streamingReasoning &&
+                    !runningLabel && (
                       <div className="chat__thinking">
                         <Spinner />
                         <span>{activity}</span>
