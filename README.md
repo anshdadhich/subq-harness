@@ -4,6 +4,8 @@ An agentic coding harness for SubQ models: a local runtime, a terminal client, a
 
 Built for the SubQ API (`https://api.subq.ai/v1`, OpenAI-compatible) and engineered around the lessons of two open-source harnesses studied in depth: **DeepSeek Harness** (event-sourced sessions, capability seams, plugin composition) and **MiniMax Code** (token/attention/leverage efficiency, programmatic tool calling, tool search, prefix-cache discipline).
 
+![The SubQ Harness web workspace](docs/app.png)
+
 ## Highlights
 
 - **Event-sourced sessions.** Every model-visible fact is a durable event in an append-only JSONL log. History, diffs, traces, tasks and the UI are derived; nothing is stored twice. Fork and rewind branch a session instead of rewriting it.
