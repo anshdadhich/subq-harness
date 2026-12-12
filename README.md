@@ -4,7 +4,17 @@ An agentic coding harness for SubQ models: a local runtime, a terminal client, a
 
 Built for the SubQ API (`https://api.subq.ai/v1`, OpenAI-compatible) and engineered around the lessons of two open-source harnesses studied in depth: **DeepSeek Harness** (event-sourced sessions, capability seams, plugin composition) and **MiniMax Code** (token/attention/leverage efficiency, programmatic tool calling, tool search, prefix-cache discipline).
 
+This harness was built by us: nearly all of it was written for this project. We studied the reference harnesses above, read their reports, and took UI references from the web. No code was copied.
+
 ![The SubQ Harness web workspace](docs/app.png)
+
+## Built with SubQ Savant
+
+This harness is an entry in the [Contextmaxxing Competition](https://subq.ai/contextmax) (`#BuiltWithSavant`, `#contest`), and **SubQ Savant 1.4** is the model it runs on.
+
+- Every model call goes through the SubQ API (OpenAI-compatible). Configure it with `SUBQ_API_KEY`, `SUBQ_BASE_URL` (default `https://api.subq.ai/v1`) and `SUBQ_MODEL` (default `subq-savant-latest`).
+- Savant runs the main agent loop, compaction, subagent tasks and session titles.
+- Long context is the core design constraint, not an add-on: prefix-stable prompt assembly, checkpoint compaction with a fixed handoff schema, recent-tail retention, tool-result pruning, and programmatic tool calling so large tool outputs are filtered inside the sandbox instead of re-entering the model context.
 
 ## Highlights
 
@@ -143,4 +153,4 @@ npm run build      # runtime + web bundle
 
 ## License
 
-Private project. Reference designs were studied from MIT-licensed open-source repositories; no code was copied.
+The repository is public for the Contextmaxxing Competition entry. Reference designs were studied from MIT-licensed open-source repositories; no code was copied.
