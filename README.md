@@ -4,7 +4,7 @@ An agentic coding harness for SubQ models: a local runtime, a terminal client, a
 
 Built for the SubQ API (`https://api.subq.ai/v1`, OpenAI-compatible) and engineered around the lessons of two open-source harnesses studied in depth: **DeepSeek Harness** (event-sourced sessions, capability seams, plugin composition) and **MiniMax Code** (token/attention/leverage efficiency, programmatic tool calling, tool search, prefix-cache discipline).
 
-This harness was built by us: nearly all of it was written for this project. We studied the reference harnesses above, read their reports, and took UI references from the web. No code was copied.
+This harness was built using SubQ Savant 1.4: nearly all of it was written for this project. We studied the reference harnesses above, read their reports, and took UI references from the web. No code was copied.
 
 ![The SubQ Harness web workspace](docs/app.png)
 
