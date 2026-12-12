@@ -196,25 +196,29 @@ function Step({
 
 function SubagentApproval({ sessionId }: { sessionId: string }) {
   const { projection } = useSubagentSession(sessionId);
-  const approval = projection?.approvals[0];
-  if (!approval) return null;
-  const decide = (decision: "approved" | "denied"): void => {
-    void api.resolveApproval(sessionId, approval.approvalId, decision, "once");
+  const approvals = projection?.approvals ?? [];
+  if (approvals.length === 0) return null;
+  const decide = (approvalId: string, decision: "approved" | "denied"): void => {
+    void api.resolveApproval(sessionId, approvalId, decision, "once");
   };
   return (
-    <div className="step__approval">
-      <span className="badge badge--warn">Needs approval</span>
-      <span className="step__approval-tool truncate" title={approval.summary}>
-        {approval.toolName}
-      </span>
-      <span className="grow" />
-      <button type="button" className="btn btn--sm btn--primary" onClick={() => decide("approved")}>
-        Allow
-      </button>
-      <button type="button" className="btn btn--sm" onClick={() => decide("denied")}>
-        Deny
-      </button>
-    </div>
+    <>
+      {approvals.map((approval) => (
+        <div className="step__approval" key={approval.approvalId}>
+          <span className="badge badge--warn">Needs approval</span>
+          <span className="step__approval-tool truncate" title={approval.summary}>
+            {approval.toolName}
+          </span>
+          <span className="grow" />
+          <button type="button" className="btn btn--sm btn--primary" onClick={() => decide(approval.approvalId, "approved")}>
+            Allow
+          </button>
+          <button type="button" className="btn btn--sm" onClick={() => decide(approval.approvalId, "denied")}>
+            Deny
+          </button>
+        </div>
+      ))}
+    </>
   );
 }
 
