@@ -1,8 +1,10 @@
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
-import { autoUpdater } from "electron-updater";
+import electronUpdater from "electron-updater";
 import { HarnessRuntime } from "../runtime.js";
 import { HarnessServer } from "../server/server.js";
+
+const { autoUpdater } = electronUpdater;
 
 const PORT = Number(process.env.SUBQ_DESKTOP_PORT ?? 3080);
 const EXTERNAL_URL = process.env.SUBQ_DESKTOP_URL;
