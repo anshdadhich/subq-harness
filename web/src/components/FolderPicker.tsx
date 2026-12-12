@@ -2,12 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import type { DirListing } from "@harness/protocol";
 import { listDirectories } from "../lib/api";
 
-declare global {
-  interface Window {
-    subq?: { pickFolder?: () => Promise<string | undefined> };
-  }
-}
-
 export interface FolderPickerProps {
   initialPath?: string;
   onSelect(path: string): void;

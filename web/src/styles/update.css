@@ -1,0 +1,93 @@
+.update-card {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.update-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.update-card__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--running-soft);
+  color: var(--running-ink);
+}
+
+.update-card.is-error .update-card__mark {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.update-card__mark .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.update-card__text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.update-card__text b {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.update-card__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--text-3);
+}
+
+.update-card__close:hover {
+  background: var(--well);
+  color: var(--text);
+}
+
+.update-card__close .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.update-card__meter {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+.update-card__meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--running);
+  transition: width 200ms var(--ease);
+}
+
+.update-card__acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

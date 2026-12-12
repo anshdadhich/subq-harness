@@ -58,7 +58,20 @@ function formatTokens(count: number): string {
 }
 
 export function Inspector({ view, actions, open = false, onClose }: InspectorProps) {
-  const projection = view.projection;
+  const rawProjection = view.projection;
+  const lastProjectionRef = useRef(rawProjection);
+  if (rawProjection) lastProjectionRef.current = rawProjection;
+  const loading = !rawProjection && !!view.activeSessionId;
+  const [loadingVisible, setLoadingVisible] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setLoadingVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadingVisible(true), 200);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+  const projection = rawProjection ?? (loading && !loadingVisible ? lastProjectionRef.current : undefined);
   const status = projection?.status ?? "idle";
   const running = status === "running";
 
@@ -336,23 +349,26 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
             {tasks.length > 0 && (
               <section className="inspector-section" aria-label="Tasks">
-                <div className="inspector-label timeline-section__head">
+                <div className="run-rows steps-head">
                   <button
                     type="button"
-                    className="timeline-section__toggle"
+                    className="inspector-row"
                     aria-expanded={stepsOpen}
                     onClick={() => setStepsOpen((value) => !value)}
                   >
+                    <StepsIcon />
+                    <span>{hasTodos ? "Tasks" : "Steps"}</span>
+                    <span className="inspector-row__value">
+                      <span>{runningTasks > 0 ? `${runningTasks} running` : `${tasks.length} total`}</span>
+                    </span>
                     <svg
-                      className={`icon icon--sm timeline-section__chevron${stepsOpen ? " is-open" : ""}`}
+                      className={`icon icon--sm changes__chevron${stepsOpen ? " is-open" : ""}`}
                       viewBox="0 0 16 16"
                       aria-hidden="true"
                     >
                       <path d="M6.5 4.5 10 8l-3.5 3.5" />
                     </svg>
-                    {hasTodos ? "Tasks" : "Steps"}
-                  </button>{" "}
-                  <span>{runningTasks > 0 ? `${runningTasks} running` : `${tasks.length} total`}</span>
+                  </button>
                 </div>
                 <div
                   className={`timeline-collapse${stepsOpen ? " is-open" : ""}`}
@@ -387,12 +403,12 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                         type="button"
                         className={`inspector-row step-row is-${tone}`}
                         onClick={() => revealStep(task.id)}
-                        title={task.content}
+                        data-tip={task.content}
                       >
                         {body}
                       </button>
                     ) : (
-                      <div key={task.id} className={`inspector-row step-row is-${tone}`} title={task.content}>
+                      <div key={task.id} className={`inspector-row step-row is-${tone}`} data-tip={task.content}>
                         {body}
                       </div>
                     );
@@ -424,7 +440,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                           className="changes__row"
                           onClick={() => toggleChange(entry)}
                           aria-expanded={expanded}
-                          title={entry.path}
+                          data-tip={entry.path}
                         >
                           <span
                             className={`changes__kind changes__kind--${entry.kind}`}
@@ -628,6 +644,14 @@ function StepXIcon() {
   return (
     <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
       <path d="m4.3 4.3 7.4 7.4M11.7 4.3l-7.4 7.4" />
+    </svg>
+  );
+}
+
+function StepsIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 4.5h10M3 8h10M3 11.5h6" />
     </svg>
   );
 }

@@ -39,6 +39,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const restoreRef = useRef<number | undefined>(undefined);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const pendingSaveRef = useRef<{ sessionId: string; top: number } | undefined>(undefined);
+  const jumpFrameRef = useRef<number | undefined>(undefined);
   const [atBottom, setAtBottom] = useState(true);
 
   const messages = view.projection?.messages ?? [];
@@ -113,6 +114,7 @@ export function ChatView({ view, actions }: ViewProps) {
   useEffect(() => {
     return () => {
       if (saveTimerRef.current !== undefined) window.clearTimeout(saveTimerRef.current);
+      if (jumpFrameRef.current !== undefined) cancelAnimationFrame(jumpFrameRef.current);
       const pending = pendingSaveRef.current;
       if (pending) writeScrollMemory(pending.sessionId, pending.top);
     };
@@ -210,6 +212,7 @@ export function ChatView({ view, actions }: ViewProps) {
     }
     if (lastMessage?.role === "user") stickRef.current = true;
     if (!stickRef.current) return;
+    if (jumpFrameRef.current !== undefined) return;
     scrollToBottom();
   }, [
     view.projection,
@@ -240,9 +243,37 @@ export function ChatView({ view, actions }: ViewProps) {
   }, []);
 
   const jumpToLatest = () => {
+    const element = scrollRef.current;
     stickRef.current = true;
     setAtBottom(true);
-    scrollToBottom();
+    if (!element) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scrollToBottom();
+      return;
+    }
+    if (jumpFrameRef.current !== undefined) cancelAnimationFrame(jumpFrameRef.current);
+    programmaticRef.current = true;
+    const start = element.scrollTop;
+    const startedAt = performance.now();
+    const frame = (now: number): void => {
+      if (!stickRef.current || scrollRef.current !== element) {
+        jumpFrameRef.current = undefined;
+        programmaticRef.current = false;
+        return;
+      }
+      const target = element.scrollHeight - element.clientHeight;
+      const progress = Math.min(1, (now - startedAt) / 260);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      element.scrollTop = start + (target - start) * eased;
+      if (progress < 1) {
+        jumpFrameRef.current = requestAnimationFrame(frame);
+      } else {
+        jumpFrameRef.current = undefined;
+        element.scrollTop = element.scrollHeight;
+        programmaticRef.current = false;
+      }
+    };
+    jumpFrameRef.current = requestAnimationFrame(frame);
   };
 
   return (

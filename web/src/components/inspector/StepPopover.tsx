@@ -19,7 +19,7 @@ export interface StepPopoverProps {
   pinned: boolean;
   caretLeft: string;
   rootRef?: RefObject<HTMLDivElement | null>;
-  filesAvailable: boolean;
+  changedFile?: string;
   style?: CSSProperties;
   below?: boolean;
   onPointerEnter?(): void;
@@ -42,7 +42,7 @@ export default function StepPopover({
   pinned,
   caretLeft,
   rootRef,
-  filesAvailable,
+  changedFile,
   style,
   below = false,
   onPointerEnter,
@@ -118,12 +118,14 @@ export default function StepPopover({
           </button>
           <button className="btn btn--sm" onClick={onFork}>
             <ForkIcon />
-            Fork from here
+            Branch session from here
           </button>
-          <button className="btn btn--sm btn--block" onClick={onViewFiles} disabled={!filesAvailable}>
-            <FileIcon />
-            Open changed file
-          </button>
+          {changedFile ? (
+            <button className="btn btn--sm btn--block" onClick={onViewFiles} title={changedFile}>
+              <FileIcon />
+              Open changed file
+            </button>
+          ) : null}
         </div>
       </div>
 

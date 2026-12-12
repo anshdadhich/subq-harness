@@ -15,10 +15,6 @@ html {
   text-size-adjust: 100%;
 }
 
-.brand-logo {
-  transform: rotate(180deg);
-}
-
 .brand-hero {
   display: block;
   transform: rotate(180deg);

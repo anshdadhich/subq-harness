@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import type { StepSummary, TraceEntry } from "@harness/core/projection";
+import type { FileSummary, StepSummary, TraceEntry } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { isResizing, onResizeEnd } from "../../lib/useResizable";
 import StepPopover from "./StepPopover";
@@ -64,6 +64,24 @@ function formatSeconds(value: number): string {
 function formatSpan(start: number, end: number): string {
   const short = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
   return `${short(start)} – ${short(end)}`;
+}
+
+const FILE_WRITE_CALL = /(edit|write|patch|apply|replace|create)/;
+
+function samePath(a: string, b: string): boolean {
+  const norm = (value: string): string => value.replace(/\\/g, "/").toLowerCase();
+  const left = norm(a);
+  const right = norm(b);
+  return left === right || left.endsWith(`/${right}`) || right.endsWith(`/${left}`);
+}
+
+function findChangedFile(calls: StepCallView[], files: FileSummary[]): string | undefined {
+  for (const call of calls) {
+    if (!FILE_WRITE_CALL.test(call.name.toLowerCase())) continue;
+    const match = files.find((file) => samePath(file.path, call.target));
+    if (match) return match.path;
+  }
+  return undefined;
 }
 
 function buildCalls(step: StepSummary, span: StepSpan, entries: TimelineEntry[]): StepCallView[] {
@@ -231,6 +249,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const selectedStep = activeIndex !== null ? steps[activeIndex] : undefined;
   const selectedSpan = activeIndex !== null ? spans[activeIndex] : undefined;
   const calls = selectedStep && selectedSpan ? buildCalls(selectedStep, selectedSpan, entries) : [];
+  const stepChangedFile = findChangedFile(calls, files);
 
   useLayoutEffect(() => {
     if (activeIndex === null) {
@@ -324,12 +343,11 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   };
 
   const viewFiles = () => {
-    const first = files[0];
-    if (!first) {
-      actions.toast("No changed files yet");
+    if (!stepChangedFile) {
+      actions.toast("No changed file in this step");
       return;
     }
-    onOpenFile(first.path);
+    onOpenFile(stepChangedFile);
   };
 
   const onTimelinePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -514,7 +532,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
             calls={calls}
             pinned={pinned}
             caretLeft={`${Math.round(popLayout?.caret ?? 0)}px`}
-            filesAvailable={files.length > 0}
+            changedFile={stepChangedFile}
             below={popLayout?.below ?? false}
             style={{
               left: popLayout?.left ?? 0,

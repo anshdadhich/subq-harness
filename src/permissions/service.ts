@@ -13,6 +13,7 @@ const READ_ONLY_TOOLS = new Set([
   "skill",
   "tool_search",
   "submit_plan",
+  "question",
   "background_output",
   "background_list",
   "task_output",

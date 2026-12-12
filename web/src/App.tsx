@@ -4,6 +4,7 @@ import { useApp } from "./lib/store";
 import { useResizable } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
 import { Sidebar } from "./components/Sidebar";
+import { Tooltip } from "./components/Tooltip";
 import { CommandPalette } from "./components/CommandPalette";
 import { ChatView } from "./components/chat/ChatView";
 import { Composer } from "./components/chat/Composer";
@@ -450,6 +451,7 @@ export default function App() {
         onWorkspacePage={onWorkspacePage}
         onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
       />
+      <Tooltip />
     </div>
   );
 }

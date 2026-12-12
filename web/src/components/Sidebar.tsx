@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import type { SessionSummary, WorkspacePage, ViewProps } from "../lib/contracts";
 import * as api from "../lib/api";
 import { FolderPicker } from "./FolderPicker";
+import { UpdateCard } from "./UpdateCard";
 import "../styles/sidebar.css";
 
 export interface SidebarProps extends ViewProps {
@@ -453,7 +454,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                         className={`project__row${folder.cwd === (activeCwd ?? workspace?.path) ? " is-current" : ""}`}
                         aria-expanded={isOpen}
                         onClick={() => toggleFolder(folder.cwd)}
-                        title={folder.cwd}
+                        data-tip={folder.cwd}
                       >
                         <svg className={`icon icon--sm project__chev${isOpen ? " is-open" : ""}`} aria-hidden="true">
                           <use href="#i-chevron" />
@@ -489,7 +490,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                               type="button"
                               className={`session${session.id === view.activeSessionId ? " is-active" : ""}${session.cwd !== workspace?.path ? " is-foreign" : ""}${session.archived ? " is-archived" : ""}`}
                               onClick={() => selectSession(session.id)}
-                              title={session.cwd !== workspace?.path ? `Belongs to ${session.cwd}` : session.title}
+                              data-tip={session.cwd !== workspace?.path ? `Belongs to ${session.cwd}` : session.title}
                             >
                               {session.status !== "idle" ? <span className={`dot dot--${session.status}`} aria-hidden="true" /> : null}
                               <span className="session__title">{session.title}</span>
@@ -525,6 +526,7 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
             ) : null}
             {folders.length === 0 ? <div className="sidebar__empty">No sessions yet</div> : null}
           </div>
+          <UpdateCard />
         </div>
       </motion.aside>
 

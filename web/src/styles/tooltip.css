@@ -1,0 +1,28 @@
+.hover-tip {
+  position: fixed;
+  z-index: var(--z-menu);
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--ink-contrast);
+  box-shadow: var(--shadow-toast);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  animation: hover-tip-in var(--dur-fast) var(--ease);
+}
+
+.hover-tip.is-below {
+  transform: translate(-50%, 0);
+}
+
+@keyframes hover-tip-in {
+  from {
+    opacity: 0;
+  }
+}

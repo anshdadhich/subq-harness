@@ -1,5 +1,6 @@
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { autoUpdater } from "electron-updater";
 import { HarnessRuntime } from "../runtime.js";
 import { HarnessServer } from "../server/server.js";
 
@@ -9,6 +10,59 @@ const EXTERNAL_URL = process.env.SUBQ_DESKTOP_URL;
 let mainWindow: BrowserWindow | undefined;
 let runtime: HarnessRuntime | undefined;
 let server: HarnessServer | undefined;
+
+type UpdateStatus = "idle" | "checking" | "available" | "downloading" | "ready" | "none" | "error";
+
+interface UpdateState {
+  status: UpdateStatus;
+  version?: string;
+  percent?: number;
+  message?: string;
+}
+
+let updateState: UpdateState = { status: "idle" };
+let updateVersion: string | undefined;
+
+function broadcastUpdate(state: UpdateState): void {
+  updateState = state;
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send("subq:update-state", state);
+  }
+}
+
+function setupUpdates(): void {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("checking-for-update", () => broadcastUpdate({ status: "checking" }));
+  autoUpdater.on("update-available", (info) => {
+    updateVersion = info.version;
+    broadcastUpdate({ status: "available", version: info.version });
+  });
+  autoUpdater.on("update-not-available", () => broadcastUpdate({ status: "none" }));
+  autoUpdater.on("download-progress", (progress) => {
+    broadcastUpdate({ status: "downloading", version: updateVersion, percent: Math.round(progress.percent) });
+  });
+  autoUpdater.on("update-downloaded", (info) => broadcastUpdate({ status: "ready", version: info.version }));
+  autoUpdater.on("error", (error) => {
+    broadcastUpdate({ ...updateState, status: "error", message: error.message });
+  });
+  ipcMain.handle("subq:update-state", () => updateState);
+  ipcMain.handle("subq:update-check", async () => {
+    if (!app.isPackaged) return;
+    await autoUpdater.checkForUpdates().catch(() => undefined);
+  });
+  ipcMain.handle("subq:update-download", async () => {
+    if (!app.isPackaged) return;
+    await autoUpdater.downloadUpdate().catch(() => undefined);
+  });
+  ipcMain.handle("subq:update-install", () => {
+    if (!app.isPackaged) return;
+    autoUpdater.quitAndInstall();
+  });
+  if (app.isPackaged) {
+    setTimeout(() => void autoUpdater.checkForUpdates().catch(() => undefined), 4000);
+  }
+}
 
 function isAppUrl(target: string, appUrl: string): boolean {
   try {
@@ -96,6 +150,7 @@ if (!app.requestSingleInstanceLock()) {
       const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
       return result.canceled ? undefined : result.filePaths[0];
     });
+    setupUpdates();
     const url = await boot();
     createWindow(url);
     app.on("activate", () => {

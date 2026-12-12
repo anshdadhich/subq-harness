@@ -45,11 +45,12 @@ export interface DiffBlockProps {
   diff: string;
   path?: string;
   stats?: string;
+  hideStats?: boolean;
   onCopy?: () => void;
   maxLines?: number;
 }
 
-export function DiffBlock({ diff, path, stats, onCopy, maxLines }: DiffBlockProps) {
+export function DiffBlock({ diff, path, stats, hideStats = false, onCopy, maxLines }: DiffBlockProps) {
   const [expanded, setExpanded] = useState(false);
   const rows = parseUnifiedDiff(diff);
   const overflow = maxLines !== undefined && rows.length > maxLines && !expanded;
@@ -63,7 +64,9 @@ export function DiffBlock({ diff, path, stats, onCopy, maxLines }: DiffBlockProp
         <div className="udiff__head">
           <span className="udiff__file">{path ?? "diff"}</span>
           <span className="udiff__meta">
-            {stats ? <span>{stats}</span> : (
+            {hideStats ? null : stats ? (
+              <span>{stats}</span>
+            ) : (
               <span className="udiff__stats">
                 <span className="udiff__add">+{additions}</span>
                 <span className="udiff__del">−{deletions}</span>

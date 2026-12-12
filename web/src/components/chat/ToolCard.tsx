@@ -227,6 +227,7 @@ export function ToolBody({ call }: { call: UiToolCall }) {
   const output = call.output ?? "";
   const kind = toolKind(call.name);
   const showBar = kind !== "shell" && (call.status !== "done" || Boolean(output));
+  const inlineCopy = kind === "edit" && hasDiff(call, output);
   return (
     <div className={`tool-body${call.status === "error" ? " is-error" : ""}`}>
       {showBar && (
@@ -235,7 +236,7 @@ export function ToolBody({ call }: { call: UiToolCall }) {
             <span className={`badge ${call.status === "error" ? "badge--danger" : "badge--live"}`}>{call.status}</span>
           )}
           <span className="grow" />
-          {output && <CopyButton text={output} />}
+          {output && !inlineCopy && <CopyButton text={output} />}
         </div>
       )}
       {call.status === "running" && <RunningBody name={call.name} />}
@@ -384,13 +385,32 @@ function inputString(input: UiToolCall["input"], key: string): string | undefine
   return typeof value === "string" ? value : undefined;
 }
 
+function hasHeaderStats(call: UiToolCall): boolean {
+  return metaNumber(call.meta, "additions", "added", "linesAdded") !== undefined;
+}
+
+function hasDiff(call: UiToolCall, output: string): boolean {
+  if (call.name === "write") return Boolean(inputString(call.input, "content"));
+  return splitDiff(output).diff.length > 0;
+}
+
 function EditOutput({ call, text }: { call: UiToolCall; text: string }) {
   const { summary, diff } = splitDiff(text);
   const path = inputString(call.input, "path");
   return (
     <div className="tool-edit">
       {summary && <div className="tool-summary">{summary}</div>}
-      {diff.length > 0 ? <DiffBlock diff={diff.join("\n")} path={path} maxLines={60} /> : <Clamp text={text} maxLines={24} />}
+      {diff.length > 0 ? (
+        <DiffBlock
+          diff={diff.join("\n")}
+          path={path}
+          hideStats={hasHeaderStats(call)}
+          onCopy={() => void copyText(diff.join("\n"))}
+          maxLines={60}
+        />
+      ) : (
+        <Clamp text={text} maxLines={24} />
+      )}
     </div>
   );
 }
@@ -403,7 +423,14 @@ function WriteOutput({ call, text }: { call: UiToolCall; text: string }) {
   return (
     <div className="tool-edit">
       {rows.length > 0 ? (
-        <DiffBlock diff={rows.map((line) => `+${line}`).join("\n")} path={path} stats={stats} maxLines={60} />
+        <DiffBlock
+          diff={rows.map((line) => `+${line}`).join("\n")}
+          path={path}
+          stats={stats}
+          hideStats={hasHeaderStats(call)}
+          onCopy={() => void copyText(rows.join("\n"))}
+          maxLines={60}
+        />
       ) : (
         <div className="tool-summary">{text}</div>
       )}

@@ -468,10 +468,12 @@
 .timeline-collapse {
   display: grid;
   grid-template-rows: 0fr;
+  opacity: 0;
 }
 
 .timeline-collapse.is-open {
   grid-template-rows: 1fr;
+  opacity: 1;
 }
 
 .timeline-collapse__inner {
@@ -481,7 +483,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .timeline-collapse {
-    transition: grid-template-rows 140ms var(--ease);
+    transition:
+      grid-template-rows 200ms var(--ease),
+      opacity 200ms var(--ease);
   }
 }
 
@@ -547,11 +551,24 @@
   background: var(--danger-ink);
 }
 
+.steps-head {
+  margin-top: 14px;
+}
+
 .steps-rows {
   max-height: 224px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.steps-rows .step-row {
+  background: transparent;
+  box-shadow: none;
+}
+
+.steps-rows .step-row:hover {
+  background: var(--well);
 }
 
 .step-row {

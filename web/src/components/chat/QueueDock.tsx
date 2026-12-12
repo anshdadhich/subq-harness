@@ -68,7 +68,7 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
         return (
           <div className="chat__queue-chip" key={item.id}>
             <span className="chat__queue-index">{position + 1}</span>
-            <span className="chat__queue-text truncate" title={item.text}>
+            <span className="chat__queue-text truncate" data-tip={item.text}>
               {item.text}
             </span>
             {item.attachments && item.attachments.length > 0 && (
