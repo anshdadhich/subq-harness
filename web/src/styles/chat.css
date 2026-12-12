@@ -1,8 +1,10 @@
 .chat {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
+  min-width: 0;
   background: var(--surface);
 }
 
@@ -14,10 +16,12 @@
 .chat__main {
   position: relative;
   min-height: 0;
+  min-width: 0;
 }
 
 .chat__scroll {
   height: 100%;
+  min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
