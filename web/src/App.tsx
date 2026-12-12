@@ -25,10 +25,7 @@ const TABS: { id: SheetSection; label: string }[] = [
 ];
 
 const PAGE_ITEMS: { page: WorkspacePage; label: string; icon: string }[] = [
-  { page: "agents", label: "Agents", icon: "i-agents" },
-  { page: "runs", label: "Runs", icon: "i-runs" },
   { page: "tools", label: "Tools", icon: "i-tools" },
-  { page: "memory", label: "Memory", icon: "i-memory" },
 ];
 
 const EASE: [number, number, number, number] = [0.3, 0.7, 0.2, 1];
@@ -148,6 +145,7 @@ export default function App() {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     document.documentElement.dataset.theme = next;
+    void window.subq?.setTheme?.(next);
     try {
       window.localStorage.setItem("subq-theme", next);
     } catch {
@@ -372,6 +370,30 @@ export default function App() {
                           </svg>
                           {theme === "light" ? "Dark theme" : "Light theme"}
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu__item"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setSidebarOpen(!sidebarOpen);
+                        }}
+                      >
+                        Toggle sidebar
+                        <kbd>Ctrl S</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu__item"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setInspectorOpen(!inspectorOpen);
+                        }}
+                      >
+                        Toggle inspector
+                        <kbd>Ctrl B</kbd>
                       </button>
                       <div className="menu__sep" />
                       <button type="button" role="menuitem" className="menu__item" onClick={() => { setMenuOpen(false); actions.forkSession(); }}>

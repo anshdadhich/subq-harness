@@ -914,7 +914,7 @@ kbd .icon {
 
 .menu__item--update {
   margin: 2px 4px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--running-soft);
   color: var(--running-ink);
   font-weight: 550;
