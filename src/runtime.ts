@@ -1,5 +1,5 @@
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
@@ -94,6 +94,7 @@ export class HarnessRuntime implements HarnessApi {
   private readonly queueListeners = new Set<(sessionId: string, queue: QueuedMessage[]) => void>();
   private readonly mcpDisposers: (() => void)[] = [];
   private readonly summaryCache = new Map<string, { lastSeq: number; title: string; summary: SessionSummary }>();
+  private readonly folderDialog = new FolderDialogHost();
   private modelCatalogCache: { at: number; entries: ModelInfo[] } | undefined;
   private readonly bootReady: Promise<void>;
 
@@ -189,6 +190,7 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   async dispose(): Promise<void> {
+    this.folderDialog.dispose();
     for (const job of this.jobs.list()) {
       if (job.running) this.jobs.stop(job.id);
     }
@@ -504,7 +506,7 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   pickFolder(): Promise<string | undefined> {
-    return openFolderDialog();
+    return process.platform === "win32" ? this.folderDialog.pick() : openFolderDialog();
   }
 
   setToolEnabled(name: string, enabled: boolean): void {
@@ -807,7 +809,7 @@ function isSamePath(a: string, b: string): boolean {
 
 const FOLDER_DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
 
-const WINDOWS_FOLDER_SCRIPT = `Add-Type -AssemblyName System.Windows.Forms
+const WINDOWS_FOLDER_WORKER = `Add-Type -AssemblyName System.Windows.Forms
 $path = $null
 $modern = $false
 try {
@@ -949,17 +951,46 @@ public static class ModernFolder
     }
 }
 "@
-  $modern = $true
   [ModernFolder]::EnableDpiAwareness()
-  $path = [ModernFolder]::Pick('Choose a project folder')
+  $modern = $true
 } catch {
   $modern = $false
 }
-if ($modern) {
-  if ($path) { [Console]::Out.Write($path) }
+[Console]::Out.WriteLine('SUBQ_FOLDER_READY')
+[Console]::Out.Flush()
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($line -eq $null) { break }
+  if ($line -ne 'PICK') { continue }
+  $path = $null
+  if ($modern) {
+    try {
+      $path = [ModernFolder]::Pick('Choose a project folder')
+    } catch {
+      $modern = $false
+    }
+  }
+  if (-not $modern) {
+    $o = New-Object System.Windows.Forms.Form
+    $o.FormBorderStyle = 'None'
+    $o.Size = New-Object System.Drawing.Size(1, 1)
+    $o.StartPosition = 'CenterScreen'
+    $o.ShowInTaskbar = $false
+    $o.TopMost = $true
+    $o.Opacity = 0
+    $o.Show()
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = 'Choose a project folder'
+    $d.ShowNewFolderButton = $true
+    $r = $d.ShowDialog($o)
+    $o.Close()
+    if ($r -eq [System.Windows.Forms.DialogResult]::OK) { $path = $d.SelectedPath }
+  }
+  [Console]::Out.WriteLine('PATH:' + $path)
   [Console]::Out.Flush()
-  exit 0
-}
+}`;
+
+const CLASSIC_FOLDER_SCRIPT = `Add-Type -AssemblyName System.Windows.Forms
 $o = New-Object System.Windows.Forms.Form
 $o.FormBorderStyle = 'None'
 $o.Size = New-Object System.Drawing.Size(1, 1)
@@ -978,7 +1009,7 @@ if ($r -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.Se
 function openFolderDialog(): Promise<string | undefined> {
   const command =
     process.platform === "win32"
-      ? { file: "powershell.exe", args: ["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", WINDOWS_FOLDER_SCRIPT] }
+      ? { file: "powershell.exe", args: ["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", CLASSIC_FOLDER_SCRIPT] }
       : process.platform === "darwin"
         ? { file: "osascript", args: ["-e", 'POSIX path of (choose folder with prompt "Choose a project folder")'] }
         : { file: "zenity", args: ["--file-selection", "--directory", "--title=Choose a project folder"] };
@@ -1003,4 +1034,107 @@ function openFolderDialog(): Promise<string | undefined> {
       resolve(code === 0 && chosen ? chosen : undefined);
     });
   });
+}
+
+const FOLDER_READY_LINE = "SUBQ_FOLDER_READY";
+const FOLDER_PATH_PREFIX = "PATH:";
+const FOLDER_HOST_START_MS = 15_000;
+
+class FolderDialogHost {
+  private child: ChildProcess | undefined;
+  private ready: Promise<void> | undefined;
+  private settleReady: (() => void) | undefined;
+  private failReady: ((error: Error) => void) | undefined;
+  private readyTimer: ReturnType<typeof setTimeout> | undefined;
+  private pending: ((value: string | undefined) => void) | undefined;
+  private output = "";
+  private chain: Promise<unknown> = Promise.resolve();
+
+  pick(): Promise<string | undefined> {
+    const next = this.chain.then(() => this.pickFromHost().catch(() => openFolderDialog()));
+    this.chain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  dispose(): void {
+    this.child?.kill();
+    this.child = undefined;
+    this.pending?.(undefined);
+    this.pending = undefined;
+    this.clearReady();
+  }
+
+  private pickFromHost(): Promise<string | undefined> {
+    return this.ensure().then(
+      () =>
+        new Promise<string | undefined>((resolve) => {
+          this.pending = resolve;
+          this.child?.stdin?.write("PICK\n");
+        }),
+    );
+  }
+
+  private ensure(): Promise<void> {
+    if (this.ready) return this.ready;
+    const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", WINDOWS_FOLDER_WORKER], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    this.child = child;
+    this.output = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => this.receive(chunk));
+    child.on("error", () => this.reset());
+    child.on("exit", () => this.reset());
+    this.ready = new Promise<void>((resolve, reject) => {
+      this.settleReady = resolve;
+      this.failReady = reject;
+      this.readyTimer = setTimeout(() => {
+        this.reset(new Error("Folder dialog host did not start"));
+      }, FOLDER_HOST_START_MS);
+    });
+    return this.ready;
+  }
+
+  private receive(chunk: string): void {
+    this.output += chunk;
+    let index = this.output.indexOf("\n");
+    while (index >= 0) {
+      const line = this.output.slice(0, index).replace(/\r$/, "");
+      this.output = this.output.slice(index + 1);
+      if (line === FOLDER_READY_LINE) {
+        this.settleReady?.();
+        this.settleReady = undefined;
+        this.failReady = undefined;
+        if (this.readyTimer !== undefined) clearTimeout(this.readyTimer);
+        this.readyTimer = undefined;
+      } else if (line.startsWith(FOLDER_PATH_PREFIX)) {
+        const chosen = line.slice(FOLDER_PATH_PREFIX.length);
+        this.pending?.(chosen || undefined);
+        this.pending = undefined;
+      }
+      index = this.output.indexOf("\n");
+    }
+  }
+
+  private reset(error?: Error): void {
+    this.child?.kill();
+    this.child = undefined;
+    this.pending?.(undefined);
+    this.pending = undefined;
+    const fail = this.failReady;
+    this.clearReady();
+    if (error) fail?.(error);
+  }
+
+  private clearReady(): void {
+    if (this.readyTimer !== undefined) clearTimeout(this.readyTimer);
+    this.readyTimer = undefined;
+    this.settleReady = undefined;
+    this.failReady = undefined;
+    this.ready = undefined;
+  }
 }

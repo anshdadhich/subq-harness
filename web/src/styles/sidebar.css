@@ -271,6 +271,30 @@
   transition: opacity var(--dur-fast);
 }
 
+.project.is-dragging {
+  opacity: 0.5;
+}
+
+.project-row-wrap.is-drop-before::before,
+.project-row-wrap.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--running);
+  pointer-events: none;
+}
+
+.project-row-wrap.is-drop-before::before {
+  top: -3px;
+}
+
+.project-row-wrap.is-drop-after::after {
+  bottom: -3px;
+}
+
 .session-tree {
   margin: 2px 0 0;
 }

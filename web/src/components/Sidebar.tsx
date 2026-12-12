@@ -16,9 +16,29 @@ type ConfirmTarget =
   | { kind: "session"; id: string; title: string }
   | { kind: "workspace"; cwd: string; name: string; count: number };
 
-type SortMode = "recent" | "name";
+type SortMode = "recent" | "name" | "custom";
 
 const SESSION_PAGE_SIZE = 10;
+const PROJECT_ORDER_KEY = "subq:project-order";
+
+function readProjectOrder(): string[] {
+  try {
+    const raw = window.localStorage.getItem(PROJECT_ORDER_KEY);
+    if (!raw) return [];
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeProjectOrder(order: string[]): void {
+  try {
+    window.localStorage.setItem(PROJECT_ORDER_KEY, JSON.stringify(order));
+  } catch {
+    return;
+  }
+}
 
 export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: SidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -31,6 +51,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const [showAll, setShowAll] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("recent");
+  const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
+  const [draggingProject, setDraggingProject] = useState<string | undefined>(undefined);
+  const [dropTarget, setDropTarget] = useState<{ cwd: string; after: boolean } | undefined>(undefined);
   const [confirm, setConfirm] = useState<ConfirmTarget | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -60,16 +83,23 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       .map(([cwd, items]) => ({
         cwd,
         name: folderName(cwd),
+        createdAt: items.reduce((earliest, session) => Math.min(earliest, session.createdAt), Number.POSITIVE_INFINITY),
         sessions: items.sort((a, b) => (sortMode === "name" ? a.title.localeCompare(b.title) : b.createdAt - a.createdAt)),
       }))
       .sort((a, b) => {
         if (sortMode === "name") return a.name.localeCompare(b.name);
-        const current = activeCwd ?? workspace?.path;
-        if (a.cwd === current) return -1;
-        if (b.cwd === current) return 1;
-        return (b.sessions[0]?.createdAt ?? 0) - (a.sessions[0]?.createdAt ?? 0);
+        if (sortMode === "custom") {
+          const aIndex = projectOrder.indexOf(a.cwd);
+          const bIndex = projectOrder.indexOf(b.cwd);
+          if (aIndex !== -1 || bIndex !== -1) {
+            if (aIndex === -1) return 1;
+            if (bIndex === -1) return -1;
+            return aIndex - bIndex;
+          }
+        }
+        return b.createdAt - a.createdAt;
       });
-  }, [sessions, sortMode, workspace?.path, activeCwd]);
+  }, [sessions, sortMode, projectOrder]);
 
   useEffect(() => {
     if (!workspace?.path) return;
@@ -106,6 +136,17 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
       }
       if (result.data?.path) actions.newSession(result.data.path);
     });
+  };
+
+  const reorderProject = (source: string, target: string, after: boolean): void => {
+    const current = folders.map((folder) => folder.cwd);
+    const next = current.filter((cwd) => cwd !== source);
+    const index = next.indexOf(target);
+    if (index < 0) return;
+    next.splice(after ? index + 1 : index, 0, source);
+    setProjectOrder(next);
+    writeProjectOrder(next);
+    setSortMode("custom");
   };
 
   useEffect(() => {
@@ -260,6 +301,11 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
               {mode === "recent" ? "Recent first" : "Name (A to Z)"}
             </button>
           ))}
+          {projectOrder.length > 0 ? (
+            <button type="button" role="menuitemradio" aria-checked={sortMode === "custom"} className={`menu__item${sortMode === "custom" ? " is-selected" : ""}`} onClick={() => setSortMode("custom")}>
+              Custom order
+            </button>
+          ) : null}
           <div className="menu__sep" />
           <button type="button" role="menuitemcheckbox" aria-checked={showArchived} className="menu__item" onClick={() => setShowArchived((prev) => !prev)}>
             Show archived
@@ -370,8 +416,38 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
                 const visible = showAll ? folder.sessions : folder.sessions.slice(0, SESSION_PAGE_SIZE);
                 const hidden = folder.sessions.length - visible.length;
                 return (
-                  <li key={folder.cwd} className="project">
-                    <div className="project-row-wrap">
+                  <li key={folder.cwd} className={`project${draggingProject === folder.cwd ? " is-dragging" : ""}`}>
+                    <div
+                      className={`project-row-wrap${dropTarget?.cwd === folder.cwd ? (dropTarget.after ? " is-drop-after" : " is-drop-before") : ""}`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", folder.cwd);
+                        setDraggingProject(folder.cwd);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingProject(undefined);
+                        setDropTarget(undefined);
+                      }}
+                      onDragOver={(event) => {
+                        if (!draggingProject || draggingProject === folder.cwd) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "move";
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const after = event.clientY > rect.top + rect.height / 2;
+                        setDropTarget((prev) =>
+                          prev && prev.cwd === folder.cwd && prev.after === after ? prev : { cwd: folder.cwd, after },
+                        );
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        if (draggingProject && draggingProject !== folder.cwd) {
+                          reorderProject(draggingProject, folder.cwd, dropTarget?.after ?? false);
+                        }
+                        setDraggingProject(undefined);
+                        setDropTarget(undefined);
+                      }}
+                    >
                       <button
                         type="button"
                         className={`project__row${folder.cwd === (activeCwd ?? workspace?.path) ? " is-current" : ""}`}

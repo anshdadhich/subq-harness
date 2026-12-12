@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
 import { useResizable } from "./lib/useResizable";
@@ -112,6 +112,32 @@ export default function App() {
   const taskCount = view.projection?.todos.length ?? 0;
   const fileCount = view.projection?.files.length ?? 0;
   const status = view.projection?.status ?? "idle";
+
+  const segRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+
+  const measureThumb = useCallback(() => {
+    const seg = segRef.current;
+    const active = showSheet ? tabRefs.current[section] : undefined;
+    if (!seg || !active) {
+      setThumb(null);
+      return;
+    }
+    setThumb({ left: active.offsetLeft, width: active.offsetWidth });
+  }, [section, showSheet]);
+
+  useLayoutEffect(() => {
+    measureThumb();
+  }, [measureThumb, narrow, inspectorOpen, sidebarOpen, pendingCount, taskCount, fileCount]);
+
+  useLayoutEffect(() => {
+    const seg = segRef.current;
+    if (!seg) return;
+    const observer = new ResizeObserver(() => measureThumb());
+    observer.observe(seg);
+    return () => observer.disconnect();
+  }, [measureThumb]);
 
   const toggleTheme = (): void => {
     const next = theme === "light" ? "dark" : "light";
@@ -236,26 +262,29 @@ export default function App() {
               ) : null}
             </div>
 
-            <div className="seg seg--sliding" role="tablist" aria-label="Workspace views">
+            <div className="seg seg--sliding" role="tablist" aria-label="Workspace views" ref={segRef}>
+              {thumb && showSheet ? (
+                <span
+                  className="seg__thumb"
+                  aria-hidden="true"
+                  style={{ width: thumb.width, transform: `translateX(${thumb.left}px)` }}
+                />
+              ) : null}
               {TABS.map((tab) => {
                 const active = showSheet && section === tab.id;
                 const count = tab.id === "tasks" ? taskCount : tab.id === "artifacts" ? fileCount : tab.id === "chat" ? pendingCount : 0;
                 return (
                   <button
                     key={tab.id}
+                    ref={(element) => {
+                      tabRefs.current[tab.id] = element;
+                    }}
                     type="button"
                     role="tab"
                     aria-selected={active}
                     className={active ? "is-active" : undefined}
                     onClick={() => onSection(tab.id)}
                   >
-                    {active ? (
-                      <motion.span
-                        layoutId="sheet-tab-thumb"
-                        className="seg__thumb"
-                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                      />
-                    ) : null}
                     <span className="seg__label">{tab.label}</span>
                     {tab.id !== "traces" ? (
                       <span className={`count${count > 0 ? "" : " is-empty"}`}>{count}</span>
@@ -364,14 +393,14 @@ export default function App() {
             </div>
           </header>
 
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={`${page}:${section}`}
               className="view-pane"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -2 }}
-              transition={{ duration: 0.14, ease: EASE }}
+              transition={{ duration: 0.1, ease: EASE }}
             >
               {renderBody()}
             </motion.div>

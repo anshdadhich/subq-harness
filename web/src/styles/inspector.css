@@ -20,6 +20,23 @@
   margin: 14px 0 6px;
 }
 
+.inspector-label__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: inherit;
+  color: var(--text);
+}
+
+.inspector-label__chevron {
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.inspector-label__chevron.is-open {
+  transform: rotate(90deg);
+}
+
 .inspector-empty {
   padding: 2px 10px 4px;
   font-size: var(--fs-sm);

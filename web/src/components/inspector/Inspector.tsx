@@ -82,6 +82,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
   const [transcriptMenu, setTranscriptMenu] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
 
   useEffect(() => {
     if (!transcriptMenu) return;
@@ -336,9 +337,24 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
             {tasks.length > 0 && (
               <section className="inspector-section" aria-label="Tasks">
                 <div className="inspector-label">
-                  {hasTodos ? "Tasks" : "Steps"}{" "}
+                  <button
+                    type="button"
+                    className="inspector-label__toggle"
+                    aria-expanded={stepsOpen}
+                    onClick={() => setStepsOpen((value) => !value)}
+                  >
+                    <svg
+                      className={`icon icon--sm inspector-label__chevron${stepsOpen ? " is-open" : ""}`}
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <path d="M6.5 4.5 10 8l-3.5 3.5" />
+                    </svg>
+                    {hasTodos ? "Tasks" : "Steps"}
+                  </button>{" "}
                   <span>{runningTasks > 0 ? `${runningTasks} running` : `${tasks.length} total`}</span>
                 </div>
+                {stepsOpen ? (
                 <div className="run-rows steps-rows">
                   {tasks.map((task) => {
                     const tone = taskTone(task.status);
@@ -377,6 +393,7 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
                     );
                   })}
                 </div>
+                ) : null}
               </section>
             )}
 

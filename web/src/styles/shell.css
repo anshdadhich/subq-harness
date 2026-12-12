@@ -11,9 +11,11 @@
 .left-slot {
   min-width: 0;
   overflow: hidden;
+  transition: width var(--dur) var(--ease);
 }
 
 .left-slot__inner {
+  width: var(--left-w, 268px);
   height: 100%;
   display: grid;
   opacity: 0;
@@ -61,13 +63,29 @@
   box-shadow: none;
 }
 
+.seg--sliding > button:active {
+  transform: none;
+}
+
 .seg__thumb {
   position: absolute;
-  inset: 2px;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
   z-index: 0;
   border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(22, 24, 32, 0.1);
+  transition:
+    transform 180ms var(--ease),
+    width 180ms var(--ease);
+  will-change: transform, width;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg__thumb {
+    transition: none;
+  }
 }
 
 .seg--sliding .seg__label,
@@ -97,9 +115,11 @@
 .right-slot {
   min-height: 0;
   overflow: hidden;
+  transition: width var(--dur) var(--ease);
 }
 
 .right-slot__inner {
+  width: var(--right-w, 332px);
   height: 100%;
   display: grid;
   opacity: 0;
@@ -107,6 +127,11 @@
   transition:
     opacity var(--dur-fast) var(--ease),
     transform var(--dur) var(--ease);
+}
+
+body.is-resizing .left-slot,
+body.is-resizing .right-slot {
+  transition: none;
 }
 
 .right-slot.is-open .right-slot__inner {

@@ -37,7 +37,7 @@
   }
 
   .view-pane > * {
-    animation: motion-view-in 180ms var(--ease-out) both;
+    animation: motion-view-in 120ms var(--ease-out) both;
   }
 
   .step-list > .step {
@@ -118,6 +118,15 @@
   }
 
   .seg > button.is-active {
+    animation: motion-pill-in 200ms var(--ease-out) both;
+  }
+
+  .seg--sliding > button.is-active {
+    animation: none;
+  }
+
+  .seg--sliding > button.is-active .seg__label,
+  .seg--sliding > button.is-active .count {
     animation: motion-pill-in 200ms var(--ease-out) both;
   }
 
