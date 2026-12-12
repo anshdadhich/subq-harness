@@ -2344,7 +2344,7 @@ kbd .icon {
   }
 }
 
-@media (min-width: 720px) and (max-width: 840px) {
+@media (min-width: 600px) and (max-width: 840px) {
   .stage:has(.inspector.is-open) {
     padding-right: calc(min(380px, 100vw - 16px) + 8px);
   }

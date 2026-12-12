@@ -4,6 +4,7 @@ import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
+import { SubagentWindow } from "./SubagentWindow";
 import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
 
@@ -42,9 +43,14 @@ export function ChatView({ view, actions }: ViewProps) {
   const jumpFrameRef = useRef<number | undefined>(undefined);
   const jumpStartedAtRef = useRef(0);
   const [atBottom, setAtBottom] = useState(true);
+  const [inspecting, setInspecting] = useState<{ sessionId: string; title: string } | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
   const segments = toSegments(messages);
+  const subagentAccess = {
+    ids: new Map((view.projection?.subagents ?? []).map((subagent) => [subagent.description, subagent.childSessionId])),
+    inspect: (sessionId: string, title: string) => setInspecting({ sessionId, title }),
+  };
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const questions = view.projection?.questions ?? [];
@@ -319,7 +325,7 @@ export function ChatView({ view, actions }: ViewProps) {
                 <Fragment key={segment.user?.id ?? segment.assistants[0]?.id ?? index}>
                   {segment.user && <UserMessage message={segment.user} />}
                   {segment.assistants.length > 0 && (
-                    <AgentTurn messages={segment.assistants} working={running && isLast} />
+                    <AgentTurn messages={segment.assistants} working={running && isLast} subagents={subagentAccess} />
                   )}
                 </Fragment>
               );
@@ -393,6 +399,13 @@ export function ChatView({ view, actions }: ViewProps) {
           </div>
         )}
       </div>
+      {inspecting ? (
+        <SubagentWindow
+          sessionId={inspecting.sessionId}
+          title={inspecting.title}
+          onClose={() => setInspecting(undefined)}
+        />
+      ) : null}
     </div>
   );
 }

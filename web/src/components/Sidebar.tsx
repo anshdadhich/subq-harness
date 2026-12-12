@@ -68,7 +68,9 @@ export function Sidebar({ view, actions, onPage, onOpenPalette, onClose }: Sideb
   const deletingRef = useRef(false);
 
   const workspace = view.workspace?.workspace;
-  const sessions = view.sessions.filter((session) => showArchived || !session.archived);
+  const sessions = view.sessions.filter(
+    (session) => (showArchived || !session.archived) && !session.parentSessionId,
+  );
   const activeCwd = view.activeSessionId
     ? sessions.find((session) => session.id === view.activeSessionId)?.cwd
     : undefined;

@@ -2,11 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
 import { isResizing, onResizeEnd } from "../../lib/useResizable";
+import * as api from "../../lib/api";
+import { useSubagentSession } from "../../lib/useSubagentSession";
 import { Spinner, ToolBody, ToolStatusMark, describeToolCounts, formatDuration, metaNumber, toolActivity, toolTarget } from "./ToolCard";
 
 const AUTO_FOLD_MS = 7000;
 
-export function StepList({ calls }: { calls: UiToolCall[] }) {
+export interface SubagentAccess {
+  ids: ReadonlyMap<string, string>;
+  inspect(sessionId: string, title: string): void;
+}
+
+export function StepList({ calls, subagents }: { calls: UiToolCall[]; subagents?: SubagentAccess }) {
   const listRef = useRef<HTMLOListElement>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pillY, setPillY] = useState<number | null>(null);
@@ -88,6 +95,7 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
           key={group[0]?.callId}
           calls={group}
           open={openId === group[0]?.callId}
+          subagents={subagents}
           onToggle={() => setOpenId((current) => (current === group[0]?.callId ? null : (group[0]?.callId ?? null)))}
         />
       ))}
@@ -95,7 +103,17 @@ export function StepList({ calls }: { calls: UiToolCall[] }) {
   );
 }
 
-function Step({ calls, open, onToggle }: { calls: UiToolCall[]; open: boolean; onToggle: () => void }) {
+function Step({
+  calls,
+  open,
+  subagents,
+  onToggle,
+}: {
+  calls: UiToolCall[];
+  open: boolean;
+  subagents?: SubagentAccess;
+  onToggle: () => void;
+}) {
   const call = calls[calls.length - 1];
   const runningCall = calls.find((entry) => entry.status === "running");
   const running = runningCall !== undefined;
@@ -110,6 +128,7 @@ function Step({ calls, open, onToggle }: { calls: UiToolCall[]; open: boolean; o
       ? formatDuration(totalMs)
       : "";
   const isTask = call?.name === "task";
+  const childId = isTask && target ? subagents?.ids.get(target) : undefined;
   const taskType = isTask ? inputValue(call, "type") : undefined;
   const taskBackground = isTask && call?.input && typeof call.input === "object"
     ? (call.input as Record<string, unknown>).background === true
@@ -163,7 +182,39 @@ function Step({ calls, open, onToggle }: { calls: UiToolCall[]; open: boolean; o
           ))}
         </div>
       )}
+      {isTask && childId && running ? <SubagentApproval sessionId={childId} /> : null}
+      {isTask && childId ? (
+        <div className="step__agent-link">
+          <button type="button" className="step__agent-open" onClick={() => subagents?.inspect(childId, target)}>
+            Inspect subagent
+          </button>
+        </div>
+      ) : null}
     </li>
+  );
+}
+
+function SubagentApproval({ sessionId }: { sessionId: string }) {
+  const { projection } = useSubagentSession(sessionId);
+  const approval = projection?.approvals[0];
+  if (!approval) return null;
+  const decide = (decision: "approved" | "denied"): void => {
+    void api.resolveApproval(sessionId, approval.approvalId, decision, "once");
+  };
+  return (
+    <div className="step__approval">
+      <span className="badge badge--warn">Needs approval</span>
+      <span className="step__approval-tool truncate" title={approval.summary}>
+        {approval.toolName}
+      </span>
+      <span className="grow" />
+      <button type="button" className="btn btn--sm btn--primary" onClick={() => decide("approved")}>
+        Allow
+      </button>
+      <button type="button" className="btn btn--sm" onClick={() => decide("denied")}>
+        Deny
+      </button>
+    </div>
   );
 }
 

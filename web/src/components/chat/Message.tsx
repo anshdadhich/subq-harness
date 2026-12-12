@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { UiMessage } from "@harness/core/projection";
-import { StepList } from "./StepList";
+import type { UiMessage, UiToolCall } from "@harness/core/projection";
+import { StepList, type SubagentAccess } from "./StepList";
 import { MermaidBlock } from "./MermaidBlock";
-import { CopyButton, Spinner, ToolCard, formatDuration } from "./ToolCard";
+import { CopyButton, Spinner, ToolCard, formatDuration, toolTarget } from "./ToolCard";
 import { prefillComposer } from "./Composer";
 
 export function UserMessage({ message }: { message: UiMessage }) {
@@ -40,7 +40,15 @@ export function UserMessage({ message }: { message: UiMessage }) {
   );
 }
 
-export function AgentTurn({ messages, working = false }: { messages: UiMessage[]; working?: boolean }) {
+export function AgentTurn({
+  messages,
+  working = false,
+  subagents,
+}: {
+  messages: UiMessage[];
+  working?: boolean;
+  subagents?: SubagentAccess;
+}) {
   const reasoning = messages
     .map((message) => message.reasoning)
     .filter((text): text is string => Boolean(text))
@@ -66,7 +74,7 @@ export function AgentTurn({ messages, working = false }: { messages: UiMessage[]
       <div className="message__body">
         {reasoning && <ReasoningBlock text={reasoning} />}
         {messages.map((message) => (
-          <AgentMessage key={message.id} message={message} />
+          <AgentMessage key={message.id} message={message} subagents={subagents} />
         ))}
         {(model || durationMs > 0) && (
           <footer className="message__meta">
@@ -85,12 +93,33 @@ export function AgentTurn({ messages, working = false }: { messages: UiMessage[]
   );
 }
 
-function AgentMessage({ message }: { message: UiMessage }) {
+function AgentMessage({ message, subagents }: { message: UiMessage; subagents?: SubagentAccess }) {
   const tools = message.toolCalls;
+  const single = tools[0];
   return (
     <div className="message__segment" data-step-id={message.id}>
       {message.text && <Markdown text={message.text} />}
-      {tools.length > 1 ? <StepList calls={tools} /> : tools[0] ? <ToolCard call={tools[0]} /> : null}
+      {tools.length > 1 ? (
+        <StepList calls={tools} subagents={subagents} />
+      ) : single ? (
+        <>
+          <ToolCard call={single} />
+          {single.name === "task" ? <SubagentLink call={single} subagents={subagents} /> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function SubagentLink({ call, subagents }: { call: UiToolCall; subagents?: SubagentAccess }) {
+  const title = toolTarget(call);
+  const childId = title ? subagents?.ids.get(title) : undefined;
+  if (!childId) return null;
+  return (
+    <div className="step__agent-link">
+      <button type="button" className="step__agent-open" onClick={() => subagents?.inspect(childId, title)}>
+        Inspect subagent
+      </button>
     </div>
   );
 }
