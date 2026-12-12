@@ -541,4 +541,5 @@ ${siteScript}
 
 mkdirSync("site", { recursive: true });
 writeFileSync(path.join("site", "index.html"), page);
-console.log(`wrote site/index.html (${page.length} chars)`);
+writeFileSync("main-site.html", page.replaceAll("../web/", "web/"));
+console.log(`wrote site/index.html and main-site.html (${page.length} chars)`);
