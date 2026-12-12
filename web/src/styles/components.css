@@ -2315,6 +2315,7 @@ kbd .icon {
 @media (max-width: 840px) {
   .stage {
     grid-template-columns: minmax(0, 1fr);
+    transition: padding-right 160ms var(--ease);
   }
 
   .inspector {
@@ -2340,6 +2341,12 @@ kbd .icon {
 
   .drawer-toggle {
     display: inline-flex;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 840px) {
+  .stage:has(.inspector.is-open) {
+    padding-right: calc(min(380px, 100vw - 16px) + 8px);
   }
 }
 

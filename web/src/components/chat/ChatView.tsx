@@ -40,6 +40,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const saveTimerRef = useRef<number | undefined>(undefined);
   const pendingSaveRef = useRef<{ sessionId: string; top: number } | undefined>(undefined);
   const jumpFrameRef = useRef<number | undefined>(undefined);
+  const jumpStartedAtRef = useRef(0);
   const [atBottom, setAtBottom] = useState(true);
 
   const messages = view.projection?.messages ?? [];
@@ -153,7 +154,9 @@ export function ChatView({ view, actions }: ViewProps) {
     const element = scrollRef.current;
     if (!element) return;
     const onWheel = (event: WheelEvent): void => {
-      if (event.deltaY < 0 && element.scrollTop > 0) releaseStick();
+      if (event.deltaY >= 0) return;
+      if (jumpFrameRef.current !== undefined && performance.now() - jumpStartedAtRef.current < 160) return;
+      if (element.scrollTop > 0) releaseStick();
     };
     let lastTouchY: number | undefined;
     const onTouchStart = (event: TouchEvent): void => {
@@ -169,14 +172,22 @@ export function ChatView({ view, actions }: ViewProps) {
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") releaseStick();
     };
+    const onPointerDown = (event: PointerEvent): void => {
+      const rect = element.getBoundingClientRect();
+      const onScrollbar =
+        event.clientX - rect.left >= element.clientWidth || event.clientY - rect.top >= element.clientHeight;
+      if (onScrollbar) releaseStick();
+    };
     element.addEventListener("wheel", onWheel, { passive: true });
     element.addEventListener("touchstart", onTouchStart, { passive: true });
     element.addEventListener("touchmove", onTouchMove, { passive: true });
+    element.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchstart", onTouchStart);
       element.removeEventListener("touchmove", onTouchMove);
+      element.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [releaseStick]);
@@ -246,21 +257,29 @@ export function ChatView({ view, actions }: ViewProps) {
 
   const jumpToLatest = () => {
     const element = scrollRef.current;
-    stickRef.current = true;
-    setAtBottom(true);
     if (!element) return;
+    stickRef.current = true;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       scrollToBottom();
+      setAtBottom(true);
       return;
     }
     if (jumpFrameRef.current !== undefined) cancelAnimationFrame(jumpFrameRef.current);
     programmaticRef.current = true;
+    jumpStartedAtRef.current = performance.now();
     const start = element.scrollTop;
-    const startedAt = performance.now();
+    const startedAt = jumpStartedAtRef.current;
     const frame = (now: number): void => {
-      if (!stickRef.current || scrollRef.current !== element) {
+      if (scrollRef.current !== element) {
         jumpFrameRef.current = undefined;
         programmaticRef.current = false;
+        return;
+      }
+      if (!stickRef.current) {
+        jumpFrameRef.current = undefined;
+        programmaticRef.current = false;
+        const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
+        setAtBottom(nearBottom);
         return;
       }
       const target = element.scrollHeight - element.clientHeight;
@@ -273,6 +292,7 @@ export function ChatView({ view, actions }: ViewProps) {
         jumpFrameRef.current = undefined;
         element.scrollTop = element.scrollHeight;
         programmaticRef.current = false;
+        setAtBottom(true);
       }
     };
     jumpFrameRef.current = requestAnimationFrame(frame);

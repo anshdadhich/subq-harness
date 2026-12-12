@@ -109,23 +109,30 @@ function Step({ calls, open, onToggle }: { calls: UiToolCall[]; open: boolean; o
     : calls.some((entry) => entry.durationMs !== undefined)
       ? formatDuration(totalMs)
       : "";
+  const isTask = call?.name === "task";
+  const taskType = isTask ? inputValue(call, "type") : undefined;
+  const taskBackground = isTask && call?.input && typeof call.input === "object"
+    ? (call.input as Record<string, unknown>).background === true
+    : false;
 
   return (
     <li
-      className={`step${running ? " is-live" : ""}${failed ? " is-error" : ""}${open ? " is-selected" : ""}`}
+      className={`step${running ? " is-live" : ""}${failed ? " is-error" : ""}${open ? " is-selected" : ""}${isTask ? " step--agent" : ""}`}
       data-call-id={calls[0]?.callId}
     >
       <button type="button" className="step__row" aria-expanded={open} onClick={onToggle}>
         <ToolStatusMark status={status} />
         <span className="step__main">
-          <code className="step__tool">{call?.name}</code>
+          <code className="step__tool">{isTask ? "Subagent" : call?.name}</code>
           {target && <span className="step__note">{target}</span>}
           {calls.length > 1 && <span className="tag tag--num">{calls.length}×</span>}
+          {taskType && <span className="tag">{taskType}</span>}
+          {taskBackground && <span className="tag">background</span>}
           {call && <StepTag call={call} />}
         </span>
         <time className="step__time">{time}</time>
       </button>
-      {running && runningCall && (
+      {running && runningCall && !isTask && (
         <ul className="checks">
           <li className="is-done">
             <CheckIcon />
@@ -199,6 +206,12 @@ function groupCalls(calls: UiToolCall[]): UiToolCall[][] {
     }
   }
   return groups;
+}
+
+function inputValue(call: UiToolCall | undefined, key: string): string | undefined {
+  if (!call || !call.input || typeof call.input !== "object") return undefined;
+  const value = (call.input as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
 }
 
 function useTicker(active: boolean): number {
