@@ -2,6 +2,8 @@ import type { AgentMode, Attachment, PermissionMode, QueueItem, SessionEvent, To
 import type { SessionProjection } from "./core/projection.js";
 import type { JsonSchema } from "./llm/types.js";
 
+export const SUBAGENT_REPORT_MARKER = "[subagent report]";
+
 export interface McpToolInfo {
   server: string;
   name: string;

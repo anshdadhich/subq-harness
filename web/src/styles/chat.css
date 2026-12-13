@@ -1827,3 +1827,29 @@
   justify-content: flex-end;
   gap: 6px;
 }
+
+.chat-note {
+  display: grid;
+  gap: 4px;
+  align-self: center;
+  width: min(580px, 100%);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-faint);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.chat-note__title {
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.chat-note__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

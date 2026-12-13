@@ -53,6 +53,61 @@ export const shellTool = defineTool({
   },
 });
 
+export const backgroundOutputTool = defineTool({
+  name: "background_output",
+  description:
+    "Read the status and captured output of a background job started with shell and background set. Optionally wait for it to finish.",
+  schema: z.object({
+    job_id: z.string().min(1).describe("The job id returned by the shell tool."),
+    wait_ms: z
+      .number()
+      .int()
+      .min(0)
+      .max(600_000)
+      .optional()
+      .describe("Wait up to this many milliseconds for the job to finish before returning. Defaults to 0."),
+  }),
+  concurrencySafe: true,
+  searchHint: "background job output status wait terminal",
+  async execute(input, ctx): Promise<ToolExecutionResult> {
+    let info = ctx.services.jobs.get(input.job_id);
+    if (!info) return { output: `Unknown background job: ${input.job_id}`, isError: true };
+    const deadline = Date.now() + (input.wait_ms ?? 0);
+    while (info.running && Date.now() < deadline && !ctx.signal.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      info = ctx.services.jobs.get(input.job_id) ?? info;
+    }
+    const output = ctx.services.jobs.output(input.job_id) ?? "";
+    const state = info.running
+      ? "is still running"
+      : info.exitCode === undefined || info.exitCode === null
+        ? "finished"
+        : `finished with exit code ${info.exitCode}`;
+    return {
+      output: `Background job ${input.job_id} (${info.command}) ${state}.\n${output || "(no output yet)"}`,
+    };
+  },
+});
+
+export const backgroundListTool = defineTool({
+  name: "background_list",
+  description: "List background jobs started with shell and background set, with their status and exit codes.",
+  schema: z.object({}),
+  concurrencySafe: true,
+  searchHint: "background jobs list running terminal",
+  async execute(_input, ctx): Promise<ToolExecutionResult> {
+    const jobs = ctx.services.jobs.list();
+    if (jobs.length === 0) return { output: "No background jobs." };
+    const lines = jobs.map(
+      (job) =>
+        `${job.id} · ${job.running ? "running" : job.exitCode === undefined || job.exitCode === null ? "finished" : `exit ${job.exitCode}`} · ${job.command}`,
+    );
+    return { output: lines.join("\n") };
+  },
+});
+
+export const backgroundTools = [backgroundOutputTool, backgroundListTool];
+
 interface ForegroundResult {
   command: string;
   stdout: string;

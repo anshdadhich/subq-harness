@@ -11,50 +11,52 @@ export const taskTool = defineTool({
     description: z.string().min(1).max(200).describe("Short task label shown in the UI"),
     prompt: z.string().min(1).describe("Complete, self-contained instructions for the subagent"),
     type: z.enum(taskTypes).optional().describe("Subagent type; defaults to general"),
-    background: z.boolean().optional().describe("Return immediately and continue the task in the background"),
+    background: z
+      .boolean()
+      .optional()
+      .describe("Deprecated and ignored: subagents always run in the background and report back when they finish"),
   }),
   concurrencySafe: false,
   async execute(input, ctx) {
     const type = input.type ?? "general";
-    const request = {
+    const { sessionId } = ctx.services.subagents.spawnBackground({
       description: input.description,
       prompt: input.prompt,
       type,
       parentSession: ctx.session,
       cwd: ctx.cwd,
       signal: ctx.signal,
-    };
-
-    if (input.background) {
-      const { sessionId } = ctx.services.subagents.spawnBackground(request);
-      return {
-        output: `Started ${type} subagent ${sessionId} in the background.\nUse task_output with this session id to read its report when it finishes.`,
-        meta: { sessionId },
-      };
-    }
-
-    const result = await ctx.services.subagents.spawn(request);
+      background: true,
+    });
     return {
-      output: `<task_result type="${type}" status="${result.status}" session="${result.sessionId}">\n${result.output}\n</task_result>`,
-      isError: result.status !== "completed",
-      meta: { sessionId: result.sessionId },
+      output: `Started ${type} subagent ${sessionId} in the background.\nYou will be notified when it finishes. Use task_output with this session id to read its report.`,
+      meta: { sessionId },
     };
   },
 });
 
 export const taskOutputTool = defineTool({
   name: "task_output",
-  description: "Wait for a background subagent to finish and return its report, or read the current report of a finished one.",
+  description:
+    "Read a subagent's report. While it is still running this returns its status; set wait to block until it finishes. Finished subagents are reported to you automatically, so waiting is rarely needed.",
   schema: z.object({
     session_id: z.string().min(1).describe("The subagent session id returned by task"),
+    wait: z.boolean().optional().describe("Block until the subagent finishes instead of returning its current status"),
   }),
   concurrencySafe: true,
   async execute(input, ctx) {
-    const result = await ctx.services.subagents.wait(input.session_id);
-    return {
-      output: `<task_result status="${result.status}">\n${result.output}\n</task_result>`,
-      isError: result.status === "failed",
-    };
+    if (input.wait) {
+      const result = await ctx.services.subagents.wait(input.session_id);
+      return {
+        output: `<task_result status="${result.status}">\n${result.output}\n</task_result>`,
+        isError: result.status === "failed",
+      };
+    }
+    const output = ctx.services.subagents.output(input.session_id);
+    if (output === undefined) {
+      return { output: `Subagent ${input.session_id} is still running. Its report will arrive automatically when it finishes.` };
+    }
+    return { output: `<task_result>\n${output}\n</task_result>` };
   },
 });
 
@@ -85,4 +87,20 @@ export const taskListTool = defineTool({
   },
 });
 
-export const taskTools = [taskTool, taskOutputTool, taskCancelTool, taskListTool];
+export const taskMessageTool = defineTool({
+  name: "task_message",
+  description: "Send another message to a subagent that is still running. It sees the message on its next step, like a user follow-up.",
+  schema: z.object({
+    session_id: z.string().min(1).describe("The subagent session id returned by task"),
+    text: z.string().min(1).describe("The message to deliver"),
+  }),
+  concurrencySafe: true,
+  async execute(input, ctx) {
+    const sent = ctx.services.subagents.send(input.session_id, input.text);
+    return sent
+      ? { output: `Message delivered to subagent ${input.session_id}.` }
+      : { output: `Subagent ${input.session_id} is not running; spawn a new one instead.`, isError: true };
+  },
+});
+
+export const taskTools = [taskTool, taskOutputTool, taskMessageTool, taskCancelTool, taskListTool];

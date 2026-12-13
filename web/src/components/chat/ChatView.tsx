@@ -47,10 +47,22 @@ export function ChatView({ view, actions }: ViewProps) {
 
   const messages = view.projection?.messages ?? [];
   const segments = toSegments(messages);
-  const subagentAccess = {
-    ids: new Map((view.projection?.subagents ?? []).map((subagent) => [subagent.description, subagent.childSessionId])),
-    inspect: (sessionId: string, title: string) => setInspecting({ sessionId, title }),
-  };
+  const subagentAccess = (() => {
+    const ids = new Map<string, string>();
+    const statuses = new Map<string, string>();
+    for (const subagent of view.projection?.subagents ?? []) {
+      const first = subagent.description.split("\n")[0] ?? "";
+      for (const key of new Set([subagent.description, first.length > 140 ? `${first.slice(0, 140)}…` : first])) {
+        ids.set(key, subagent.childSessionId);
+        statuses.set(key, subagent.status);
+      }
+    }
+    return {
+      ids,
+      statuses,
+      inspect: (sessionId: string, title: string) => setInspecting({ sessionId, title }),
+    };
+  })();
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const questions = view.projection?.questions ?? [];

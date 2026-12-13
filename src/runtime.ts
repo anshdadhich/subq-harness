@@ -18,7 +18,7 @@ import type { ChatRequest, LlmProvider } from "./llm/types.js";
 import { ToolRegistry } from "./tools/types.js";
 import { fsTools } from "./tools/fs.js";
 import { globTool, grepTool, findFiles } from "./tools/search.js";
-import { shellTool } from "./tools/shell.js";
+import { backgroundTools, shellTool } from "./tools/shell.js";
 import { webTools } from "./tools/web.js";
 import { mcpTools, mcpToolDefinitions } from "./tools/mcp.js";
 import { taskTools } from "./tools/task.js";
@@ -40,7 +40,7 @@ import { PluginHost } from "./plugins/host.js";
 import { SubagentManagerImpl } from "./agent/subagents.js";
 import { SessionRunner } from "./agent/runner.js";
 import { AgentLoop } from "./agent/loop.js";
-import type { LiveFrame, QueuedMessage } from "./protocol.js";
+import { SUBAGENT_REPORT_MARKER, type LiveFrame, type QueuedMessage } from "./protocol.js";
 import type {
   AddModelInput,
   CreateSessionInput,
@@ -136,6 +136,7 @@ export class HarnessRuntime implements HarnessApi {
       globTool,
       grepTool,
       shellTool,
+      ...backgroundTools,
       ...webTools,
       ...taskTools,
       ...mcpTools,
@@ -157,6 +158,11 @@ export class HarnessRuntime implements HarnessApi {
       store: this.store,
       hub: this.hub,
       onLive: (frame) => this.emitLive(frame),
+      onSettled: (report) => {
+        if (this.runner.isRunning(report.parentSession.id)) return;
+        const text = `${SUBAGENT_REPORT_MARKER} "${report.description}" (${report.childSessionId}) ${report.status}: ${report.output || "No report."}\n\nInspect and verify this work with task_output before relaying it.`;
+        void this.runner.submit(report.parentSession, text);
+      },
     });
 
     this.services = {
@@ -210,6 +216,7 @@ export class HarnessRuntime implements HarnessApi {
       services,
       cwd,
       onLive: (frame) => this.emitLive(frame),
+      pendingSteers: () => this.runner.takeSteers(session),
       availableSubagents: ["explore", "worker", "verifier", "general"],
     });
   }
@@ -312,7 +319,9 @@ export class HarnessRuntime implements HarnessApi {
 
   interrupt(id: string): boolean {
     const session = this.openSession(id);
-    return session ? this.runner.interrupt(session) : false;
+    if (!session) return false;
+    this.subagents.cancelForParent(session.id);
+    return this.runner.interrupt(session);
   }
 
   steerQueued(id: string, messageId: string): boolean {

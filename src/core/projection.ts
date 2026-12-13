@@ -581,7 +581,39 @@ export function deriveModelContext(events: readonly SessionEvent[]): { messages:
   const { entries, summary, replacedThrough } = deriveModelEntries(events);
   const messages = entries.map((entry) => entry.message);
   const balanced = replacedThrough > 0 ? dropUnpairedTailHead(messages) : messages;
-  return { messages: mergeConsecutiveUser(balanced), ...(summary !== undefined ? { summary } : {}) };
+  const merged = mergeConsecutiveUser(balanced);
+  const note = backgroundJobNote(events);
+  if (note) merged.push({ role: "user", content: note });
+  return { messages: merged, ...(summary !== undefined ? { summary } : {}) };
+}
+
+function backgroundJobNote(events: readonly SessionEvent[]): string | undefined {
+  let lastUserSeq = 0;
+  for (const event of events) {
+    if (event.type === "user/message") lastUserSeq = event.seq;
+  }
+  const backgroundChildren = new Set<string>();
+  const descriptions = new Map<string, string>();
+  for (const event of events) {
+    if (event.type !== "subagent/start") continue;
+    descriptions.set(event.data.childSessionId, event.data.description);
+    if (event.data.background) backgroundChildren.add(event.data.childSessionId);
+  }
+  const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+  const lines: string[] = [];
+  for (const event of events) {
+    if (event.seq <= lastUserSeq) continue;
+    if (event.type === "job/end") {
+      lines.push(`- background job ${event.data.jobId} finished with exit code ${event.data.exitCode ?? "unknown"}`);
+    } else if (event.type === "subagent/end" && backgroundChildren.has(event.data.childSessionId)) {
+      const description = descriptions.get(event.data.childSessionId) ?? event.data.childSessionId;
+      lines.push(
+        `- subagent "${clip(description, 80)}" (${event.data.childSessionId}) finished (${event.data.status}): ${clip(event.data.summary ?? "", 1200)}`,
+      );
+    }
+  }
+  if (lines.length === 0) return undefined;
+  return `[background work]\n${lines.join("\n")}\nInspect and verify this work with task_output before relaying it. Read job output with background_output.`;
 }
 
 function dropUnpairedTailHead(messages: ChatMessage[]): ChatMessage[] {

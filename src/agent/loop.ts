@@ -23,6 +23,7 @@ export interface AgentLoopOptions {
   services: ToolServices;
   cwd: string;
   onLive?: (frame: LiveFrame) => void;
+  pendingSteers?: () => string[];
   isSubagent?: boolean;
   subagentType?: string;
   availableSubagents?: string[];
@@ -120,6 +121,9 @@ export class AgentLoop {
 
       while (true) {
         if (signal.aborted) throw new AbortedError();
+        for (const text of this.options.pendingSteers?.() ?? []) {
+          session.append("user/message", { text });
+        }
         if (steps >= config.maxSteps) {
           stopReason = "max-steps";
           session.append("user/message", {

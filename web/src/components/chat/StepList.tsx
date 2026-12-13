@@ -10,6 +10,7 @@ const AUTO_FOLD_MS = 7000;
 
 export interface SubagentAccess {
   ids: ReadonlyMap<string, string>;
+  statuses: ReadonlyMap<string, string>;
   inspect(sessionId: string, title: string): void;
 }
 
@@ -129,6 +130,9 @@ function Step({
       : "";
   const isTask = call?.name === "task";
   const childId = isTask && target ? subagents?.ids.get(target) : undefined;
+  const childStatus = isTask && target ? subagents?.statuses.get(target) : undefined;
+  const childRunning = childStatus === "running";
+  const live = running || childRunning;
   const taskType = isTask ? inputValue(call, "type") : undefined;
   const taskBackground = isTask && call?.input && typeof call.input === "object"
     ? (call.input as Record<string, unknown>).background === true
@@ -136,20 +140,21 @@ function Step({
 
   return (
     <li
-      className={`step${running ? " is-live" : ""}${failed ? " is-error" : ""}${open ? " is-selected" : ""}${isTask ? " step--agent" : ""}`}
+      className={`step${live ? " is-live" : ""}${failed ? " is-error" : ""}${open ? " is-selected" : ""}${isTask ? " step--agent" : ""}`}
       data-call-id={calls[0]?.callId}
     >
       <button type="button" className="step__row" aria-expanded={open} onClick={onToggle}>
-        <ToolStatusMark status={status} />
+        <ToolStatusMark status={live ? "running" : status} />
         <span className="step__main">
           <code className="step__tool">{isTask ? "Subagent" : call?.name}</code>
           {target && <span className="step__note">{target}</span>}
           {calls.length > 1 && <span className="tag tag--num">{calls.length}×</span>}
           {taskType && <span className="tag">{taskType}</span>}
           {taskBackground && <span className="tag">background</span>}
+          {childRunning && <span className="tag">running</span>}
           {call && <StepTag call={call} />}
         </span>
-        <time className="step__time">{time}</time>
+        <time className="step__time">{childRunning ? "running" : time}</time>
       </button>
       {running && runningCall && !isTask && (
         <ul className="checks">

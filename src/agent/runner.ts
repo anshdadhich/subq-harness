@@ -109,6 +109,17 @@ export class SessionRunner {
     return true;
   }
 
+  takeSteers(session: Session): string[] {
+    const state = this.states.get(session.id);
+    if (!state) return [];
+    const items = state.queue.filter((item) => item.status === "queued" && item.steer);
+    if (items.length === 0) return [];
+    for (const item of items) item.status = "completed";
+    this.persist(state, session);
+    this.notify(session.id, state);
+    return items.map((item) => item.text);
+  }
+
   removeQueued(session: Session, messageId: string): boolean {
     this.hydrate(session);
     const state = this.state(session.id);

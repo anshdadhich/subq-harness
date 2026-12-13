@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { SUBAGENT_REPORT_MARKER } from "@harness/protocol";
 import type { UiMessage, UiToolCall } from "@harness/core/projection";
 import { StepList, type SubagentAccess } from "./StepList";
 import { MermaidBlock } from "./MermaidBlock";
@@ -7,6 +8,14 @@ import { CopyButton, Spinner, ToolCard, formatDuration, toolTarget } from "./Too
 import { prefillComposer } from "./Composer";
 
 export function UserMessage({ message }: { message: UiMessage }) {
+  if (message.text.startsWith(SUBAGENT_REPORT_MARKER)) {
+    return (
+      <div className="chat-note">
+        <span className="chat-note__title">Subagent report</span>
+        <span className="chat-note__body">{message.text.slice(SUBAGENT_REPORT_MARKER.length).trim()}</span>
+      </div>
+    );
+  }
   return (
     <div className="message message--user">
       <div className="message__bubble">{message.text}</div>
@@ -63,10 +72,11 @@ export function AgentTurn({
     (message) => message.durationMs !== undefined && (message.usage?.outputTokens ?? 0) > 0,
   );
   const outputTokens = measured.reduce((sum, message) => sum + (message.usage?.outputTokens ?? 0), 0);
-  const decodeMs = measured.reduce(
-    (sum, message) => sum + Math.max(1, (message.durationMs ?? 0) - (message.firstTokenMs ?? 0)),
-    0,
-  );
+  const decodeMs = measured.reduce((sum, message) => {
+    const duration = message.durationMs ?? 0;
+    const decode = duration - (message.firstTokenMs ?? 0);
+    return sum + Math.max(1, decode > duration * 0.25 ? decode : duration);
+  }, 0);
   const speed = outputTokens > 0 && decodeMs > 0 ? outputTokens / (decodeMs / 1000) : undefined;
   return (
     <article className="message message--agent">

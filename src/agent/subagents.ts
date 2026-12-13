@@ -19,6 +19,15 @@ export interface SubagentManagerDeps {
   store: SessionStore;
   hub: SessionHub;
   onLive?: (frame: LiveFrame) => void;
+  onSettled?: (report: SubagentSettlement) => void;
+}
+
+export interface SubagentSettlement {
+  parentSession: Session;
+  childSessionId: string;
+  description: string;
+  status: "completed" | "failed";
+  output: string;
 }
 
 interface ChildRecord {
@@ -27,12 +36,13 @@ interface ChildRecord {
   description: string;
   type: string;
   status: "running" | "completed" | "failed" | "cancelled";
+  cancelled?: boolean;
   output?: string;
   promise: Promise<SubagentResult>;
 }
 
 const MAX_DEPTH = 2;
-const MAX_CONCURRENT = 4;
+const MAX_CONCURRENT = 12;
 
 const EXPLORE_TOOLS = new Set(["read", "glob", "grep", "web_fetch", "web_search", "skill", "tool_search", "background_output", "background_list"]);
 const VERIFIER_TOOLS = new Set([...EXPLORE_TOOLS, "shell", "todo_write"]);
@@ -106,7 +116,7 @@ export class SubagentManagerImpl implements SubagentManager {
       childSessionId: session.id,
       description: request.description,
       agentType: type,
-      background: true,
+      background: request.background === true,
     });
 
     const record: ChildRecord = {
@@ -119,21 +129,31 @@ export class SubagentManagerImpl implements SubagentManager {
     };
 
     const onAbort = () => loop.interrupt("Parent cancelled the delegated task");
-    request.signal?.addEventListener("abort", onAbort, { once: true });
+    if (!request.background) request.signal?.addEventListener("abort", onAbort, { once: true });
 
     record.promise = (async (): Promise<SubagentResult> => {
       try {
         const result = await loop.run(session, request.prompt);
-        record.status = "completed";
+        const cancelled = record.cancelled === true || request.signal?.aborted === true;
+        record.status = cancelled ? "cancelled" : "completed";
         record.output = result.text;
         request.parentSession.append("subagent/end", {
           childSessionId: session.id,
-          status: "completed",
+          status: cancelled ? "cancelled" : "completed",
           summary: clip(result.text, 1_500),
         });
-        return { sessionId: session.id, output: result.text, status: "completed" };
+        if (!cancelled) {
+          this.deps.onSettled?.({
+            parentSession: request.parentSession,
+            childSessionId: session.id,
+            description: request.description,
+            status: "completed",
+            output: result.text,
+          });
+        }
+        return { sessionId: session.id, output: result.text, status: cancelled ? "cancelled" : "completed" };
       } catch (error) {
-        const cancelled = request.signal?.aborted === true;
+        const cancelled = record.cancelled === true || request.signal?.aborted === true;
         record.status = cancelled ? "cancelled" : "failed";
         const message = error instanceof Error ? error.message : String(error);
         record.output = message;
@@ -142,6 +162,15 @@ export class SubagentManagerImpl implements SubagentManager {
           status: cancelled ? "cancelled" : "failed",
           summary: clip(message, 500),
         });
+        if (!cancelled) {
+          this.deps.onSettled?.({
+            parentSession: request.parentSession,
+            childSessionId: session.id,
+            description: request.description,
+            status: "failed",
+            output: message,
+          });
+        }
         return { sessionId: session.id, output: message, status: cancelled ? "cancelled" : "failed" };
       } finally {
         request.signal?.removeEventListener("abort", onAbort);
@@ -162,11 +191,29 @@ export class SubagentManagerImpl implements SubagentManager {
     return this.children.get(sessionId)?.output;
   }
 
+  send(sessionId: string, text: string): boolean {
+    const record = this.children.get(sessionId);
+    if (!record || record.status !== "running") return false;
+    record.session.append("user/message", { text });
+    return true;
+  }
+
   cancel(sessionId: string): boolean {
     const record = this.children.get(sessionId);
     if (!record || record.status !== "running") return false;
+    record.cancelled = true;
     record.loop.interrupt("Subagent cancelled");
     return true;
+  }
+
+  cancelForParent(parentSessionId: string): void {
+    for (const record of this.children.values()) {
+      if (record.status !== "running") continue;
+      const created = record.session.first("session/created");
+      if (created?.data.parentSessionId !== parentSessionId) continue;
+      record.cancelled = true;
+      record.loop.interrupt("The parent session was stopped");
+    }
   }
 
   list(): SubagentInfo[] {

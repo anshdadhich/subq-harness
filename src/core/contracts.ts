@@ -73,6 +73,7 @@ export interface SubagentRequest {
   parentSession: Session;
   cwd: string;
   signal?: AbortSignal;
+  background?: boolean;
 }
 
 export interface SubagentResult {
@@ -93,6 +94,7 @@ export interface SubagentManager {
   spawnBackground(request: SubagentRequest): { sessionId: string };
   wait(sessionId: string): Promise<SubagentResult>;
   output(sessionId: string): string | undefined;
+  send(sessionId: string, text: string): boolean;
   cancel(sessionId: string): boolean;
   list(): SubagentInfo[];
 }

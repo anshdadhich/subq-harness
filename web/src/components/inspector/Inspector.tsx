@@ -87,7 +87,16 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
   const steps = projection?.steps ?? [];
-  const tasks = runTasks(projection);
+  const runningSubagents = new Set(
+    subagents.filter((entry) => entry.status === "running" && entry.description).map((entry) => entry.description),
+  );
+  const tasks = runTasks(projection).map((task) => {
+    if (task.status !== "completed" || runningSubagents.size === 0) return task;
+    for (const description of runningSubagents) {
+      if (task.content.includes(description)) return { ...task, status: "in_progress" as const };
+    }
+    return task;
+  });
   const runningTasks = tasks.filter((task) => task.status === "in_progress").length;
   const hasTodos = (projection?.todos.length ?? 0) > 0;
   const stepIds = new Set(steps.map((step) => step.id));
