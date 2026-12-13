@@ -133,7 +133,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const updateDraft = onDraftChange ?? setInternalDraft;
   const skills = view.workspace?.skills ?? [];
   const slashQuery = draftValue.startsWith("/") && !draftValue.includes(" ") ? draftValue.slice(1).toLowerCase() : undefined;
-  const slashMenu = slashQuery === undefined ? [] : skills.filter((skill) => skill.name.toLowerCase().includes(slashQuery)).slice(0, 8);
+  const slashMenu = slashQuery === undefined ? [] : skills.filter((skill) => skill.name.toLowerCase().includes(slashQuery));
   const pickSkill = (name: string): void => {
     updateDraft(`Use the skill "${name}" for this task. `);
     textareaRef.current?.focus();
