@@ -4,7 +4,7 @@ import type { AppActions } from "../../lib/contracts";
 
 interface QuestionCardProps {
   question: QuestionView;
-  actions: AppActions;
+  actions: Pick<AppActions, "answerQuestion">;
 }
 
 export function QuestionCard({ question, actions }: QuestionCardProps) {

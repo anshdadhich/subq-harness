@@ -4,7 +4,7 @@ import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
-import { SubagentWindow } from "./SubagentWindow";
+import { SubagentWindow, type SubagentWindowEntry } from "./SubagentWindow";
 import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
 import "../../styles/chat.css";
 
@@ -43,7 +43,8 @@ export function ChatView({ view, actions }: ViewProps) {
   const jumpFrameRef = useRef<number | undefined>(undefined);
   const jumpStartedAtRef = useRef(0);
   const [atBottom, setAtBottom] = useState(true);
-  const [inspecting, setInspecting] = useState<{ sessionId: string; title: string } | undefined>(undefined);
+  const [inspecting, setInspecting] = useState<SubagentWindowEntry[]>([]);
+  const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
   const segments = toSegments(messages);
@@ -60,7 +61,12 @@ export function ChatView({ view, actions }: ViewProps) {
     return {
       ids,
       statuses,
-      inspect: (sessionId: string, title: string) => setInspecting({ sessionId, title }),
+      inspect: (sessionId: string, title: string) => {
+        setInspecting((current) =>
+          current.some((entry) => entry.sessionId === sessionId) ? current : [...current, { sessionId, title }],
+        );
+        setActiveSubagent(sessionId);
+      },
     };
   })();
   const lastMessage = messages[messages.length - 1];
@@ -411,11 +417,15 @@ export function ChatView({ view, actions }: ViewProps) {
           </div>
         )}
       </div>
-      {inspecting ? (
+      {inspecting.length > 0 ? (
         <SubagentWindow
-          sessionId={inspecting.sessionId}
-          title={inspecting.title}
-          onClose={() => setInspecting(undefined)}
+          sessions={inspecting}
+          activeId={activeSubagent}
+          onSelect={setActiveSubagent}
+          onClose={(sessionId) => {
+            setInspecting((current) => current.filter((entry) => entry.sessionId !== sessionId));
+            setActiveSubagent((active) => (active === sessionId ? undefined : active));
+          }}
         />
       ) : null}
     </div>

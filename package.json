@@ -1,6 +1,6 @@
 {
   "name": "subq-harness",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "description": "SubQ Harness: an agentic coding harness for SubQ models",
