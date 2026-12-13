@@ -1,6 +1,3 @@
-I'm in plan mode (read-only), so I can't write the file yet. Here is the complete expanded README, with every original line kept and the new material added. After it, I submit the plan to apply it.
-
-````markdown
 # SubQ Harness
 
 An agentic coding harness for SubQ models: a local runtime, a terminal client, and a web workspace that plan, edit, run, and verify real work in your repository.
@@ -295,4 +292,3 @@ Tests live in `tests/` and cover the invariants that matter: JSONL round-trips, 
 ## License
 
 The repository is public for the Contextmaxxing Competition entry. Reference designs were studied from MIT-licensed open-source repositories; no code was copied.
-````
