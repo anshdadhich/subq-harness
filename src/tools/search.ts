@@ -200,7 +200,7 @@ async function* targetEntries(
   yield* walkDirectory(target.root, target.root, signal, keepIgnoredDirectory);
 }
 
-export async function findFiles(root: string, query: string, limit = 20): Promise<string[]> {
+export async function findFiles(root: string, query: string, limit = Number.POSITIVE_INFINITY): Promise<string[]> {
   const terms = query
     .trim()
     .toLowerCase()
@@ -209,7 +209,7 @@ export async function findFiles(root: string, query: string, limit = 20): Promis
   const results: Array<{ relative: string; score: number }> = [];
   let visited = 0;
   const walk = async (dir: string): Promise<void> => {
-    if (visited > 4000) return;
+    if (visited > 20000) return;
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -218,7 +218,7 @@ export async function findFiles(root: string, query: string, limit = 20): Promis
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
-      if (visited > 4000) return;
+      if (visited > 20000) return;
       const absolute = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (DEFAULT_IGNORES.has(entry.name)) continue;

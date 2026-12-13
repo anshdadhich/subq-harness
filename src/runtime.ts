@@ -542,7 +542,7 @@ export class HarnessRuntime implements HarnessApi {
   }
 
   async searchFiles(query: string): Promise<string[]> {
-    return findFiles(this.cwd, query, 20);
+    return findFiles(this.cwd, query);
   }
 
   async listModels(): Promise<string[]> {

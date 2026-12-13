@@ -59,6 +59,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionFiles, setMentionFiles] = useState<string[]>([]);
+  const mentionListRef = useRef<HTMLDivElement | null>(null);
   const [catalog, setCatalog] = useState<ModelInfo[]>([]);
   const [modelPop, setModelPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
   const [accessPop, setAccessPop] = useState<{ left: number; bottom: number; width: number } | undefined>(undefined);
@@ -177,6 +178,11 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
       window.clearTimeout(timer);
     };
   }, [mention]);
+  useEffect(() => {
+    const list = mentionListRef.current;
+    const active = list?.querySelector<HTMLElement>(".composer__slash-item.is-active");
+    active?.scrollIntoView({ block: "nearest" });
+  }, [mentionIndex, mentionFiles]);
   const canSend = !locked && (draftValue.trim().length > 0 || attachments.length > 0);
   const effortLevel = effortIndex >= 0 ? EFFORT_LEVELS[effortIndex] : undefined;
   const effortPct = effortIndex < 0 ? 0 : (effortIndex / (EFFORT_LEVELS.length - 1)) * 100;
@@ -529,7 +535,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         ) : null}
 
         {mention && mentionFiles.length > 0 ? (
-          <div className="composer__slash composer__mention" role="listbox" aria-label="Files">
+          <div className="composer__slash composer__mention" role="listbox" aria-label="Files" ref={mentionListRef}>
             {mentionFiles.map((file, index) => {
               const isFolder = file.endsWith("/");
               const name = file.split("/").filter(Boolean).pop() ?? file;
