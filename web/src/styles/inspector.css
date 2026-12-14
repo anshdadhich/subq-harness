@@ -501,6 +501,17 @@
       grid-template-rows 200ms var(--ease),
       opacity 200ms var(--ease);
   }
+
+  .timeline-collapse.is-open {
+    animation: collapse-open 200ms var(--ease);
+  }
+}
+
+@keyframes collapse-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
 }
 
 .timeline__pop {
