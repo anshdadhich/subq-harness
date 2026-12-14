@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
 import { SubagentWindow, type SubagentWindowEntry } from "./SubagentWindow";
+import type { SubagentAccess } from "./StepList";
 import { Dots, describeToolCounts, toolActivity } from "./ToolCard";
 import { isResizing } from "../../lib/useResizable";
 import "../../styles/chat.css";
@@ -391,17 +392,9 @@ export function ChatView({ view, actions }: ViewProps) {
             {empty && (view.loading || sessionPending) && <LoadingState />}
             {empty && !view.loading && !sessionPending && <EmptyState />}
 
-            {segments.map((segment, index) => {
-              const isLast = index === segments.length - 1;
-              return (
-                <Fragment key={segment.user?.id ?? segment.assistants[0]?.id ?? index}>
-                  {segment.user && <UserMessage message={segment.user} />}
-                  {segment.assistants.length > 0 && (
-                    <AgentTurn messages={segment.assistants} working={running && isLast} subagents={subagentAccess} />
-                  )}
-                </Fragment>
-              );
-            })}
+            {segments.length > 0 && (
+              <CommittedSegments segments={segments} subagents={subagentAccess} running={running} />
+            )}
 
             {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (
               <div className="message message--agent chat__streaming" aria-live="polite">
@@ -500,6 +493,35 @@ interface ChatSegment {
   user?: UiMessage;
   assistants: UiMessage[];
 }
+
+// Committed history is memoized as one unit: streaming token updates change
+// none of its props, so it does the whole list at most once per real event.
+const CommittedSegments = memo(function CommittedSegments({
+  segments,
+  subagents,
+  running,
+}: {
+  segments: ChatSegment[];
+  subagents: SubagentAccess;
+  running: boolean;
+}) {
+  return (
+    <>
+      {segments.map((segment, index) => (
+        <Fragment key={segment.user?.id ?? segment.assistants[0]?.id ?? index}>
+          {segment.user && <UserMessage message={segment.user} />}
+          {segment.assistants.length > 0 && (
+            <AgentTurn
+              messages={segment.assistants}
+              working={running && index === segments.length - 1}
+              subagents={subagents}
+            />
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+});
 
 function toSegments(messages: UiMessage[]): ChatSegment[] {
   const segments: ChatSegment[] = [];

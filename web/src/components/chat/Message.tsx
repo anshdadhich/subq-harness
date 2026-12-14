@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { SUBAGENT_REPORT_MARKER } from "@harness/protocol";
 import type { UiMessage, UiToolCall } from "@harness/core/projection";
@@ -278,9 +278,45 @@ type Block =
   | { kind: "rule" };
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  const blocks = parseBlocks(text);
-  return <div className="md">{blocks.map((block, index) => renderBlock(block, index))}</div>;
+  const cacheRef = useRef<{ prefix: string; nodes: ReactNode[] }>({ prefix: "", nodes: [] });
+  const nodes = useMemo(() => {
+    // During streaming only the last block changes: everything before the last
+    // blank line outside a code fence is settled, so its rendered nodes are
+    // reused as-is and only the tail is parsed again.
+    if (!text.startsWith(cacheRef.current.prefix)) cacheRef.current = { prefix: "", nodes: [] };
+    const cache = cacheRef.current;
+    const boundary = stableBoundary(text);
+    if (boundary > cache.prefix.length) {
+      const added = parseBlocks(text.slice(cache.prefix.length, boundary));
+      cacheRef.current = {
+        prefix: text.slice(0, boundary),
+        nodes: [...cache.nodes, ...added.map((block, index) => renderBlock(block, cache.nodes.length + index))],
+      };
+    }
+    const settled = cacheRef.current;
+    const tail = parseBlocks(text.slice(settled.prefix.length));
+    return [...settled.nodes, ...tail.map((block, index) => renderBlock(block, settled.nodes.length + index))];
+  }, [text]);
+  return <div className="md">{nodes}</div>;
 });
+
+function stableBoundary(text: string): number {
+  const lines = text.split("\n");
+  let inFence = false;
+  let boundary = 0;
+  let offset = 0;
+  for (const line of lines) {
+    offset += line.length + 1;
+    if (inFence) {
+      if (line.startsWith("```")) inFence = false;
+    } else if (/^```([\w-]*)\s*$/.test(line)) {
+      inFence = true;
+    } else if (line.trim() === "") {
+      boundary = Math.min(offset, text.length);
+    }
+  }
+  return boundary;
+}
 
 function parseBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
