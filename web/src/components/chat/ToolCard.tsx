@@ -195,9 +195,11 @@ export function ToolCard({ call }: { call: UiToolCall }) {
         <ChevronIcon open={open} />
       </button>
       <div className={`tool-card__drawer${open ? " is-open" : ""}`}>
-        <div className="tool-card__body">
-          <ToolBody call={call} />
-        </div>
+        {open && (
+          <div className="tool-card__body">
+            <ToolBody call={call} />
+          </div>
+        )}
       </div>
     </div>
   );

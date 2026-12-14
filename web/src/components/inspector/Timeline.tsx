@@ -395,11 +395,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
         <span>{steps.length} steps</span>
       </div>
 
-      <div
-        className={`timeline-collapse${collapsed ? "" : " is-open"}`}
-        inert={collapsed}
-        aria-hidden={collapsed}
-      >
+      {!collapsed && (
         <div className="timeline-collapse__inner">
           <div
             ref={containerRef}
@@ -517,7 +513,7 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
             )}
           </div>
         </div>
-      </div>
+      )}
 
       {selectedStep &&
         selectedSpan &&
