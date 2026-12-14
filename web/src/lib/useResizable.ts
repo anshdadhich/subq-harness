@@ -94,12 +94,12 @@ export function useResizable({ key, initial, min, max, invert = false, cssVar, t
         detachRef.current = undefined;
       };
       const onUp = (): void => {
-        detach();
         if (frameRef.current !== undefined) {
           cancelAnimationFrame(frameRef.current);
           frameRef.current = undefined;
         }
         flush();
+        detach();
         setSize(sizeRef.current);
         window.dispatchEvent(new CustomEvent("subq:resize-end"));
       };

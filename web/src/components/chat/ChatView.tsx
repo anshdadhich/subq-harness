@@ -5,7 +5,8 @@ import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
 import { SubagentWindow, type SubagentWindowEntry } from "./SubagentWindow";
-import { Dots, Spinner, describeToolCounts, toolActivity } from "./ToolCard";
+import { Dots, describeToolCounts, toolActivity } from "./ToolCard";
+import { isResizing } from "../../lib/useResizable";
 import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
@@ -35,6 +36,8 @@ function writeScrollMemory(sessionId: string, top: number): void {
 export function ChatView({ view, actions }: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
+  const releasedRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
   const programmaticRef = useRef(false);
   const scrollMemoryRef = useRef<Map<string, number>>(new Map());
   const restoreRef = useRef<number | undefined>(undefined);
@@ -81,6 +84,8 @@ export function ChatView({ view, actions }: ViewProps) {
   const sessionPending = !view.projection && !view.error;
   const runningLabel = runningActivity(messages);
   const activity = runningLabel ?? (streamingActive ? "Reasoning" : "Waiting for the model");
+  const dockLabel =
+    approvals.length > 0 || questions.length > 0 ? "Waiting on you" : runningLabel ? undefined : activity;
 
   let lastUserIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -149,15 +154,27 @@ export function ChatView({ view, actions }: ViewProps) {
   const onScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
+    if (isResizing()) return;
     const sessionId = view.activeSessionId;
     if (sessionId && view.projection?.id === sessionId) {
       scrollMemoryRef.current.set(sessionId, element.scrollTop);
       scheduleScrollSave(sessionId, element.scrollTop);
     }
-    if (programmaticRef.current) return;
-    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
-    stickRef.current = nearBottom;
-    setAtBottom(nearBottom);
+    const top = element.scrollTop;
+    const distance = element.scrollHeight - top - element.clientHeight;
+    if (!programmaticRef.current) {
+      if (top < lastScrollTopRef.current - 2) {
+        releasedRef.current = true;
+        stickRef.current = false;
+      } else if (distance < 4) {
+        releasedRef.current = false;
+        stickRef.current = true;
+      } else if (releasedRef.current) {
+        stickRef.current = false;
+      }
+    }
+    lastScrollTopRef.current = top;
+    setAtBottom(distance < NEAR_BOTTOM_PX);
   };
 
   const scrollToBottom = useCallback((): void => {
@@ -165,12 +182,14 @@ export function ChatView({ view, actions }: ViewProps) {
     if (!element) return;
     programmaticRef.current = true;
     element.scrollTop = element.scrollHeight;
+    lastScrollTopRef.current = element.scrollTop;
     requestAnimationFrame(() => {
       programmaticRef.current = false;
     });
   }, []);
 
   const releaseStick = useCallback((): void => {
+    releasedRef.current = true;
     stickRef.current = false;
     setAtBottom(false);
   }, []);
@@ -224,6 +243,7 @@ export function ChatView({ view, actions }: ViewProps) {
     if (saved === undefined) {
       restoreRef.current = undefined;
       stickRef.current = true;
+      releasedRef.current = false;
       setAtBottom(true);
       scrollToBottom();
       return;
@@ -245,10 +265,14 @@ export function ChatView({ view, actions }: ViewProps) {
       });
       const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
       stickRef.current = nearBottom;
+      lastScrollTopRef.current = element.scrollTop;
       setAtBottom(nearBottom);
       return;
     }
-    if (lastMessage?.role === "user") stickRef.current = true;
+    if (lastMessage?.role === "user") {
+      stickRef.current = true;
+      releasedRef.current = false;
+    }
     if (!stickRef.current) return;
     if (jumpFrameRef.current !== undefined) return;
     scrollToBottom();
@@ -268,7 +292,13 @@ export function ChatView({ view, actions }: ViewProps) {
     const element = scrollRef.current;
     const content = element?.firstElementChild;
     if (!element || !content) return;
+    let lastWidth = element.clientWidth;
     const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      if (width !== lastWidth) {
+        lastWidth = width;
+        return;
+      }
       if (!stickRef.current) return;
       programmaticRef.current = true;
       element.scrollTop = element.scrollHeight;
@@ -284,6 +314,7 @@ export function ChatView({ view, actions }: ViewProps) {
     const element = scrollRef.current;
     if (!element) return;
     stickRef.current = true;
+    releasedRef.current = false;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       scrollToBottom();
       setAtBottom(true);
@@ -350,25 +381,15 @@ export function ChatView({ view, actions }: ViewProps) {
             })}
 
             {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (
-              <div
-                className={`message message--agent chat__streaming${lastMessage?.role === "assistant" ? " is-continuation" : ""}`}
-                aria-live="polite"
-              >
-                {lastMessage?.role !== "assistant" && <AgentAvatar working />}
+              <div className="message message--agent chat__streaming is-continuation" aria-live="polite">
                 <div className="message__body">
                   {streamingReasoning && <ReasoningBlock text={streamingReasoning} live />}
-                  {renderedStreamingText ? (
-                    <Markdown text={renderedStreamingText} />
-                  ) : (
-                    !streamingReasoning &&
-                    !runningLabel && (
-                      <div className="chat__thinking">
-                        <Spinner />
-                        <span>{activity}</span>
-                        <Dots />
-                      </div>
-                    )
-                  )}
+                  {renderedStreamingText ? <Markdown text={renderedStreamingText} /> : null}
+                  <div className="chat__working">
+                    <AgentAvatar working />
+                    {dockLabel ? <span>{dockLabel}</span> : null}
+                    <Dots />
+                  </div>
                 </div>
               </div>
             )}

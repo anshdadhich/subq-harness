@@ -63,6 +63,9 @@ export function buildSystemPrompt(input: PromptInput): string {
       `- Model: ${input.model}`,
       `- Mode: ${input.mode === "plan" ? "plan (read-only until the plan is approved)" : input.mode === "research" ? "research (gather multiple sources, cite them)" : "build"}`,
       `- Permissions: ${input.permission} · autonomy ${input.autonomy} (${AUTONOMY_LABELS[Math.min(4, Math.max(0, input.autonomy))] ?? "Run tests"})`,
+      ...(input.config.apiKey.length === 0
+        ? ["- API key: not configured. Tell the user to set SUBQ_API_KEY in .env or in the model menu; do not keep retrying model calls."]
+        : []),
     ].join("\n"),
   );
 

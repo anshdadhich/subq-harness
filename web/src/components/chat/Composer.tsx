@@ -119,6 +119,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     return [...entries.values()];
   }, [catalog, view.projection?.model, view.workspace?.config.model]);
   const contextWindow = view.workspace?.config.contextWindow ?? 4_194_304;
+  const missingKey = view.workspace !== undefined && view.workspace.config.hasApiKey === false;
   const filteredModels = useMemo(() => {
     const query = modelQuery.trim().toLowerCase();
     return models.filter((entry) => {
@@ -474,6 +475,17 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     <div className="composer-shell">
       <QueueDock view={view} actions={actions} />
       <div className="composer">
+        {missingKey && (
+          <div className="composer__notice" role="status">
+            <svg className="icon" aria-hidden="true" viewBox="0 0 16 16">
+              <use href="#i-alert" />
+            </svg>
+            <span className="grow">
+              Please enter your SubQ API key to start. Add it in <code>.env</code> as <code>SUBQ_API_KEY</code>, or in the
+              model menu below.
+            </span>
+          </div>
+        )}
         {attachments.length > 0 && (
           <div className="composer__attachments">
             {attachments.map((attachment, index) => (

@@ -114,6 +114,7 @@
 
 .right-slot {
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   transition: width 120ms var(--ease);
 }

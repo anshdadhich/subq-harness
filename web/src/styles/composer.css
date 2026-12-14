@@ -675,6 +675,31 @@
   overflow-y: auto;
 }
 
+.composer__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0 8px 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--live-soft);
+  color: var(--live-ink);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.composer__notice .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+}
+
+.composer__notice code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
 .composer__slash-item {
   display: flex;
   align-items: center;
