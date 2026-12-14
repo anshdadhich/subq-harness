@@ -52,6 +52,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
   const listAnchorRef = useRef<HTMLDivElement | null>(null);
   const segmentsRef = useRef<ChatSegment[]>([]);
+  const scrollbarDragRef = useRef(false);
   const [listMargin, setListMargin] = useState(0);
 
   const messages = view.projection?.messages ?? [];
@@ -104,6 +105,15 @@ export function ChatView({ view, actions }: ViewProps) {
     if (!anchor) return;
     setListMargin(anchor.offsetTop);
   }, [view.error, messages.length, view.activeSessionId]);
+
+  // While the scrollbar thumb is being dragged, the pointer owns the scroll
+  // position: correcting it on measurement makes the thumb slip off the cursor.
+  useLayoutEffect(() => {
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
+      if (scrollbarDragRef.current) return false;
+      return item.start < (instance.scrollOffset ?? 0);
+    };
+  }, [virtualizer]);
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const questions = view.projection?.questions ?? [];
@@ -268,18 +278,27 @@ export function ChatView({ view, actions }: ViewProps) {
       const rect = element.getBoundingClientRect();
       const onScrollbar =
         event.clientX - rect.left >= element.clientWidth || event.clientY - rect.top >= element.clientHeight;
-      if (onScrollbar) releaseStick();
+      if (!onScrollbar) return;
+      scrollbarDragRef.current = true;
+      releaseStick();
+    };
+    const onPointerUp = (): void => {
+      scrollbarDragRef.current = false;
     };
     element.addEventListener("wheel", onWheel, { passive: true });
     element.addEventListener("touchstart", onTouchStart, { passive: true });
     element.addEventListener("touchmove", onTouchMove, { passive: true });
     element.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchstart", onTouchStart);
       element.removeEventListener("touchmove", onTouchMove);
       element.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [releaseStick]);
