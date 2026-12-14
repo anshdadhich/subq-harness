@@ -34,6 +34,26 @@ interface StepSpan {
   end: number;
 }
 
+// A long run holds thousands of trace markers, many landing on the same pixel.
+// Keep one marker per ~3px bucket (preferring bars and live/error events) so
+// the strip looks the same with a fraction of the nodes.
+function densifyEntries(entries: TimelineEntry[], xOf: (time: number) => number): TimelineEntry[] {
+  if (entries.length <= 160) return entries;
+  const buckets = new Map<number, TimelineEntry>();
+  for (const entry of entries) {
+    const key = Math.round(xOf(entry.start) / 3);
+    const current = buckets.get(key);
+    if (!current || markerRank(entry) >= markerRank(current)) buckets.set(key, entry);
+  }
+  return [...buckets.values()].sort((a, b) => a.start - b.start);
+}
+
+function markerRank(entry: TimelineEntry): number {
+  const bar = entry.end - entry.start > 0.05 ? 2 : 0;
+  const status = entry.trace.status === "error" ? 2 : entry.trace.status === "running" ? 1 : 0;
+  return bar + status;
+}
+
 interface PopoverLayout {
   left: number;
   top: number;
@@ -378,6 +398,13 @@ function Timeline({ view, actions, onOpenFile }: TimelineProps) {
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => fraction * axisTotal);
   const empty = entries.length === 0 && steps.length === 0;
+  const lanes = LANES.map((lane) => ({
+    lane,
+    items: densifyEntries(
+      entries.filter((entry) => entry.trace.lane === lane.id),
+      xOf,
+    ),
+  }));
 
   return (
     <section className="timeline-section" aria-label="Execution timeline">
@@ -451,12 +478,10 @@ function Timeline({ view, actions, onOpenFile }: TimelineProps) {
                   )}
                 </div>
 
-                {LANES.map((lane) => (
+                {lanes.map(({ lane, items }) => (
                   <div key={lane.id} className="timeline__lane" style={{ top: lane.top }}>
                     <span className="timeline__lane-label">{lane.label}</span>
-                    {entries
-                      .filter((entry) => entry.trace.lane === lane.id)
-                      .map(({ trace, start, end }) => {
+                    {items.map(({ trace, start, end }) => {
                         const isBar = end - start > 0.05;
                         const classes = ["timeline__event"];
                         if (trace.lane === "files") classes.push("is-square");
