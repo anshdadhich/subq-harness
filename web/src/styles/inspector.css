@@ -20,6 +20,18 @@
   margin: 14px 0 6px;
 }
 
+.inspector-label__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.inspector-label__toggle .changes__chevron {
+  color: var(--text-3);
+}
+
 .inspector-empty {
   padding: 2px 10px 4px;
   font-size: var(--fs-sm);
@@ -642,6 +654,15 @@
 .inspector__content {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.inspector__content,
+.steps-rows,
+.changes__diff .diff__code,
+.changes__raw,
+.timeline__pop .popover__list {
+  scroll-behavior: smooth;
   overscroll-behavior: contain;
 }
 .inspector__content,

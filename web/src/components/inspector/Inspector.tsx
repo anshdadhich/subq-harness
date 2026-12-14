@@ -106,6 +106,7 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
   const [transcriptMenu, setTranscriptMenu] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(true);
 
   useEffect(() => {
     if (!transcriptMenu) return;
@@ -184,6 +185,7 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
   };
 
   const scrollToChanges = () => {
+    setChangesOpen(true);
     changesRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   };
 
@@ -433,75 +435,97 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
 
             <section className="inspector-section changes" ref={changesRef} aria-label="Changes">
               <div className="inspector-label">
-                Changes{" "}
+                <button
+                  type="button"
+                  className="inspector-label__toggle"
+                  aria-expanded={changesOpen}
+                  onClick={() => setChangesOpen((value) => !value)}
+                >
+                  Changes
+                  <svg
+                    className={`icon icon--sm changes__chevron${changesOpen ? " is-open" : ""}`}
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.5 4.5 10 8l-3.5 3.5" />
+                  </svg>
+                </button>
                 <span>
                   {files.length} files · +{totals.additions} −{totals.deletions}
                 </span>
               </div>
-              {files.length === 0 ? (
-                <p className="inspector-empty">No file changes yet.</p>
-              ) : (
-                <div className="changes__list">
-                  {files.map((entry) => {
-                    const expanded = expandedPath === entry.path;
-                    const state = loaded[entry.path];
-                    return (
-                      <div key={entry.path} className={`changes__item${expanded ? " is-open" : ""}`}>
-                        <button
-                          type="button"
-                          className="changes__row"
-                          onClick={() => toggleChange(entry)}
-                          aria-expanded={expanded}
-                          data-tip={entry.path}
-                        >
-                          <span
-                            className={`changes__kind changes__kind--${entry.kind}`}
-                            aria-label={KIND_LABELS[entry.kind]}
-                          >
-                            {KIND_LETTERS[entry.kind]}
-                          </span>
-                          <span className="changes__path truncate">{entry.path}</span>
-                          <span className="changes__stats num">
-                            <span className="add">+{entry.additions}</span>
-                            <span className="del">−{entry.deletions}</span>
-                          </span>
-                          <svg
-                            className={`icon icon--sm changes__chevron${expanded ? " is-open" : ""}`}
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                          >
-                            <path d="M6.5 4.5 10 8l-3.5 3.5" />
-                          </svg>
-                        </button>
-                        {expanded && (
-                          <div className="changes__body">
-                            {(!state || state.status === "loading") && (
-                              <div className="changes__note" aria-busy="true">
-                                <svg className="spinner spinner--sm" viewBox="0 0 16 16" aria-hidden="true">
-                                  <circle className="spinner__track" cx="8" cy="8" r="6.1" />
-                                  <circle className="spinner__head" cx="8" cy="8" r="6.1" />
-                                </svg>
-                                Loading diff…
+              <div
+                className={`timeline-collapse${changesOpen ? " is-open" : ""}`}
+                inert={!changesOpen}
+                aria-hidden={!changesOpen}
+              >
+                <div className="timeline-collapse__inner">
+                  {files.length === 0 ? (
+                    <p className="inspector-empty">No file changes yet.</p>
+                  ) : (
+                    <div className="changes__list">
+                      {files.map((entry) => {
+                        const expanded = expandedPath === entry.path;
+                        const state = loaded[entry.path];
+                        return (
+                          <div key={entry.path} className={`changes__item${expanded ? " is-open" : ""}`}>
+                            <button
+                              type="button"
+                              className="changes__row"
+                              onClick={() => toggleChange(entry)}
+                              aria-expanded={expanded}
+                              data-tip={entry.path}
+                            >
+                              <span
+                                className={`changes__kind changes__kind--${entry.kind}`}
+                                aria-label={KIND_LABELS[entry.kind]}
+                              >
+                                {KIND_LETTERS[entry.kind]}
+                              </span>
+                              <span className="changes__path truncate">{entry.path}</span>
+                              <span className="changes__stats num">
+                                <span className="add">+{entry.additions}</span>
+                                <span className="del">−{entry.deletions}</span>
+                              </span>
+                              <svg
+                                className={`icon icon--sm changes__chevron${expanded ? " is-open" : ""}`}
+                                viewBox="0 0 16 16"
+                                aria-hidden="true"
+                              >
+                                <path d="M6.5 4.5 10 8l-3.5 3.5" />
+                              </svg>
+                            </button>
+                            {expanded && (
+                              <div className="changes__body">
+                                {(!state || state.status === "loading") && (
+                                  <div className="changes__note" aria-busy="true">
+                                    <svg className="spinner spinner--sm" viewBox="0 0 16 16" aria-hidden="true">
+                                      <circle className="spinner__track" cx="8" cy="8" r="6.1" />
+                                      <circle className="spinner__head" cx="8" cy="8" r="6.1" />
+                                    </svg>
+                                    Loading diff…
+                                  </div>
+                                )}
+                                {state?.status === "error" && (
+                                  <div className="changes__error">
+                                    <span>{state.error}</span>
+                                    <button type="button" className="btn btn--sm" onClick={() => void loadChange(entry)}>
+                                      Retry
+                                    </button>
+                                  </div>
+                                )}
+                                {state?.status === "ready" && state.file && (
+                                  <ChangePreview file={state.file} onCopy={copyPatch} />
+                                )}
                               </div>
-                            )}
-                            {state?.status === "error" && (
-                              <div className="changes__error">
-                                <span>{state.error}</span>
-                                <button type="button" className="btn btn--sm" onClick={() => void loadChange(entry)}>
-                                  Retry
-                                </button>
-                              </div>
-                            )}
-                            {state?.status === "ready" && state.file && (
-                              <ChangePreview file={state.file} onCopy={copyPatch} />
                             )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </section>
 
             {approvals.length > 0 && (
