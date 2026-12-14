@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { UiToolCall } from "@harness/core/projection";
 import { DiffBlock } from "../DiffBlock";
+import { useDelayedUnmount } from "../../lib/useDelayedUnmount";
 
 const TOOL_TITLES: Record<string, string> = {
   read: "Read file",
@@ -169,6 +170,7 @@ export function Spinner({ className }: { className?: string }) {
 
 export function ToolCard({ call }: { call: UiToolCall }) {
   const [open, setOpen] = useState(call.status === "error");
+  const drawer = useDelayedUnmount(open, 220);
   const target = toolTarget(call);
   const additions = metaNumber(call.meta, "additions", "added", "linesAdded");
   const deletions = metaNumber(call.meta, "deletions", "removed", "linesRemoved");
@@ -195,7 +197,7 @@ export function ToolCard({ call }: { call: UiToolCall }) {
         <ChevronIcon open={open} />
       </button>
       <div className={`tool-card__drawer${open ? " is-open" : ""}`}>
-        {open && (
+        {drawer && (
           <div className="tool-card__body">
             <ToolBody call={call} />
           </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useDelayedUnmount } from "../../lib/useDelayedUnmount";
 import type { ContextSnapshotView, FileSummary } from "@harness/core/projection";
 import type { FileView, ViewProps } from "../../lib/contracts";
 import { DiffBlock } from "../DiffBlock";
@@ -495,7 +496,7 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
                               <path d="M6.5 4.5 10 8l-3.5 3.5" />
                             </svg>
                           </button>
-                          {expanded && (
+                          <Collapse open={expanded}>
                             <div className="changes__body">
                               {(!state || state.status === "loading") && (
                                 <div className="changes__note" aria-busy="true">
@@ -518,7 +519,7 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
                                 <ChangePreview file={state.file} onCopy={copyPatch} />
                               )}
                             </div>
-                          )}
+                          </Collapse>
                         </div>
                       );
                     })}
@@ -581,21 +582,8 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
 // Renders its content only while open (or during the close transition), so a
 // collapsed block costs nothing while opening and closing stay animated.
 function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
-  const [closing, setClosing] = useState(false);
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      setClosing(false);
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    setClosing(true);
-    const timer = window.setTimeout(() => setClosing(false), 200);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-  if (!open && !closing) return null;
+  const visible = useDelayedUnmount(open);
+  if (!visible) return null;
   return (
     <div className={`timeline-collapse${open ? " is-open" : ""}`} inert={!open} aria-hidden={!open}>
       <div className="timeline-collapse__inner">{children}</div>

@@ -1333,6 +1333,18 @@
   transition: grid-template-rows 220ms var(--ease);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .tool-card__drawer.is-open {
+    animation: tool-drawer-open 220ms var(--ease);
+  }
+}
+
+@keyframes tool-drawer-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+
 .tool-card__drawer.is-open {
   grid-template-rows: 1fr;
 }
