@@ -1346,6 +1346,33 @@
   transition: opacity var(--dur-fast);
 }
 
+.message__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 460px;
+}
+
+.message__attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--well);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+}
+
+.message__attachment .icon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
 .message--user:hover .message__user-actions,
 .message__user-actions:focus-within {
   opacity: 1;

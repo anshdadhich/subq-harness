@@ -8,9 +8,15 @@ export interface ToolCall {
   arguments: string;
 }
 
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  /** Extra multimodal parts (images) sent alongside the text content. */
+  parts?: ChatContentPart[];
   toolCalls?: ToolCall[];
   toolCallId?: string;
   name?: string;

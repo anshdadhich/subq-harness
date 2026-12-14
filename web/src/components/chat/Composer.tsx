@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Attachment, MemoryEntry, ModelInfo, ProviderModelInfo, UpdateModelInput } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
@@ -10,6 +10,8 @@ import "../../styles/composer.css";
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 200 * 1024;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_INPUT_HEIGHT = 9 * 22 + 14;
 const MEMORY_PREVIEW_LINES = 40;
 
@@ -452,9 +454,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     submit(running && (event.ctrlKey || event.metaKey) ? "steer" : "queue");
   };
 
-  const attachFiles = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
+  const addFiles = async (files: File[]) => {
     if (files.length === 0) return;
     const accepted: Attachment[] = [];
     for (const file of files) {
@@ -462,13 +462,45 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         actions.toast(`Attach up to ${MAX_ATTACHMENTS} files`);
         break;
       }
-      if (file.size > MAX_ATTACHMENT_BYTES) {
+      const image = file.type.startsWith("image/");
+      if (image && !IMAGE_TYPES.includes(file.type)) {
+        actions.toast(`${file.name} must be a PNG, JPEG or WebP image`);
+        continue;
+      }
+      if (image && file.size > MAX_IMAGE_BYTES) {
+        actions.toast(`${file.name} is over 4 MB`);
+        continue;
+      }
+      if (!image && file.size > MAX_ATTACHMENT_BYTES) {
         actions.toast(`${file.name} is over 200 KB`);
         continue;
       }
-      accepted.push({ name: file.name, mime: file.type || "text/plain", content: await file.text() });
+      let content: string;
+      try {
+        content = image ? await readDataUrl(file) : await file.text();
+      } catch {
+        actions.toast(`Could not read ${file.name}`);
+        continue;
+      }
+      accepted.push({ name: file.name, mime: file.type || "text/plain", content });
     }
     if (accepted.length > 0) setAttachments((current) => [...current, ...accepted]);
+  };
+
+  const attachFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    await addFiles(files);
+  };
+
+  const pasteFiles = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(event.clipboardData?.items ?? [])
+      .filter((item) => item.kind === "file")
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    if (!files.some((file) => file.type.startsWith("image/"))) return;
+    event.preventDefault();
+    void addFiles(files);
   };
 
   return (
@@ -522,6 +554,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             updateMention(event.target.value);
           }}
           onKeyDown={onKeyDown}
+          onPaste={pasteFiles}
         />
 
         {slashMenu.length > 0 && panel === null && !mention ? (
@@ -584,7 +617,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
             type="file"
             multiple
             hidden
-            accept=".txt,.md,.markdown,.json,.jsonl,.ts,.tsx,.js,.jsx,.mjs,.cjs,.css,.scss,.html,.xml,.yaml,.yml,.toml,.ini,.py,.go,.rs,.java,.kt,.swift,.rb,.php,.sql,.sh,.ps1,.bat,.csv,.tsv,.log,.diff,.patch"
+            accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.json,.jsonl,.ts,.tsx,.js,.jsx,.mjs,.cjs,.css,.scss,.html,.xml,.yaml,.yml,.toml,.ini,.py,.go,.rs,.java,.kt,.swift,.rb,.php,.sql,.sh,.ps1,.bat,.csv,.tsv,.log,.diff,.patch"
             onChange={(event) => void attachFiles(event)}
           />
           <button
@@ -1239,4 +1272,13 @@ function readEffortSupported(data: unknown): boolean | undefined {
   if (!data || typeof data !== "object" || !("effortSupported" in data)) return undefined;
   const value = (data as { effortSupported?: unknown }).effortSupported;
   return typeof value === "boolean" ? value : undefined;
+}
+
+function readDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the file"));
+    reader.readAsDataURL(file);
+  });
 }

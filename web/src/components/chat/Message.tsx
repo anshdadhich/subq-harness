@@ -19,6 +19,18 @@ export function UserMessage({ message }: { message: UiMessage }) {
   return (
     <div className="message message--user">
       <div className="message__bubble">{message.text}</div>
+      {message.attachments && message.attachments.length > 0 ? (
+        <div className="message__attachments">
+          {message.attachments.map((attachment, index) => (
+            <span className="message__attachment" key={`${attachment.name}-${index}`}>
+              <svg className="icon" aria-hidden="true">
+                <use href="#i-file" />
+              </svg>
+              <span className="truncate">{attachment.name}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="message__user-actions">
         <button
           type="button"

@@ -61,6 +61,31 @@ test("compaction shadows an earlier range and keeps a summary", () => {
   assert.ok(texts.includes("Third question"));
 });
 
+test("image attachments become wire parts, not prompt text", () => {
+  const events = baseEvents();
+  const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+  events.push(ev("user/message", { text: "What is in this screenshot?", attachments: [{ name: "shot.png", mime: "image/png", content: dataUrl }] }));
+  const { messages } = deriveModelContext(events);
+  const user = messages.filter((message) => message.role === "user").at(-1);
+  assert.ok(user);
+  assert.ok(!user.content.includes("iVBORw0KGgo"));
+  assert.deepEqual(user.parts, [{ type: "image_url", image_url: { url: dataUrl } }]);
+});
+
+test("image attachments are summarized in the UI projection", () => {
+  const events = baseEvents();
+  events.push(
+    ev("user/message", {
+      text: "Look at this",
+      attachments: [{ name: "shot.png", mime: "image/png", content: "data:image/png;base64,AAAA" }],
+    }),
+  );
+  const projection = projectSession(events);
+  const last = projection.messages.at(-1);
+  assert.deepEqual(last?.attachments, [{ name: "shot.png", mime: "image/png" }]);
+  assert.ok(!JSON.stringify(projection).includes("base64"));
+});
+
 test("nested PTC tool results stay out of the model surface", () => {
   const events = baseEvents();
   events.push(

@@ -1,4 +1,4 @@
-import type { FileChangeRecord, TodoItem, Usage } from "./events.js";
+import type { Attachment, FileChangeRecord, TodoItem, Usage } from "./events.js";
 import type { SessionEvent } from "./events.js";
 import type { ChatMessage, ToolCall } from "../llm/types.js";
 import { addUsage, emptyUsage } from "../llm/types.js";
@@ -21,6 +21,7 @@ export interface UiMessage {
   ts: number;
   role: "user" | "assistant";
   text: string;
+  attachments?: { name: string; mime?: string }[];
   reasoning?: string;
   model?: string;
   durationMs?: number;
@@ -229,6 +230,14 @@ export class ProjectionAccumulator {
           ts: event.ts,
           role: "user",
           text: event.data.text,
+          ...(event.data.attachments && event.data.attachments.length > 0
+            ? {
+                attachments: event.data.attachments.map((attachment) => ({
+                  name: attachment.name,
+                  ...(attachment.mime ? { mime: attachment.mime } : {}),
+                })),
+              }
+            : {}),
           toolCalls: [],
         });
         projection.traces.push({ seq: event.seq, ts: event.ts, lane: "human", name: "You", detail: firstLine(event.data.text) });
@@ -509,12 +518,19 @@ export function deriveModelEntries(events: readonly SessionEvent[]): {
     if (event.seq <= replacedThrough) continue;
     switch (event.type) {
       case "user/message": {
-        const attachments = (event.data.attachments ?? [])
-          .filter((attachment) => attachment.content)
+        const attachments = event.data.attachments ?? [];
+        const textAttachments = attachments
+          .filter((attachment) => attachment.content && !isImageAttachment(attachment))
           .map((attachment) => `<attachment name="${attachment.name}">\n${attachment.content}\n</attachment>`)
           .join("\n");
-        const content = attachments ? `${event.data.text}\n\n${attachments}` : event.data.text;
-        entries.push({ seq: event.seq, message: { role: "user", content } });
+        const imageParts = attachments
+          .filter((attachment) => attachment.content && isImageAttachment(attachment))
+          .map((attachment) => ({ type: "image_url" as const, image_url: { url: imageDataUrl(attachment) } }));
+        const content = textAttachments ? `${event.data.text}\n\n${textAttachments}` : event.data.text;
+        entries.push({
+          seq: event.seq,
+          message: { role: "user", content, ...(imageParts.length > 0 ? { parts: imageParts } : {}) },
+        });
         break;
       }
       case "assistant/message": {
@@ -628,12 +644,27 @@ function mergeConsecutiveUser(messages: ChatMessage[]): ChatMessage[] {
   for (const message of messages) {
     const previous = merged[merged.length - 1];
     if (previous && previous.role === "user" && message.role === "user") {
-      merged[merged.length - 1] = { role: "user", content: `${previous.content}\n\n${message.content}` };
+      const parts = [...(previous.parts ?? []), ...(message.parts ?? [])];
+      merged[merged.length - 1] = {
+        role: "user",
+        content: `${previous.content}\n\n${message.content}`,
+        ...(parts.length > 0 ? { parts } : {}),
+      };
     } else {
       merged.push(message);
     }
   }
   return merged;
+}
+
+function isImageAttachment(attachment: Attachment): boolean {
+  return (attachment.mime ?? "").startsWith("image/");
+}
+
+function imageDataUrl(attachment: Attachment): string {
+  const content = attachment.content ?? "";
+  if (content.startsWith("data:")) return content;
+  return `data:${attachment.mime ?? "image/png"};base64,${content}`;
 }
 
 function buildStep(event: Extract<SessionEvent, { type: "assistant/message" }>, index: number): StepSummary {

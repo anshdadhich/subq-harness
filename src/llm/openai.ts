@@ -240,7 +240,16 @@ function toWireMessage(message: ChatMessage): Record<string, unknown> {
       content: message.content,
     };
   }
-  return { role: message.role, content: message.content };
+  return {
+    role: message.role,
+    content:
+      message.parts && message.parts.length > 0
+        ? [
+            ...(message.content ? [{ type: "text", text: message.content }] : []),
+            ...message.parts,
+          ]
+        : message.content,
+  };
 }
 
 function mapUsage(raw: Record<string, any>): Usage {
