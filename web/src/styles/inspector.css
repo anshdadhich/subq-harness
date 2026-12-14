@@ -10,7 +10,7 @@
   padding-right: 2px;
 }
 
-@media (min-width: 1081px) {
+@media (min-width: 841px) {
   .drawer-backdrop.is-open {
     display: none !important;
   }

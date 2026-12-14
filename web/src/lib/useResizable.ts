@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 export interface ResizableOptions {
@@ -51,7 +51,7 @@ export function useResizable({ key, initial, min, max, invert = false, cssVar, t
     [cssVar, targetRef],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     sizeRef.current = size;
     applyWidth(size);
   }, [size, applyWidth]);
@@ -64,11 +64,16 @@ export function useResizable({ key, initial, min, max, invert = false, cssVar, t
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
       const startX = event.clientX;
-      const startSize = sizeRef.current;
+      const clamp = (value: number): number => Math.min(max, Math.max(min, value));
+      const target = targetRef?.current;
+      // Capture the width that is actually on screen, so grabbing the handle
+      // mid-animation does not snap the panel to its final width.
+      const startSize = clamp(target ? Math.round(target.getBoundingClientRect().width) : sizeRef.current);
+      sizeRef.current = startSize;
       document.body.classList.add("is-resizing");
+      if (target && cssVar) applyWidth(startSize);
       window.dispatchEvent(new CustomEvent("subq:resize-start"));
 
-      const clamp = (value: number): number => Math.min(max, Math.max(min, value));
       const flush = (): void => {
         frameRef.current = undefined;
         const pending = pendingRef.current;

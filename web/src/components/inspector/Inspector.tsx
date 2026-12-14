@@ -10,6 +10,7 @@ import "../../styles/inspector.css";
 export interface InspectorProps extends ViewProps {
   open?: boolean;
   onClose?: () => void;
+  drawer?: boolean;
 }
 
 const STATUS_LABELS = {
@@ -57,7 +58,7 @@ function formatTokens(count: number): string {
   return String(count);
 }
 
-export function Inspector({ view, actions, open = false, onClose }: InspectorProps) {
+export function Inspector({ view, actions, open = false, onClose, drawer = false }: InspectorProps) {
   const rawProjection = view.projection;
   const lastProjectionRef = useRef(rawProjection);
   if (rawProjection) lastProjectionRef.current = rawProjection;
@@ -249,7 +250,9 @@ export function Inspector({ view, actions, open = false, onClose }: InspectorPro
 
   return (
     <>
-      <div className={`drawer-backdrop${open ? " is-open" : ""}`} onClick={onClose} aria-hidden="true" />
+      {drawer ? (
+        <div className={`drawer-backdrop${open ? " is-open" : ""}`} onClick={onClose} aria-hidden="true" />
+      ) : null}
       <aside className={`inspector${open ? " is-open" : ""}`} aria-label="Run inspector">
         <header className="inspector__head">
           <h2 className="inspector__title truncate" title={sessionId}>

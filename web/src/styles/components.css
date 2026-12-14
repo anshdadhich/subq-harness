@@ -241,16 +241,24 @@
 }
 
 .drawer-backdrop {
-  display: none;
   position: fixed;
   inset: 0;
   z-index: 35;
   background: var(--scrim);
   backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    visibility 0s linear var(--dur-fast);
 }
 
 .drawer-backdrop.is-open {
-  display: block;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    visibility 0s;
 }
 
 .btn {

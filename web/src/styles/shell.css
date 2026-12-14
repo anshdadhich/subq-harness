@@ -113,6 +113,7 @@
 }
 
 .right-slot {
+  position: relative;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -120,8 +121,11 @@
 }
 
 .right-slot__inner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: var(--right-w, 332px);
-  height: 100%;
   display: grid;
   opacity: 0;
   transform: translateX(6px);
@@ -132,6 +136,10 @@
 
 body.is-resizing .left-slot,
 body.is-resizing .right-slot {
+  transition: none;
+}
+
+body.is-resizing .seg__thumb {
   transition: none;
 }
 

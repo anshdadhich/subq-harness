@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
-import { useResizable } from "./lib/useResizable";
+import { useResizable, isResizing, onResizeEnd } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
 import { Sidebar } from "./components/Sidebar";
 import { Tooltip } from "./components/Tooltip";
@@ -126,7 +126,9 @@ export default function App() {
       setThumb(null);
       return;
     }
-    setThumb({ left: active.offsetLeft, width: active.offsetWidth });
+    const left = active.offsetLeft;
+    const width = active.offsetWidth;
+    setThumb((prev) => (prev && prev.left === left && prev.width === width ? prev : { left, width }));
   }, [section, showSheet]);
 
   useLayoutEffect(() => {
@@ -136,9 +138,24 @@ export default function App() {
   useLayoutEffect(() => {
     const seg = segRef.current;
     if (!seg) return;
-    const observer = new ResizeObserver(() => measureThumb());
+    let pending = false;
+    const observer = new ResizeObserver(() => {
+      if (isResizing()) {
+        pending = true;
+        return;
+      }
+      measureThumb();
+    });
     observer.observe(seg);
-    return () => observer.disconnect();
+    const off = onResizeEnd(() => {
+      if (!pending) return;
+      pending = false;
+      measureThumb();
+    });
+    return () => {
+      observer.disconnect();
+      off();
+    };
   }, [measureThumb]);
 
   const toggleTheme = (): void => {
@@ -191,7 +208,13 @@ export default function App() {
   );
 
   const inspector = (
-    <Inspector view={view} actions={actions} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+    <Inspector
+      view={view}
+      actions={actions}
+      open={inspectorOpen}
+      onClose={() => setInspectorOpen(false)}
+      drawer={narrow}
+    />
   );
 
   return (
