@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, ClipboardEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { ChangeEvent, ClipboardEvent, DragEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Attachment, MemoryEntry, ModelInfo, ProviderModelInfo, UpdateModelInput } from "@harness/protocol";
 import type { AppActions, AppView } from "../../lib/contracts";
@@ -503,6 +503,17 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     void addFiles(files);
   };
 
+  const dragOverFiles = (event: DragEvent<HTMLTextAreaElement>) => {
+    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  };
+
+  const dropFiles = (event: DragEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.some((file) => file.type.startsWith("image/"))) return;
+    event.preventDefault();
+    void addFiles(files);
+  };
+
   return (
     <div className="composer-shell">
       <QueueDock view={view} actions={actions} />
@@ -555,6 +566,8 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
           }}
           onKeyDown={onKeyDown}
           onPaste={pasteFiles}
+          onDragOver={dragOverFiles}
+          onDrop={dropFiles}
         />
 
         {slashMenu.length > 0 && panel === null && !mention ? (
