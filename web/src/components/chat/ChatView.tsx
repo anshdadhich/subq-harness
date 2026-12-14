@@ -166,6 +166,13 @@ export function ChatView({ view, actions }: ViewProps) {
     };
   }, []);
 
+  const showEarlier = (): void => {
+    const element = scrollRef.current;
+    if (!element || prependHeightRef.current !== undefined || hiddenSegments <= 0) return;
+    prependHeightRef.current = element.scrollHeight;
+    setVisibleCount((count) => count + HISTORY_WINDOW);
+  };
+
   const onScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
@@ -190,6 +197,7 @@ export function ChatView({ view, actions }: ViewProps) {
     }
     lastScrollTopRef.current = top;
     setAtBottom(distance < NEAR_BOTTOM_PX);
+    if (top < 240) showEarlier();
   };
 
   const scrollToBottom = useCallback((): void => {
@@ -224,11 +232,6 @@ export function ChatView({ view, actions }: ViewProps) {
     stickRef.current = false;
     setAtBottom(false);
   }, []);
-
-  const showEarlier = (): void => {
-    prependHeightRef.current = scrollRef.current?.scrollHeight;
-    setVisibleCount((count) => count + HISTORY_WINDOW);
-  };
 
   // Keep the viewport on the same message when older history is prepended.
   useLayoutEffect(() => {
