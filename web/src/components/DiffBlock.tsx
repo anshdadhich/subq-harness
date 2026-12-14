@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import "../styles/diff.css";
 
 export type DiffRowKind = "add" | "del" | "hunk" | "ctx";
@@ -52,7 +52,7 @@ export interface DiffBlockProps {
 
 export function DiffBlock({ diff, path, stats, hideStats = false, onCopy, maxLines }: DiffBlockProps) {
   const [expanded, setExpanded] = useState(false);
-  const rows = parseUnifiedDiff(diff);
+  const rows = useMemo(() => parseUnifiedDiff(diff), [diff]);
   const overflow = maxLines !== undefined && rows.length > maxLines && !expanded;
   const shown = overflow ? rows.slice(0, maxLines) : rows;
   const additions = rows.filter((row) => row.kind === "add").length;

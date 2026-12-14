@@ -28,6 +28,7 @@ import { useToast } from "../components/Toasts";
 
 const NARROW_QUERY = "(max-width: 840px)";
 const ACTIVE_SESSION_KEY = "subq:active-session";
+const LIVE_FLUSH_MS = 50;
 const IDLE_STREAMING: StreamingState = { active: false, text: "", reasoning: "" };
 
 function readActiveSession(): string | undefined {
@@ -104,6 +105,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const projectedIndexRef = useRef(0);
   const pendingProjectionRef = useRef(false);
   const liveFrameRef = useRef<number | undefined>(undefined);
+  const lastLiveFlushRef = useRef(0);
   const liveTextRef = useRef("");
   const liveReasoningRef = useRef("");
   const activeIdRef = useRef<string | undefined>(undefined);
@@ -168,6 +170,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!text && !reasoning) return;
     liveTextRef.current = "";
     liveReasoningRef.current = "";
+    lastLiveFlushRef.current = performance.now();
     setState((prev) => ({
       ...prev,
       streaming: {
@@ -182,7 +185,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     liveTextRef.current = "";
     liveReasoningRef.current = "";
     if (liveFrameRef.current !== undefined) {
-      cancelAnimationFrame(liveFrameRef.current);
+      window.clearTimeout(liveFrameRef.current);
       liveFrameRef.current = undefined;
     }
   }, []);
@@ -222,7 +225,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           else if (frame.type === "reasoning" && frame.text) liveReasoningRef.current += frame.text;
           else return;
           if (!document.body.classList.contains("is-resizing") && liveFrameRef.current === undefined) {
-            liveFrameRef.current = requestAnimationFrame(flushLive);
+            const wait = Math.max(0, LIVE_FLUSH_MS - (performance.now() - lastLiveFlushRef.current));
+            liveFrameRef.current = window.setTimeout(flushLive, wait);
           }
         },
         onQueue: (queue) => {

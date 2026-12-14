@@ -7,7 +7,7 @@ import { MermaidBlock } from "./MermaidBlock";
 import { CopyButton, Spinner, ToolCard, formatDuration, toolTarget } from "./ToolCard";
 import { prefillComposer } from "./Composer";
 
-export function UserMessage({ message }: { message: UiMessage }) {
+export const UserMessage = memo(function UserMessage({ message }: { message: UiMessage }) {
   if (message.text.startsWith(SUBAGENT_REPORT_MARKER)) {
     return (
       <div className="chat-note">
@@ -59,9 +59,9 @@ export function UserMessage({ message }: { message: UiMessage }) {
       </div>
     </div>
   );
-}
+});
 
-export function AgentTurn({
+export const AgentTurn = memo(function AgentTurn({
   messages,
   working = false,
   subagents,
@@ -113,7 +113,7 @@ export function AgentTurn({
       </div>
     </article>
   );
-}
+});
 
 function AgentMessage({ message, subagents }: { message: UiMessage; subagents?: SubagentAccess }) {
   const tools = message.toolCalls;

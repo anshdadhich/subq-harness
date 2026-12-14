@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
@@ -51,8 +51,11 @@ export function ChatView({ view, actions }: ViewProps) {
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
-  const segments = toSegments(messages);
-  const subagentAccess = (() => {
+  const projectionSeq = view.projection?.lastSeq;
+  // The projection mutates its message array in place, so the sequence number
+  // is the invalidation signal; streaming token updates keep both stable.
+  const segments = useMemo(() => toSegments(messages), [messages, projectionSeq]);
+  const subagentAccess = useMemo(() => {
     const ids = new Map<string, string>();
     const statuses = new Map<string, string>();
     for (const subagent of view.projection?.subagents ?? []) {
@@ -72,7 +75,7 @@ export function ChatView({ view, actions }: ViewProps) {
         setActiveSubagent(sessionId);
       },
     };
-  })();
+  }, [view.projection?.subagents]);
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const questions = view.projection?.questions ?? [];
