@@ -12,6 +12,7 @@ import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
 const NEAR_BOTTOM_PX = 56;
+const HISTORY_WINDOW = 60;
 const SCROLL_MEMORY_PREFIX = "subq:scroll:";
 const SCROLL_SAVE_MS = 200;
 
@@ -50,12 +51,21 @@ export function ChatView({ view, actions }: ViewProps) {
   const [atBottom, setAtBottom] = useState(true);
   const [inspecting, setInspecting] = useState<SubagentWindowEntry[]>([]);
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_WINDOW);
+  const prependHeightRef = useRef<number | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
   const projectionSeq = view.projection?.lastSeq;
   // The projection mutates its message array in place, so the sequence number
   // is the invalidation signal; streaming token updates keep both stable.
   const segments = useMemo(() => toSegments(messages), [messages, projectionSeq]);
+  // Very long sessions keep only the recent history mounted; earlier messages
+  // are rendered on demand. This bounds DOM size and render cost per update.
+  const hiddenSegments = Math.max(0, segments.length - visibleCount);
+  const windowedSegments = useMemo(
+    () => (hiddenSegments > 0 ? segments.slice(hiddenSegments) : segments),
+    [segments, hiddenSegments],
+  );
   const subagentAccess = useMemo(() => {
     const ids = new Map<string, string>();
     const statuses = new Map<string, string>();
@@ -214,6 +224,28 @@ export function ChatView({ view, actions }: ViewProps) {
     stickRef.current = false;
     setAtBottom(false);
   }, []);
+
+  const showEarlier = (): void => {
+    prependHeightRef.current = scrollRef.current?.scrollHeight;
+    setVisibleCount((count) => count + HISTORY_WINDOW);
+  };
+
+  // Keep the viewport on the same message when older history is prepended.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const before = prependHeightRef.current;
+    if (before === undefined || !element) return;
+    prependHeightRef.current = undefined;
+    const delta = element.scrollHeight - before;
+    if (delta > 0) {
+      element.scrollTop += delta;
+      lastScrollTopRef.current = element.scrollTop;
+    }
+  });
+
+  useEffect(() => {
+    setVisibleCount(HISTORY_WINDOW);
+  }, [view.activeSessionId]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -392,8 +424,16 @@ export function ChatView({ view, actions }: ViewProps) {
             {empty && (view.loading || sessionPending) && <LoadingState />}
             {empty && !view.loading && !sessionPending && <EmptyState />}
 
-            {segments.length > 0 && (
-              <CommittedSegments segments={segments} subagents={subagentAccess} running={running} />
+            {hiddenSegments > 0 && (
+              <div className="chat__earlier">
+                <button type="button" className="btn btn--ghost btn--sm" onClick={showEarlier}>
+                  Show {Math.min(HISTORY_WINDOW, hiddenSegments)} earlier messages
+                </button>
+              </div>
+            )}
+
+            {windowedSegments.length > 0 && (
+              <CommittedSegments segments={windowedSegments} subagents={subagentAccess} running={running} />
             )}
 
             {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (

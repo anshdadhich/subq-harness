@@ -127,6 +127,12 @@
   color: var(--text-3);
 }
 
+.chat__earlier {
+  display: grid;
+  justify-items: center;
+  padding: 2px 0 16px;
+}
+
 .chat__jump-dock {
   position: absolute;
   left: 50%;
