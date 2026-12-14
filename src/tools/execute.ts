@@ -244,6 +244,7 @@ function finish(
     ...(truncated ? { truncated: true } : {}),
     ...(spillPath ? { spillPath } : {}),
     ...(meta ? { meta } : {}),
+    ...(result.parts && result.parts.length > 0 ? { parts: result.parts } : {}),
     ...(parentCallId ? { parentCallId } : {}),
   });
 

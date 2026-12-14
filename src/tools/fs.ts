@@ -32,14 +32,40 @@ const readInput = z.object({
 });
 type ReadInput = z.infer<typeof readInput>;
 
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_MEDIA_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+
 export const readTool = defineTool({
   name: "read",
   description:
-    "Read a text file from disk. Returns 1-based numbered lines. Use offset and limit to page through large files; output is capped at 2000 lines and about 50k characters. PDF documents are extracted to plain text. Binary files are refused.",
+    "Read a file from disk. Text files return 1-based numbered lines; use offset and limit to page through large files (capped at 2000 lines and about 50k characters). PDF documents are extracted to plain text. PNG, JPEG and WebP images are returned to you as images (up to 4 MB each). Other binary files are refused.",
   concurrencySafe: true,
   schema: readInput,
   async execute(input: ReadInput, ctx: ToolContext) {
     const { abs } = resolvePath(ctx.cwd, input.path);
+    const imageMatch = /\.(png|jpe?g|webp)$/i.exec(abs);
+    if (imageMatch) {
+      const display = displayPath(ctx.cwd, abs);
+      try {
+        const bytes = await readFile(abs);
+        if (bytes.byteLength > MAX_IMAGE_BYTES) {
+          return errorResult(`${display} is ${Math.round(bytes.byteLength / 1024)} KB; images are limited to 4 MB.`);
+        }
+        const mediaType = IMAGE_MEDIA_TYPES[(imageMatch[1] ?? "png").toLowerCase()] ?? "image/png";
+        return {
+          output: `[image · ${display} · ${mediaType} · ${Math.round(bytes.byteLength / 1024)} KB]\nThe image is attached below.`,
+          parts: [{ type: "image_url", image_url: { url: `data:${mediaType};base64,${bytes.toString("base64")}` } }],
+          meta: { path: display, mediaType, bytes: bytes.byteLength },
+        };
+      } catch (error) {
+        return errorResult(`Could not read ${display}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     if (/\.pdf$/i.test(abs)) {
       const display = displayPath(ctx.cwd, abs);
       try {

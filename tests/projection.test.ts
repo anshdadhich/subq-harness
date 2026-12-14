@@ -86,6 +86,34 @@ test("image attachments are summarized in the UI projection", () => {
   assert.ok(!JSON.stringify(projection).includes("base64"));
 });
 
+test("image output from a tool reaches the model as a user image part", () => {
+  const events = baseEvents();
+  const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+  events.push(
+    ev("assistant/message", {
+      text: "",
+      toolCalls: [{ id: "call_img", name: "read", arguments: '{"path":"shot.png"}' }],
+      model: "m",
+      stopReason: "tool-calls",
+    }),
+    ev("tool/result", {
+      callId: "call_img",
+      name: "read",
+      output: "[image · shot.png]",
+      isError: false,
+      durationMs: 3,
+      meta: { path: "shot.png" },
+      parts: [{ type: "image_url", image_url: { url: dataUrl } }],
+    }),
+  );
+  const { messages } = deriveModelContext(events);
+  const tool = messages.find((message) => message.role === "tool");
+  assert.equal(tool?.toolCallId, "call_img");
+  const image = messages.find((message) => (message.parts?.length ?? 0) > 0);
+  assert.deepEqual(image?.parts, [{ type: "image_url", image_url: { url: dataUrl } }]);
+  assert.ok(image?.content.includes("shot.png"));
+});
+
 test("nested PTC tool results stay out of the model surface", () => {
   const events = baseEvents();
   events.push(

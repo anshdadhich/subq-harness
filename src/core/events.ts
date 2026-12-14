@@ -1,3 +1,5 @@
+import type { ChatContentPart } from "../llm/types.js";
+
 export type PermissionMode = "ask" | "auto" | "full";
 export type AgentMode = "build" | "plan" | "research";
 export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;
@@ -127,6 +129,7 @@ export type SessionEvent =
       spillPath?: string;
       meta?: Record<string, unknown>;
       parentCallId?: string;
+      parts?: ChatContentPart[];
     }>
   | EventEnvelope<"approval/request", {
       approvalId: string;

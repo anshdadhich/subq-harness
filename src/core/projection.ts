@@ -561,6 +561,19 @@ export function deriveModelEntries(events: readonly SessionEvent[]): {
             content: event.data.output,
           },
         });
+        if (event.data.parts && event.data.parts.length > 0) {
+          // OpenAI-compatible tool messages are text only, so image output
+          // from a tool is delivered in a following user turn.
+          const target = typeof event.data.meta?.path === "string" ? `: ${event.data.meta.path}` : "";
+          entries.push({
+            seq: event.seq,
+            message: {
+              role: "user",
+              content: `[image returned by the ${event.data.name} tool${target}]`,
+              parts: event.data.parts,
+            },
+          });
+        }
         break;
       default:
         break;

@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { JsonSchema } from "../llm/types.js";
+import type { ChatContentPart, JsonSchema } from "../llm/types.js";
 import type { FileChangeRecord, TodoItem } from "../core/events.js";
 import type { Session } from "../core/session.js";
 import type { HarnessConfig } from "../core/config.js";
@@ -22,6 +22,8 @@ export interface ToolExecutionResult {
   meta?: Record<string, unknown>;
   files?: FileChangeRecord[];
   todos?: TodoItem[];
+  /** Multimodal parts (images) delivered to the model alongside the text output. */
+  parts?: ChatContentPart[];
 }
 
 export interface ToolDefinition<Input = unknown> {

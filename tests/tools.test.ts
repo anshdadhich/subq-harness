@@ -80,6 +80,24 @@ test("multi_edit is atomic: a failing edit writes nothing", async () => {
   }
 });
 
+test("read returns images as image parts", async () => {
+  const { dir, ctx, cleanup } = setup();
+  try {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    writeFileSync(path.join(dir, "shot.png"), png);
+    const result = await readTool.execute({ path: "shot.png" }, ctx);
+    assert.equal(result.isError, undefined);
+    const part = result.parts?.[0];
+    assert.equal(part?.type, "image_url");
+    if (part?.type === "image_url") {
+      assert.equal(part.image_url.url, `data:image/png;base64,${png.toString("base64")}`);
+    }
+    assert.ok(result.output.includes("shot.png"));
+  } finally {
+    cleanup();
+  }
+});
+
 test("editing a file that changed on disk after read is refused", async () => {
   const { dir, ctx, cleanup } = setup();
   try {
