@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
 import { QuestionCard } from "./QuestionCard";
 import { AgentAvatar, AgentTurn, Markdown, ReasoningBlock, UserMessage } from "./Message";
 import { SubagentWindow, type SubagentWindowEntry } from "./SubagentWindow";
+import type { SubagentAccess } from "./StepList";
 import { Dots, describeToolCounts, toolActivity } from "./ToolCard";
 import { isResizing } from "../../lib/useResizable";
 import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
 const NEAR_BOTTOM_PX = 56;
+const HISTORY_WINDOW = 60;
 const SCROLL_MEMORY_PREFIX = "subq:scroll:";
 const SCROLL_SAVE_MS = 200;
 
@@ -50,16 +51,21 @@ export function ChatView({ view, actions }: ViewProps) {
   const [atBottom, setAtBottom] = useState(true);
   const [inspecting, setInspecting] = useState<SubagentWindowEntry[]>([]);
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
-  const listAnchorRef = useRef<HTMLDivElement | null>(null);
-  const segmentsRef = useRef<ChatSegment[]>([]);
-  const scrollbarDragRef = useRef(false);
-  const [listMargin, setListMargin] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_WINDOW);
+  const prependHeightRef = useRef<number | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
   const projectionSeq = view.projection?.lastSeq;
   // The projection mutates its message array in place, so the sequence number
   // is the invalidation signal; streaming token updates keep both stable.
   const segments = useMemo(() => toSegments(messages), [messages, projectionSeq]);
+  // Very long sessions keep only the recent history mounted; earlier messages
+  // are rendered on demand. This bounds DOM size and render cost per update.
+  const hiddenSegments = Math.max(0, segments.length - visibleCount);
+  const windowedSegments = useMemo(
+    () => (hiddenSegments > 0 ? segments.slice(hiddenSegments) : segments),
+    [segments, hiddenSegments],
+  );
   const subagentAccess = useMemo(() => {
     const ids = new Map<string, string>();
     const statuses = new Map<string, string>();
@@ -81,39 +87,6 @@ export function ChatView({ view, actions }: ViewProps) {
       },
     };
   }, [view.projection?.subagents]);
-
-  // Only the segments near the viewport are mounted, so very long sessions
-  // stay cheap no matter how much history they hold.
-  segmentsRef.current = segments;
-  const getSegmentKey = useCallback((index: number) => {
-    const segment = segmentsRef.current[index];
-    return segment?.user?.id ?? segment?.assistants[0]?.id ?? index;
-  }, []);
-  const virtualizer = useVirtualizer({
-    count: segments.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 180,
-    getItemKey: getSegmentKey,
-    overscan: 10,
-    scrollMargin: listMargin,
-  });
-
-  // The list does not start at the top of the scroller (error banner, empty
-  // state), so its offset is the virtualizer's scroll margin.
-  useLayoutEffect(() => {
-    const anchor = listAnchorRef.current;
-    if (!anchor) return;
-    setListMargin(anchor.offsetTop);
-  }, [view.error, messages.length, view.activeSessionId]);
-
-  // While the scrollbar thumb is being dragged, the pointer owns the scroll
-  // position: correcting it on measurement makes the thumb slip off the cursor.
-  useLayoutEffect(() => {
-    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
-      if (scrollbarDragRef.current) return false;
-      return item.start < (instance.scrollOffset ?? 0);
-    };
-  }, [virtualizer]);
   const lastMessage = messages[messages.length - 1];
   const approvals = view.projection?.approvals ?? [];
   const questions = view.projection?.questions ?? [];
@@ -193,6 +166,13 @@ export function ChatView({ view, actions }: ViewProps) {
     };
   }, []);
 
+  const showEarlier = (): void => {
+    const element = scrollRef.current;
+    if (!element || prependHeightRef.current !== undefined || hiddenSegments <= 0) return;
+    prependHeightRef.current = element.scrollHeight;
+    setVisibleCount((count) => count + HISTORY_WINDOW);
+  };
+
   const onScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
@@ -217,6 +197,7 @@ export function ChatView({ view, actions }: ViewProps) {
     }
     lastScrollTopRef.current = top;
     setAtBottom(distance < NEAR_BOTTOM_PX);
+    if (top < 240) showEarlier();
   };
 
   const scrollToBottom = useCallback((): void => {
@@ -252,6 +233,23 @@ export function ChatView({ view, actions }: ViewProps) {
     setAtBottom(false);
   }, []);
 
+  // Keep the viewport on the same message when older history is prepended.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const before = prependHeightRef.current;
+    if (before === undefined || !element) return;
+    prependHeightRef.current = undefined;
+    const delta = element.scrollHeight - before;
+    if (delta > 0) {
+      element.scrollTop += delta;
+      lastScrollTopRef.current = element.scrollTop;
+    }
+  });
+
+  useEffect(() => {
+    setVisibleCount(HISTORY_WINDOW);
+  }, [view.activeSessionId]);
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -278,27 +276,18 @@ export function ChatView({ view, actions }: ViewProps) {
       const rect = element.getBoundingClientRect();
       const onScrollbar =
         event.clientX - rect.left >= element.clientWidth || event.clientY - rect.top >= element.clientHeight;
-      if (!onScrollbar) return;
-      scrollbarDragRef.current = true;
-      releaseStick();
-    };
-    const onPointerUp = (): void => {
-      scrollbarDragRef.current = false;
+      if (onScrollbar) releaseStick();
     };
     element.addEventListener("wheel", onWheel, { passive: true });
     element.addEventListener("touchstart", onTouchStart, { passive: true });
     element.addEventListener("touchmove", onTouchMove, { passive: true });
     element.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchstart", onTouchStart);
       element.removeEventListener("touchmove", onTouchMove);
       element.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [releaseStick]);
@@ -438,32 +427,16 @@ export function ChatView({ view, actions }: ViewProps) {
             {empty && (view.loading || sessionPending) && <LoadingState />}
             {empty && !view.loading && !sessionPending && <EmptyState />}
 
-            <div ref={listAnchorRef} />
-            {segments.length > 0 && (
-              <div className="chat__virtual" style={{ height: virtualizer.getTotalSize() }}>
-                {virtualizer.getVirtualItems().map((row) => {
-                  const segment = segments[row.index];
-                  if (!segment) return null;
-                  return (
-                    <div
-                      key={row.key}
-                      data-index={row.index}
-                      ref={virtualizer.measureElement}
-                      className="chat__virtual-item"
-                      style={{ transform: `translateY(${row.start - listMargin}px)` }}
-                    >
-                      {segment.user && <UserMessage message={segment.user} />}
-                      {segment.assistants.length > 0 && (
-                        <AgentTurn
-                          messages={segment.assistants}
-                          working={running && row.index === segments.length - 1}
-                          subagents={subagentAccess}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+            {hiddenSegments > 0 && (
+              <div className="chat__earlier">
+                <button type="button" className="btn btn--ghost btn--sm" onClick={showEarlier}>
+                  Show {Math.min(HISTORY_WINDOW, hiddenSegments)} earlier messages
+                </button>
               </div>
+            )}
+
+            {windowedSegments.length > 0 && (
+              <CommittedSegments segments={windowedSegments} subagents={subagentAccess} running={running} />
             )}
 
             {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (
@@ -563,6 +536,35 @@ interface ChatSegment {
   user?: UiMessage;
   assistants: UiMessage[];
 }
+
+// Committed history is memoized as one unit: streaming token updates change
+// none of its props, so it does the whole list at most once per real event.
+const CommittedSegments = memo(function CommittedSegments({
+  segments,
+  subagents,
+  running,
+}: {
+  segments: ChatSegment[];
+  subagents: SubagentAccess;
+  running: boolean;
+}) {
+  return (
+    <>
+      {segments.map((segment, index) => (
+        <Fragment key={segment.user?.id ?? segment.assistants[0]?.id ?? index}>
+          {segment.user && <UserMessage message={segment.user} />}
+          {segment.assistants.length > 0 && (
+            <AgentTurn
+              messages={segment.assistants}
+              working={running && index === segments.length - 1}
+              subagents={subagents}
+            />
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+});
 
 function toSegments(messages: UiMessage[]): ChatSegment[] {
   const segments: ChatSegment[] = [];
