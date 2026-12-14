@@ -104,7 +104,7 @@ export class AgentLoop {
     let overflowRetries = 0;
 
     session.append("turn/start", { turnId });
-    if (prompt.trim()) {
+    if (prompt.trim() || (options.attachments && options.attachments.length > 0)) {
       session.append("user/message", {
         text: prompt,
         ...(options.attachments && options.attachments.length > 0 ? { attachments: options.attachments } : {}),

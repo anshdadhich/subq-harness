@@ -61,6 +61,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       `- Shell: ${process.platform === "win32" ? "PowerShell or cmd.exe" : "sh"}`,
       `- Date: ${date}`,
       `- Model: ${input.model}`,
+      `- Input: text and images. Images (PNG, JPEG, WebP) arrive as composer attachments or as read tool output, and you can see them.`,
       `- Mode: ${input.mode === "plan" ? "plan (read-only until the plan is approved)" : input.mode === "research" ? "research (gather multiple sources, cite them)" : "build"}`,
       `- Permissions: ${input.permission} · autonomy ${input.autonomy} (${AUTONOMY_LABELS[Math.min(4, Math.max(0, input.autonomy))] ?? "Run tests"})`,
       ...(input.config.apiKey.length === 0
