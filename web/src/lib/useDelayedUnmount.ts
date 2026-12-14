@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
  * Keeps content mounted for `duration` ms after `open` turns false so an exit
  * animation can run. Returns whether the content should be rendered.
  */
-export function useDelayedUnmount(open: boolean, duration = 200): boolean {
+export function useDelayedUnmount(open: boolean, duration = 250): boolean {
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
     if (open) {

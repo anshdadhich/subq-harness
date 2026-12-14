@@ -170,7 +170,7 @@ export function Spinner({ className }: { className?: string }) {
 
 export function ToolCard({ call }: { call: UiToolCall }) {
   const [open, setOpen] = useState(call.status === "error");
-  const drawer = useDelayedUnmount(open, 220);
+  const drawer = useDelayedUnmount(open);
   const target = toolTarget(call);
   const additions = metaNumber(call.meta, "additions", "added", "linesAdded");
   const deletions = metaNumber(call.meta, "deletions", "removed", "linesRemoved");

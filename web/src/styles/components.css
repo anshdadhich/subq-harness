@@ -1708,8 +1708,6 @@ kbd .icon {
 .message {
   display: flex;
   margin-bottom: 22px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 160px;
 }
 
 .message--user {
