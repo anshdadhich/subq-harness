@@ -60,6 +60,7 @@
     ]
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.15.0",
     "electron-updater": "^6.8.11",
     "unpdf": "^3.0.0",
     "zod": "^3.25.76"
