@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { FileSummary, StepSummary, TraceEntry } from "@harness/core/projection";
@@ -109,7 +109,7 @@ function buildCalls(step: StepSummary, span: StepSpan, entries: TimelineEntry[])
   });
 }
 
-export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
+function Timeline({ view, actions, onOpenFile }: TimelineProps) {
   const projection = view.projection;
   const allTraces = projection?.traces ?? [];
   const allSteps = projection?.steps ?? [];
@@ -550,3 +550,12 @@ export default function Timeline({ view, actions, onOpenFile }: TimelineProps) {
     </section>
   );
 }
+
+// The projection mutates in place, so compare its sequence number instead of
+// object identity: token updates never change the timeline's data.
+export default memo(Timeline, (prev, next) => {
+  return (
+    prev.view.activeSessionId === next.view.activeSessionId &&
+    prev.view.projection?.lastSeq === next.view.projection?.lastSeq
+  );
+});

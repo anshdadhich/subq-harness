@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContextSnapshotView, FileSummary } from "@harness/core/projection";
 import type { FileView, ViewProps } from "../../lib/contracts";
 import { DiffBlock } from "../DiffBlock";
@@ -88,16 +88,22 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
   const subagents = projection?.subagents ?? [];
   const jobs = projection?.jobs ?? [];
   const steps = projection?.steps ?? [];
-  const runningSubagents = new Set(
-    subagents.filter((entry) => entry.status === "running" && entry.description).map((entry) => entry.description),
-  );
-  const tasks = runTasks(projection).map((task) => {
-    if (task.status !== "completed" || runningSubagents.size === 0) return task;
-    for (const description of runningSubagents) {
-      if (task.content.includes(description)) return { ...task, status: "in_progress" as const };
-    }
-    return task;
-  });
+  const projectionSeq = projection?.lastSeq;
+  const tasks = useMemo(() => {
+    const runningSubagents = new Set(
+      (projection?.subagents ?? [])
+        .filter((entry) => entry.status === "running" && entry.description)
+        .map((entry) => entry.description),
+    );
+    return runTasks(projection).map((task) => {
+      if (task.status !== "completed" || runningSubagents.size === 0) return task;
+      for (const description of runningSubagents) {
+        if (task.content.includes(description)) return { ...task, status: "in_progress" as const };
+      }
+      return task;
+    });
+    // The projection is mutated in place, so the sequence number is the signal.
+  }, [projection, projectionSeq]);
   const runningTasks = tasks.filter((task) => task.status === "in_progress").length;
   const hasTodos = (projection?.todos.length ?? 0) > 0;
   const stepIds = new Set(steps.map((step) => step.id));
@@ -245,9 +251,13 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
     actions.toast("Transcript downloaded");
   };
 
-  const totals = files.reduce(
-    (acc, entry) => ({ additions: acc.additions + entry.additions, deletions: acc.deletions + entry.deletions }),
-    { additions: 0, deletions: 0 },
+  const totals = useMemo(
+    () =>
+      files.reduce(
+        (acc, entry) => ({ additions: acc.additions + entry.additions, deletions: acc.deletions + entry.deletions }),
+        { additions: 0, deletions: 0 },
+      ),
+    [files],
   );
 
   return (
