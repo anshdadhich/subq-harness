@@ -215,6 +215,7 @@ export class ProjectionAccumulator {
       case "turn/start":
         openTurn = true;
         projection.turnCount++;
+        projection.error = undefined;
         break;
       case "turn/end":
         openTurn = false;

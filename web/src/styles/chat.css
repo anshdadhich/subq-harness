@@ -1564,13 +1564,8 @@
   overflow-wrap: anywhere;
 }
 
-.chat__streaming .message__avatar {
-  width: 28px;
-  height: 28px;
-}
-
-.chat__streaming .message__avatar .brand-hero,
-.chat__streaming .message__avatar .brand-logo {
+.message__avatar .brand-hero,
+.message__avatar .brand-logo {
   width: 18px;
   height: 18px;
 }
@@ -1628,11 +1623,6 @@
 .chat__banner .b-acts {
   display: flex;
   gap: 6px;
-}
-
-.message--agent.chat__streaming {
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: 8px;
 }
 
 .approval__error {

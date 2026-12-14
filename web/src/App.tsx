@@ -113,7 +113,6 @@ export default function App() {
   const pendingCount = view.projection?.approvals.length ?? 0;
   const taskCount = view.projection?.todos.length ?? 0;
   const fileCount = view.projection?.files.length ?? 0;
-  const status = view.projection?.status ?? "idle";
 
   const segRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -278,12 +277,6 @@ export default function App() {
               {!sidebarOpen ? (
                 <div className="sheet__title">
                   <span className="sheet__title-text truncate">{sessionTitle}</span>
-                  {status !== "idle" ? (
-                    <span className={`status-pill status-pill--${status}`}>
-                      <i aria-hidden="true" />
-                      {status}
-                    </span>
-                  ) : null}
                 </div>
               ) : null}
             </div>
