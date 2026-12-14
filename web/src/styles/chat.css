@@ -1273,10 +1273,6 @@
     padding: 14px 14px 10px;
   }
 
-  .message--agent.chat__streaming.is-continuation {
-    padding-left: 29px;
-  }
-
   .chat__suggestions {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1568,9 +1564,15 @@
   overflow-wrap: anywhere;
 }
 
-.chat__working .message__avatar {
-  width: 24px;
-  height: 24px;
+.chat__streaming .message__avatar {
+  width: 28px;
+  height: 28px;
+}
+
+.chat__streaming .message__avatar .brand-hero,
+.chat__streaming .message__avatar .brand-logo {
+  width: 18px;
+  height: 18px;
 }
 
 .chat__tail {
@@ -1628,9 +1630,9 @@
   gap: 6px;
 }
 
-.message--agent.chat__streaming.is-continuation {
-  grid-template-columns: minmax(0, 1fr);
-  padding-left: 36px;
+.message--agent.chat__streaming {
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 8px;
 }
 
 .approval__error {

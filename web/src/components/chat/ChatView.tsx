@@ -38,6 +38,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const stickRef = useRef(true);
   const releasedRef = useRef(false);
   const lastScrollTopRef = useRef(0);
+  const lastMessageIdRef = useRef<string | undefined>(undefined);
   const programmaticRef = useRef(false);
   const scrollMemoryRef = useRef<Map<string, number>>(new Map());
   const restoreRef = useRef<number | undefined>(undefined);
@@ -188,6 +189,22 @@ export function ChatView({ view, actions }: ViewProps) {
     });
   }, []);
 
+  // Off-screen messages are skipped (content-visibility: auto) with estimated
+  // heights, so scrollHeight can be short right after a jump. Re-pin once the
+  // revealed content has laid out.
+  const settleToBottom = useCallback((element: HTMLDivElement): void => {
+    const pin = (): void => {
+      if (scrollRef.current !== element || !stickRef.current) return;
+      element.scrollTop = element.scrollHeight;
+      lastScrollTopRef.current = element.scrollTop;
+    };
+    pin();
+    requestAnimationFrame(() => {
+      pin();
+      requestAnimationFrame(pin);
+    });
+  }, []);
+
   const releaseStick = useCallback((): void => {
     releasedRef.current = true;
     stickRef.current = false;
@@ -199,7 +216,7 @@ export function ChatView({ view, actions }: ViewProps) {
     if (!element) return;
     const onWheel = (event: WheelEvent): void => {
       if (event.deltaY >= 0) return;
-      if (jumpFrameRef.current !== undefined && performance.now() - jumpStartedAtRef.current < 160) return;
+      if (jumpFrameRef.current !== undefined) return;
       if (element.scrollTop > 0) releaseStick();
     };
     let lastTouchY: number | undefined;
@@ -239,6 +256,7 @@ export function ChatView({ view, actions }: ViewProps) {
   useLayoutEffect(() => {
     const sessionId = view.activeSessionId;
     if (!sessionId) return;
+    lastMessageIdRef.current = lastMessage?.id;
     const saved = scrollMemoryRef.current.get(sessionId) ?? readScrollMemory(sessionId);
     if (saved === undefined) {
       restoreRef.current = undefined;
@@ -266,13 +284,15 @@ export function ChatView({ view, actions }: ViewProps) {
       const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
       stickRef.current = nearBottom;
       lastScrollTopRef.current = element.scrollTop;
+      lastMessageIdRef.current = lastMessage?.id;
       setAtBottom(nearBottom);
       return;
     }
-    if (lastMessage?.role === "user") {
+    if (lastMessage?.role === "user" && lastMessage.id !== lastMessageIdRef.current) {
       stickRef.current = true;
       releasedRef.current = false;
     }
+    lastMessageIdRef.current = lastMessage?.id;
     if (!stickRef.current) return;
     if (jumpFrameRef.current !== undefined) return;
     scrollToBottom();
@@ -346,7 +366,7 @@ export function ChatView({ view, actions }: ViewProps) {
         jumpFrameRef.current = requestAnimationFrame(frame);
       } else {
         jumpFrameRef.current = undefined;
-        element.scrollTop = element.scrollHeight;
+        settleToBottom(element);
         programmaticRef.current = false;
         setAtBottom(true);
       }
@@ -381,12 +401,12 @@ export function ChatView({ view, actions }: ViewProps) {
             })}
 
             {(streamingActive || running) && (renderedStreamingText || streamingReasoning || !runningLabel) && (
-              <div className="message message--agent chat__streaming is-continuation" aria-live="polite">
+              <div className="message message--agent chat__streaming" aria-live="polite">
+                <AgentAvatar working />
                 <div className="message__body">
                   {streamingReasoning && <ReasoningBlock text={streamingReasoning} live />}
                   {renderedStreamingText ? <Markdown text={renderedStreamingText} /> : null}
                   <div className="chat__working">
-                    <AgentAvatar working />
                     {dockLabel ? <span>{dockLabel}</span> : null}
                     <Dots />
                   </div>
