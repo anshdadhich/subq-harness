@@ -93,7 +93,7 @@ export function ChatView({ view, actions }: ViewProps) {
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 180,
     getItemKey: getSegmentKey,
-    overscan: 6,
+    overscan: 10,
     scrollMargin: listMargin,
   });
 
