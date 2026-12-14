@@ -390,13 +390,6 @@ export function ChatView({ view, actions }: ViewProps) {
         programmaticRef.current = false;
         return;
       }
-      if (!stickRef.current) {
-        jumpFrameRef.current = undefined;
-        programmaticRef.current = false;
-        const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
-        setAtBottom(nearBottom);
-        return;
-      }
       const target = element.scrollHeight - element.clientHeight;
       const progress = Math.min(1, (now - startedAt) / 260);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -405,6 +398,7 @@ export function ChatView({ view, actions }: ViewProps) {
         jumpFrameRef.current = requestAnimationFrame(frame);
       } else {
         jumpFrameRef.current = undefined;
+        stickRef.current = true;
         settleToBottom(element);
         programmaticRef.current = false;
         setAtBottom(true);
