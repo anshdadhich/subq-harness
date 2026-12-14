@@ -106,7 +106,7 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
   const [loaded, setLoaded] = useState<Record<string, LoadedFile>>({});
   const [transcriptMenu, setTranscriptMenu] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
-  const [changesOpen, setChangesOpen] = useState(true);
+  const [changesOpen, setChangesOpen] = useState(false);
 
   useEffect(() => {
     if (!transcriptMenu) return;
