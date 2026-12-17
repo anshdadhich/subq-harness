@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ViewProps } from "../../lib/contracts";
 import type { FileView } from "../../lib/contracts";
+import { appendComposer } from "../chat/Composer";
 import "../../styles/views.css";
 
 interface DiffRow {
@@ -69,7 +70,43 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [nonce, setNonce] = useState(0);
+  const [selection, setSelection] = useState<{ start: number; end: number }>();
+  const [viewed, setViewed] = useState<Set<string>>(new Set());
+  const viewedKey = `subq:viewed:${view.activeSessionId ?? "workspace"}`;
   const baseId = useId();
+
+  useEffect(() => {
+    try {
+      const raw: unknown = JSON.parse(window.localStorage.getItem(viewedKey) ?? "[]");
+      setViewed(new Set(Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : []));
+    } catch {
+      setViewed(new Set());
+    }
+  }, [viewedKey]);
+
+  function toggleViewed(target: string) {
+    setViewed((prev) => {
+      const next = new Set(prev);
+      if (next.has(target)) next.delete(target);
+      else next.add(target);
+      try {
+        window.localStorage.setItem(viewedKey, JSON.stringify([...next]));
+      } catch {
+        // Persisting which files were reviewed is a convenience only.
+      }
+      return next;
+    });
+  }
+
+  function markAllViewed() {
+    const next = new Set(files.map((entry) => entry.path));
+    setViewed(next);
+    try {
+      window.localStorage.setItem(viewedKey, JSON.stringify([...next]));
+    } catch {
+      // Persisting which files were reviewed is a convenience only.
+    }
+  }
 
   const activePath = selected && files.some((entry) => entry.path === selected) ? selected : files[0]?.path;
   const activeIndex = files.findIndex((entry) => entry.path === activePath);
@@ -151,6 +188,62 @@ export function ArtifactsView({ view, actions }: ViewProps) {
 
   const diffRows = file?.diff ? parseDiff(file.diff) : [];
 
+  useEffect(() => {
+    setSelection(undefined);
+  }, [activePath]);
+
+  const selectedRange = selection
+    ? { start: Math.min(selection.start, selection.end), end: Math.max(selection.start, selection.end) }
+    : undefined;
+
+  function onRowClick(index: number, shiftKey: boolean, row: DiffRow) {
+    if (row.kind === "meta" || row.kind === "hunk") return;
+    setSelection((prev) => (!prev || !shiftKey ? { start: index, end: index } : { start: prev.start, end: index }));
+  }
+
+  function quotedSelection(): string | undefined {
+    if (!selectedRange || !activePath) return undefined;
+    const rows = diffRows
+      .slice(selectedRange.start, selectedRange.end + 1)
+      .filter((row) => row.kind === "add" || row.kind === "del" || row.kind === "ctx");
+    if (rows.length === 0) return undefined;
+    const numbers = rows.flatMap((row) =>
+      [row.oldNo, row.newNo].filter((value): value is number => typeof value === "number"),
+    );
+    const first = numbers.length > 0 ? Math.min(...numbers) : undefined;
+    const last = numbers.length > 0 ? Math.max(...numbers) : undefined;
+    const range = first === undefined ? "" : last === undefined || last === first ? `:${first}` : `:${first}-${last}`;
+    const body = rows
+      .map((row) => `${row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}${row.text}`)
+      .join("\n");
+    return `${activePath}${range}\n\`\`\`diff\n${body}\n\`\`\``;
+  }
+
+  function quoteSelection() {
+    const text = quotedSelection();
+    if (!text) return;
+    appendComposer(text);
+    actions.toast("Added the selection to the prompt");
+    setSelection(undefined);
+  }
+
+  async function copySelection() {
+    const text = quotedSelection();
+    if (!text) return;
+    if (!navigator.clipboard) {
+      actions.toast("Clipboard is not available in this browser context");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      actions.toast("Copied the selection");
+    } catch {
+      actions.toast("Could not copy to the clipboard");
+    }
+  }
+
+  const viewedCount = files.filter((entry) => viewed.has(entry.path)).length;
+
   return (
     <div className="view">
       <header className="view__head">
@@ -159,13 +252,20 @@ export function ArtifactsView({ view, actions }: ViewProps) {
           <p className="view__sub">
             {files.length === 0
               ? "No files changed yet."
-              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions}`}
+              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed`}
           </p>
         </div>
-        <button className="btn btn--sm" type="button" onClick={copyPatch} disabled={!file || loading}>
-          <CopyIcon />
-          Copy patch
-        </button>
+        <div className="row">
+          {files.length > 0 ? (
+            <button className="btn btn--sm btn--ghost" type="button" onClick={markAllViewed} disabled={viewedCount === files.length}>
+              Mark all viewed
+            </button>
+          ) : null}
+          <button className="btn btn--sm" type="button" onClick={copyPatch} disabled={!file || loading}>
+            <CopyIcon />
+            Copy patch
+          </button>
+        </div>
       </header>
 
       {files.length === 0 ? (
@@ -193,7 +293,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
                   aria-selected={active}
                   aria-controls={`${baseId}-panel`}
                   tabIndex={active ? 0 : -1}
-                  className={`artifact-tab ${active ? "is-active" : ""}`}
+                  className={`artifact-tab ${active ? "is-active" : ""} ${viewed.has(entry.path) ? "is-viewed" : ""}`}
                   onClick={() => setSelected(entry.path)}
                   onKeyDown={(event) => onTabKeyDown(event, index)}
                   title={entry.path}
@@ -245,23 +345,68 @@ export function ArtifactsView({ view, actions }: ViewProps) {
                           +{current.additions} −{current.deletions}
                         </span>
                       ) : null}
+                      <button
+                        type="button"
+                        className={`btn btn--sm btn--ghost ${viewed.has(file.path) ? "is-active" : ""}`}
+                        aria-pressed={viewed.has(file.path)}
+                        onClick={() => toggleViewed(file.path)}
+                      >
+                        {viewed.has(file.path) ? "✓ Viewed" : "Mark viewed"}
+                      </button>
                     </span>
                   </div>
                   <div className="diff__code">
-                    {diffRows.map((row, index) => (
-                      <div
-                        key={index}
-                        className={`diff__line diff__line--dual ${row.kind === "meta" ? "is-meta" : `is-${row.kind}`}`}
-                      >
-                        <span className="diff__ln">{row.oldNo ?? ""}</span>
-                        <span className="diff__ln">{row.newNo ?? ""}</span>
-                        <span className="diff__sign">
-                          {row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "ctx" ? " " : ""}
-                        </span>
-                        <span className="diff__text">{row.text || " "}</span>
-                      </div>
-                    ))}
+                    {diffRows.map((row, index) => {
+                      const selectable = row.kind === "add" || row.kind === "del" || row.kind === "ctx";
+                      const selected =
+                        selectedRange !== undefined && index >= selectedRange.start && index <= selectedRange.end;
+                      return (
+                        <div
+                          key={index}
+                          className={`diff__line diff__line--dual ${row.kind === "meta" ? "is-meta" : `is-${row.kind}`}${selected ? " is-selected" : ""}`}
+                          onClick={selectable ? (event) => onRowClick(index, event.shiftKey, row) : undefined}
+                          role={selectable ? "button" : undefined}
+                          tabIndex={selectable ? 0 : undefined}
+                          onKeyDown={
+                            selectable
+                              ? (event) => {
+                                  if (event.key !== "Enter" && event.key !== " ") return;
+                                  event.preventDefault();
+                                  onRowClick(index, event.shiftKey, row);
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="diff__ln">{row.oldNo ?? ""}</span>
+                          <span className="diff__ln">{row.newNo ?? ""}</span>
+                          <span className="diff__sign">
+                            {row.kind === "add" ? "+" : row.kind === "del" ? "−" : row.kind === "ctx" ? " " : ""}
+                          </span>
+                          <span className="diff__text">{row.text || " "}</span>
+                        </div>
+                      );
+                    })}
                   </div>
+                  {selectedRange ? (
+                    <div className="artifact-selection" role="status">
+                      <span className="artifact-selection__label mono">{quotedSelection()?.split("\n")[0] ?? "selection"}</span>
+                      <span className="grow" />
+                      <button type="button" className="btn btn--sm" onClick={quoteSelection}>
+                        Add to prompt
+                      </button>
+                      <button type="button" className="btn btn--sm btn--ghost" onClick={() => void copySelection()}>
+                        Copy
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--ghost"
+                        aria-label="Clear selection"
+                        onClick={() => setSelection(undefined)}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className="code artifact-raw">

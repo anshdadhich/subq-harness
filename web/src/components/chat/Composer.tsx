@@ -43,6 +43,14 @@ export function prefillComposer(text: string): void {
   window.dispatchEvent(new CustomEvent(COMPOSER_PREFILL_EVENT, { detail: text }));
 }
 
+export function appendComposer(text: string): void {
+  window.dispatchEvent(new CustomEvent(COMPOSER_PREFILL_EVENT, { detail: { text, append: true } }));
+}
+
+function isPrefillAppend(detail: unknown): detail is { text: string; append?: boolean } {
+  return detail !== null && typeof detail === "object" && typeof (detail as { text?: unknown }).text === "string";
+}
+
 interface MemoryGroup {
   source: string;
   entries: MemoryEntry[];
@@ -213,10 +221,20 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
 
   useEffect(() => {
     const onPrefill = (event: Event) => {
-      const text = (event as CustomEvent<unknown>).detail;
-      if (typeof text !== "string") return;
-      if (onDraftChange) onDraftChange(text);
-      else setInternalDraft(text);
+      const detail = (event as CustomEvent<unknown>).detail;
+      const text = typeof detail === "string" ? detail : isPrefillAppend(detail) ? detail.text : undefined;
+      if (text === undefined) return;
+      const append = isPrefillAppend(detail) && detail.append === true;
+      if (append) {
+        const current = textareaRef.current?.value ?? "";
+        const next = current.trim() ? `${current.trimEnd()}\n\n${text}` : text;
+        if (onDraftChange) onDraftChange(next);
+        else setInternalDraft(next);
+      } else if (onDraftChange) {
+        onDraftChange(text);
+      } else {
+        setInternalDraft(text);
+      }
       textareaRef.current?.focus();
     };
     window.addEventListener(COMPOSER_PREFILL_EVENT, onPrefill);

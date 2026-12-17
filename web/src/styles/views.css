@@ -784,3 +784,35 @@
   min-height: 46vh;
   align-content: center;
 }
+
+.artifact-tab.is-viewed .artifact-tab__path {
+  opacity: 0.55;
+}
+
+.diff__line[role="button"] {
+  cursor: pointer;
+}
+
+.diff__line.is-selected {
+  background: var(--selection);
+}
+
+.artifact-selection {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--line);
+}
+
+.artifact-selection__label {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50%;
+}
