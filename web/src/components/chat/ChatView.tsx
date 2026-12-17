@@ -353,12 +353,17 @@ export function ChatView({ view, actions }: ViewProps) {
     const content = element?.firstElementChild;
     if (!element || !content) return;
     let lastWidth = element.clientWidth;
+    let suppressUntil = 0;
     const observer = new ResizeObserver(() => {
       const width = element.clientWidth;
       if (width !== lastWidth) {
         lastWidth = width;
+        // A panel is opening or closing: text rewraps every frame, so pinning
+        // the scroll position now would fight the transition.
+        suppressUntil = performance.now() + 200;
         return;
       }
+      if (performance.now() < suppressUntil) return;
       if (!stickRef.current) return;
       programmaticRef.current = true;
       element.scrollTop = element.scrollHeight;

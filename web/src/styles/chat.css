@@ -2067,3 +2067,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* Off-screen messages inside the window are skipped entirely, so a panel
+   width animation only reflows what is actually visible. */
+.chat__scroll .message,
+.chat__scroll .chat-note {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
