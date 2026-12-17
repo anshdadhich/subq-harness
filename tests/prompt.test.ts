@@ -65,3 +65,12 @@ test("a reviewer subagent gets review instructions and a no-approve mandate", ()
   const plain = prompt([tool("read")], { isSubagent: true });
   assert.ok(!plain.includes("## Review task"));
 });
+
+test("lead mode tells the agent to delegate, review reports and keep a digest", () => {
+  const text = prompt([tool("task")], { mode: "lead" });
+  assert.ok(text.includes("## Lead mode"));
+  assert.ok(text.includes("DIGEST.md"));
+  assert.ok(text.includes("Do not poll"));
+  assert.ok(text.includes("lead (supervise subagent workers"));
+  assert.ok(!prompt([tool("task")]).includes("## Lead mode"));
+});

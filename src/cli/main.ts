@@ -146,8 +146,10 @@ function configOverrides(flags: Record<string, string | boolean>): Partial<Harne
   return overrides;
 }
 
-function requestedMode(flags: Record<string, string | boolean>): "build" | "plan" | "research" | undefined {
-  return flags.mode === "plan" || flags.mode === "build" || flags.mode === "research" ? flags.mode : undefined;
+function requestedMode(flags: Record<string, string | boolean>): "build" | "plan" | "research" | "lead" | undefined {
+  return flags.mode === "plan" || flags.mode === "build" || flags.mode === "research" || flags.mode === "lead"
+    ? flags.mode
+    : undefined;
 }
 
 async function runWeb(cwd: string, overrides: Partial<HarnessConfig>, flags: Record<string, string | boolean>): Promise<number> {

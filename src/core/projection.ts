@@ -1,4 +1,4 @@
-import type { Attachment, FileChangeRecord, TodoItem, Usage } from "./events.js";
+import type { AgentMode, Attachment, FileChangeRecord, TodoItem, Usage } from "./events.js";
 import type { SessionEvent } from "./events.js";
 import type { ChatMessage, ToolCall } from "../llm/types.js";
 import { addUsage, emptyUsage } from "../llm/types.js";
@@ -113,7 +113,7 @@ export interface SessionProjection {
   title: string;
   model: string;
   effort?: string;
-  mode: "build" | "plan" | "research";
+  mode: AgentMode;
   permission: "ask" | "auto" | "full";
   autonomy: number;
   cwd: string;

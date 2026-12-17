@@ -1,6 +1,6 @@
 import type { HarnessConfig } from "../core/config.js";
 import type { Session } from "../core/session.js";
-import type { Attachment, SessionEvent } from "../core/events.js";
+import type { AgentMode, Attachment, SessionEvent } from "../core/events.js";
 import type { ChatMessage, LlmProvider, ToolCall, ToolSpec, Usage } from "../llm/types.js";
 import type { LiveFrame } from "../protocol.js";
 import type { ToolServices } from "../core/contracts.js";
@@ -34,7 +34,7 @@ export interface AgentLoopOptions {
 export interface RunOptions {
   signal?: AbortSignal;
   attachments?: Attachment[];
-  mode?: "build" | "plan" | "research";
+  mode?: AgentMode;
 }
 
 export interface RunResult {
@@ -290,7 +290,7 @@ export class AgentLoop {
 
   private async assembleRequest(
     session: Session,
-    state: { mode: "build" | "plan" | "research"; model: string; signal: AbortSignal; prContext?: string },
+    state: { mode: AgentMode; model: string; signal: AbortSignal; prContext?: string },
   ): Promise<{ messages: ChatMessage[]; tools: ToolSpec[]; system: string }> {
     const { config, services, cwd } = this.options;
     let context = deriveModelContext(session.all);
@@ -447,7 +447,7 @@ export class AgentLoop {
     }
   }
 
-  private snapshotTools(mode: "build" | "plan" | "research", config: HarnessConfig): Map<string, ToolDefinition> {
+  private snapshotTools(mode: AgentMode, config: HarnessConfig): Map<string, ToolDefinition> {
     const all = this.options.tools.snapshot();
     const enabled = config.tools.enabled;
     const disabled = new Set(config.tools.disabled ?? []);
@@ -534,7 +534,7 @@ function parseContextLimit(message: string): number | undefined {
   return match?.[1] ? Number(match[1]) : undefined;
 }
 
-function sessionMode(session: Session): "build" | "plan" | "research" {
+function sessionMode(session: Session): AgentMode {
   const event = lastEvent(session, "session/mode");
   if (event) return event.data.mode;
   const created = lastEvent(session, "session/created");

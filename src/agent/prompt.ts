@@ -1,7 +1,7 @@
 import type { HarnessConfig } from "../core/config.js";
 import type { SkillRegistry, MemoryService } from "../core/contracts.js";
 import type { ToolSpec } from "../llm/types.js";
-import { AUTONOMY_LABELS } from "../core/events.js";
+import { AUTONOMY_LABELS, type AgentMode } from "../core/events.js";
 import { escapeXml } from "../shared/text.js";
 import path from "node:path";
 
@@ -9,7 +9,7 @@ export interface PromptInput {
   config: HarnessConfig;
   cwd: string;
   model: string;
-  mode: "build" | "plan" | "research";
+  mode: AgentMode;
   permission: "ask" | "auto" | "full";
   autonomy: number;
   skills: SkillRegistry;
@@ -66,7 +66,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       `- Date: ${date}`,
       `- Model: ${input.model}`,
       `- Input: text and images. Images (PNG, JPEG, WebP) arrive as composer attachments or as read tool output, and you can see them.`,
-      `- Mode: ${input.mode === "plan" ? "plan (read-only until the plan is approved)" : input.mode === "research" ? "research (gather multiple sources, cite them)" : "build"}`,
+      `- Mode: ${modeLabel(input.mode)}`,
       `- Permissions: ${input.permission} · autonomy ${input.autonomy} (${AUTONOMY_LABELS[Math.min(4, Math.max(0, input.autonomy))] ?? "Run tests"})`,
       ...(input.config.apiKey.length === 0
         ? ["- API key: not configured. Tell the user to set SUBQ_API_KEY in .env or in the model menu; do not keep retrying model calls."]
@@ -154,6 +154,21 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   }
 
+  if (input.mode === "lead") {
+    sections.push(
+      [
+        "## Lead mode",
+        "You supervise work instead of doing it yourself.",
+        "- Split the request into independent tracks and start one subagent per track with `task`. Write every brief as if the subagent knows nothing: goal, constraints, files, expected output, how to verify.",
+        "- Do not poll: reports arrive as messages when a subagent finishes. End your turn after starting work.",
+        "- Review every report before relaying it: check the claim against the diff or the files, and send follow-ups with `task_message` when something is missing or wrong.",
+        '- Keep a DIGEST.md in the project root with exactly three sections: "## Needs you", "## What\'s new", "## In progress". Update it after every report; the user reads it to decide what to do.',
+        "- Only surface what needs the user: decisions, blockers, failing checks. Never paste a subagent's report verbatim.",
+        "- Independent subagents may run in parallel (up to 12); never start a second one on files a running one is editing.",
+      ].join("\n"),
+    );
+  }
+
   if (input.isSubagent) {
     sections.push(
       [
@@ -177,6 +192,13 @@ export function buildSystemPrompt(input: PromptInput): string {
   }
 
   return sections.join("\n\n");
+}
+
+function modeLabel(mode: AgentMode): string {
+  if (mode === "plan") return "plan (read-only until the plan is approved)";
+  if (mode === "research") return "research (gather multiple sources, cite them)";
+  if (mode === "lead") return "lead (supervise subagent workers, keep a digest)";
+  return "build";
 }
 
 export function renderAvailableSkills(catalog: string): string {

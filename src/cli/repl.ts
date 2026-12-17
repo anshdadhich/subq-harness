@@ -324,11 +324,11 @@ export async function startRepl(runtime: HarnessRuntime, session: Session, optio
         break;
       }
       case "mode": {
-        if (argument === "build" || argument === "plan" || argument === "research") {
+        if (argument === "build" || argument === "plan" || argument === "research" || argument === "lead") {
           runtime.updateSession(active.id, { mode: argument });
           print(style.gray(`mode → ${argument}`));
         } else {
-          print(style.gray(`mode: ${projection().mode} (use /mode build|plan|research)`));
+          print(style.gray(`mode: ${projection().mode} (use /mode build|plan|research|lead)`));
         }
         break;
       }
