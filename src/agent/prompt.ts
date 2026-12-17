@@ -164,6 +164,18 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   }
 
+  if (input.isSubagent && input.subagentType === "reviewer") {
+    sections.push(
+      [
+        "## Review task",
+        "You review code, you do not change it. Read the diff and the surrounding code before judging anything.",
+        "Report findings most severe first: file:line, severity (blocking / should-fix / nit), what is wrong, and a concrete suggestion. Say explicitly when something is clean.",
+        "Judge correctness first (broken behavior, edge cases, error paths), then security, then whether tests cover the real risk, then style.",
+        "Never post a review, approve, or request changes on a human's behalf unless the parent explicitly asks; when it does, use `gh pr review --comment` with a marker and never approve.",
+      ].join("\n"),
+    );
+  }
+
   return sections.join("\n\n");
 }
 

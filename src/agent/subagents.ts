@@ -108,7 +108,7 @@ export class SubagentManagerImpl implements SubagentManager {
       cwd: request.cwd || cwd,
       isSubagent: true,
       subagentType: type,
-      ...(depth < MAX_DEPTH ? { availableSubagents: ["explore", "worker", "verifier", "general"] } : {}),
+      ...(depth < MAX_DEPTH ? { availableSubagents: ["explore", "worker", "verifier", "reviewer", "general"] } : {}),
       ...(this.deps.onLive ? { onLive: this.deps.onLive } : {}),
     });
 
@@ -230,6 +230,7 @@ export class SubagentManagerImpl implements SubagentManager {
     for (const tool of this.deps.tools.list()) {
       if (tool.name === "task" && depth >= MAX_DEPTH) continue;
       if (type === "explore" && !EXPLORE_TOOLS.has(tool.name)) continue;
+      if (type === "reviewer" && !EXPLORE_TOOLS.has(tool.name)) continue;
       if (type === "verifier" && !VERIFIER_TOOLS.has(tool.name)) continue;
       registry.register(tool);
     }

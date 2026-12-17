@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { SessionStore } from "../src/core/store.js";
 import { editTool, multiEditTool, readTool, writeTool } from "../src/tools/fs.js";
+import { taskTool } from "../src/tools/task.js";
 import type { ToolContext } from "../src/tools/types.js";
 import type { ToolServices } from "../src/core/contracts.js";
 import type { HarnessConfig } from "../src/core/config.js";
@@ -110,4 +111,9 @@ test("editing a file that changed on disk after read is refused", async () => {
   } finally {
     cleanup();
   }
+});
+
+test("the task tool accepts the reviewer subagent type and rejects unknown ones", () => {
+  assert.equal(taskTool.schema.safeParse({ description: "review", prompt: "review the diff", type: "reviewer" }).success, true);
+  assert.equal(taskTool.schema.safeParse({ description: "review", prompt: "review the diff", type: "nope" }).success, false);
 });

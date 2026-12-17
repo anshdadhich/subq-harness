@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { defineTool } from "./types.js";
 
-const taskTypes = ["explore", "worker", "verifier", "general"] as const;
+const taskTypes = ["explore", "worker", "verifier", "reviewer", "general"] as const;
 
 export const taskTool = defineTool({
   name: "task",
   description:
-    "Delegate a bounded task to a subagent that starts with a fresh context. Use it for broad exploration (explore), isolated implementation (worker), or independent verification (verifier). The subagent returns only its final report. Write a self-contained prompt: the child cannot see this conversation.",
+    "Delegate a bounded task to a subagent that starts with a fresh context. Use it for broad exploration (explore), isolated implementation (worker), independent verification (verifier), or an independent code review (reviewer). The subagent returns only its final report. Write a self-contained prompt: the child cannot see this conversation.",
   schema: z.object({
     description: z.string().min(1).max(200).describe("Short task label shown in the UI"),
     prompt: z.string().min(1).describe("Complete, self-contained instructions for the subagent"),

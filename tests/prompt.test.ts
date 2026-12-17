@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSystemPrompt } from "../src/agent/prompt.js";
+import { buildSystemPrompt, type PromptInput } from "../src/agent/prompt.js";
 import type { HarnessConfig } from "../src/core/config.js";
 import type { MemoryService, SkillRegistry } from "../src/core/contracts.js";
 import type { ToolSpec } from "../src/llm/types.js";
 
-function prompt(tools: ToolSpec[]): string {
+function prompt(tools: ToolSpec[], extra: Partial<PromptInput> = {}): string {
   const skills = {
     list: () => [],
     catalog: () => "<available_skills>\n</available_skills>",
@@ -22,6 +22,7 @@ function prompt(tools: ToolSpec[]): string {
     skills,
     memory,
     tools,
+    ...extra,
   });
 }
 
@@ -54,4 +55,13 @@ test("the prompt guards against silent removals and widened conditions", () => {
   assert.ok(text.includes("Never remove code you have not read"));
   assert.ok(text.includes("widen a condition"));
   assert.ok(text.includes("failing check"));
+});
+
+test("a reviewer subagent gets review instructions and a no-approve mandate", () => {
+  const text = prompt([tool("read")], { isSubagent: true, subagentType: "reviewer" });
+  assert.ok(text.includes("## Review task"));
+  assert.ok(text.includes("gh pr review --comment"));
+  assert.ok(text.includes("never approve"));
+  const plain = prompt([tool("read")], { isSubagent: true });
+  assert.ok(!plain.includes("## Review task"));
 });
