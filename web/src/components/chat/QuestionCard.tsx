@@ -15,6 +15,7 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   const pick = (option: string): void => {
+    setCustom("");
     if (question.multiple) {
       setSelected((current) =>
         current.includes(option) ? current.filter((entry) => entry !== option) : [...current, option],
@@ -88,7 +89,11 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
               value={custom}
               placeholder="Or type your own answer"
               disabled={busy || done}
-              onChange={(event) => setCustom(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setCustom(value);
+                if (value.trim()) setSelected([]);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") submit();
               }}
