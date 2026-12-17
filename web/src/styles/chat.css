@@ -2010,6 +2010,7 @@
 }
 
 .question__chevron {
+  transform: rotate(-90deg);
   transition: transform 140ms var(--ease);
 }
 
@@ -2017,9 +2018,24 @@
   transform: rotate(90deg);
 }
 
-.question__preview {
-  margin: 0;
-  padding: 2px 2px 2px 34px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
+.question__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms var(--ease);
+}
+
+.question__body.is-open {
+  grid-template-rows: 1fr;
+}
+
+.question__body-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.question.is-collapsed .question__title b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

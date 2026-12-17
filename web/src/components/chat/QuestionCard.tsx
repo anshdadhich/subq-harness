@@ -37,7 +37,7 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
   };
 
   return (
-    <section className={`question${done ? " is-done" : ""}`} aria-label="Question from the agent">
+    <section className={`question${done ? " is-done" : ""}${collapsed ? " is-collapsed" : ""}`} aria-label="Question from the agent">
       <header className="question__head">
         <span className="question__icon" aria-hidden="true">
           <svg className="icon" viewBox="0 0 16 16">
@@ -62,47 +62,43 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
           </svg>
         </button>
       </header>
-      {collapsed ? (
-        answers.length > 0 ? (
-          <p className="question__preview">{answers.join(" · ")}</p>
-        ) : null
-      ) : (
-        <>
+      <div className={`question__body${collapsed ? "" : " is-open"}`} inert={collapsed} aria-hidden={collapsed}>
+        <div className="question__body-inner">
           <div className="question__options" role="group" aria-label="Answers">
-        {question.options.map((option) => {
-          const active = selected.includes(option);
-          return (
-            <button
-              key={option}
-              type="button"
-              className={`question__option${active ? " is-selected" : ""}`}
-              aria-pressed={active}
+            {question.options.map((option) => {
+              const active = selected.includes(option);
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  className={`question__option${active ? " is-selected" : ""}`}
+                  aria-pressed={active}
+                  disabled={busy || done}
+                  onClick={() => pick(option)}
+                >
+                  <span className={`question__dot${question.multiple ? " is-square" : ""}`} aria-hidden="true" />
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+          <div className="question__custom">
+            <input
+              className="input input--sm input--well"
+              value={custom}
+              placeholder="Or type your own answer"
               disabled={busy || done}
-              onClick={() => pick(option)}
-            >
-              <span className={`question__dot${question.multiple ? " is-square" : ""}`} aria-hidden="true" />
-              {option}
+              onChange={(event) => setCustom(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") submit();
+              }}
+            />
+            <button type="button" className="btn btn--primary btn--sm" disabled={!canSubmit} onClick={submit}>
+              {done ? "Answered" : busy ? "Sending…" : "Send"}
             </button>
-          );
-        })}
+          </div>
+        </div>
       </div>
-      <div className="question__custom">
-        <input
-          className="input input--sm input--well"
-          value={custom}
-          placeholder="Or type your own answer"
-          disabled={busy || done}
-          onChange={(event) => setCustom(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") submit();
-          }}
-        />
-        <button type="button" className="btn btn--primary btn--sm" disabled={!canSubmit} onClick={submit}>
-          {done ? "Answered" : busy ? "Sending…" : "Send"}
-        </button>
-      </div>
-        </>
-      )}
     </section>
   );
 }
