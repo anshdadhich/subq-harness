@@ -57,6 +57,11 @@ test("the prompt guards against silent removals and widened conditions", () => {
   assert.ok(text.includes("failing check"));
 });
 
+test("the prompt says a question is not consent to act", () => {
+  const text = prompt([tool("read")]);
+  assert.ok(text.includes("a question is not consent to act"));
+});
+
 test("a reviewer subagent gets review instructions and a no-approve mandate", () => {
   const text = prompt([tool("read")], { isSubagent: true, subagentType: "reviewer" });
   assert.ok(text.includes("## Review task"));
