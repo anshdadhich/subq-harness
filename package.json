@@ -16,7 +16,7 @@
     "dev:web": "vite --config web/vite.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "node --import tsx --test tests/diff.test.ts tests/git.test.ts tests/permissions.test.ts tests/pr-context.test.ts tests/projection.test.ts tests/prompt.test.ts tests/session.test.ts tests/shell.test.ts tests/skills.test.ts tests/tools.test.ts",
+    "test": "node --import tsx --test tests/autopilot.test.ts tests/diff.test.ts tests/git.test.ts tests/permissions.test.ts tests/pr-context.test.ts tests/projection.test.ts tests/prompt.test.ts tests/session.test.ts tests/shell.test.ts tests/skills.test.ts tests/tools.test.ts",
     "smoke:web": "tsx --tsconfig web/tsconfig.json scripts/render-web-smoke.tsx",
     "site": "npm run build:web && tsx --tsconfig web/tsconfig.json scripts/render-site.tsx",
     "probe:llm": "tsx scripts/probe-llm.ts",

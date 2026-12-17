@@ -1,0 +1,236 @@
+import { buildFixCiPrompt, type PrContext } from "./pr-context.js";
+
+export const AUTOPILOT_MAX_TURNS_PER_HEAD = 3;
+export const AUTOPILOT_MAX_AUTOMATIC_TURNS = 6;
+export const AUTOPILOT_MAX_HANDLED_WAKE_KEYS = 20;
+
+export type AutopilotWakeKind = "conflict" | "ci" | "review";
+
+export type PrReadiness =
+  | { status: "done" }
+  | { status: "closed" }
+  | { status: "review_failed" }
+  | { status: "waiting"; reason: "checks" | "review" | "mergeability" }
+  | { status: "needs_fix"; reason: AutopilotWakeKind };
+
+export interface PrSnapshot {
+  state: "open" | "closed" | "merged";
+  mergeable: boolean | null;
+  checks: { failed: number; pending: number };
+  unresolvedReviewThreads?: number;
+  changesRequested?: boolean;
+  reviewAgent?: "clean" | "blocking" | "pending" | "failed";
+}
+
+export interface AutopilotWakeCandidate {
+  kind: AutopilotWakeKind;
+  key: string;
+  feedbackCursor?: string;
+}
+
+export interface AutopilotState {
+  enabled: boolean;
+  prKey: string;
+  readiness?: PrReadiness;
+  headSha?: string;
+  needsUser?: boolean;
+  pendingWake?: boolean;
+  handledWakeKeys: string[];
+  feedbackCursor: string;
+  turns: number;
+  turnsHeadSha?: string;
+  automaticTurns: number;
+  updatedAt: number;
+}
+
+export type AutopilotDecision =
+  | { action: "none" }
+  | { action: "queue" }
+  | { action: "needs_user" }
+  | { action: "start"; wake: AutopilotWakeCandidate };
+
+export function pullRequestKey(repository: string, number: number): string {
+  return `${repository.toLowerCase()}#${number}`;
+}
+
+export function initialAutopilotState(options: {
+  enabled: boolean;
+  repository: string;
+  pullRequestNumber: number;
+  now: number;
+}): AutopilotState {
+  return {
+    enabled: options.enabled,
+    prKey: pullRequestKey(options.repository, options.pullRequestNumber),
+    handledWakeKeys: [],
+    feedbackCursor: new Date(options.now).toISOString(),
+    turns: 0,
+    automaticTurns: 0,
+    updatedAt: options.now,
+  };
+}
+
+export function pullRequestReadiness(snapshot: PrSnapshot): PrReadiness {
+  if (snapshot.state === "merged") return { status: "done" };
+  if (snapshot.state === "closed") return { status: "closed" };
+  if (snapshot.reviewAgent === "failed") return { status: "review_failed" };
+  if (snapshot.mergeable === false) return { status: "needs_fix", reason: "conflict" };
+  if (snapshot.checks.failed > 0) return { status: "needs_fix", reason: "ci" };
+  if (
+    snapshot.changesRequested === true ||
+    (snapshot.unresolvedReviewThreads ?? 0) > 0 ||
+    snapshot.reviewAgent === "blocking"
+  ) {
+    return { status: "needs_fix", reason: "review" };
+  }
+  if (snapshot.checks.pending > 0) return { status: "waiting", reason: "checks" };
+  if (snapshot.reviewAgent === "pending") return { status: "waiting", reason: "review" };
+  if (snapshot.mergeable === null) return { status: "waiting", reason: "mergeability" };
+  return { status: "done" };
+}
+
+export function autopilotWakeCandidates(options: {
+  readiness: PrReadiness;
+  headSha: string;
+  reviewAgentBlocking?: boolean;
+  newestFeedback?: { id: string; createdAt: string };
+}): AutopilotWakeCandidate[] {
+  const { readiness, headSha, newestFeedback } = options;
+  const candidates: AutopilotWakeCandidate[] = [];
+  if (readiness.status === "needs_fix" && readiness.reason !== "review") {
+    candidates.push({ kind: readiness.reason, key: `${readiness.reason}:${headSha}` });
+  }
+  if (options.reviewAgentBlocking) {
+    candidates.push({ kind: "review", key: `review-agent:${headSha}` });
+  }
+  if (newestFeedback) {
+    candidates.push({
+      kind: "review",
+      key: `review:${newestFeedback.id}`,
+      feedbackCursor: newestFeedback.createdAt,
+    });
+  }
+  return candidates;
+}
+
+export function decideAutopilotWake(
+  state: AutopilotState,
+  observation: {
+    headSha: string;
+    readiness: PrReadiness;
+    candidates: readonly AutopilotWakeCandidate[];
+    runActive: boolean;
+  },
+): AutopilotDecision {
+  if (!state.enabled) return { action: "none" };
+  if (observation.readiness.status === "review_failed") return { action: "needs_user" };
+  if (state.needsUser && state.headSha === observation.headSha) return { action: "none" };
+  if (observation.readiness.status === "done" || observation.readiness.status === "closed") {
+    return { action: "none" };
+  }
+  const wake = observation.candidates.find((candidate) => !state.handledWakeKeys.includes(candidate.key));
+  if (!wake) return { action: "none" };
+  if (observation.runActive) return { action: "queue" };
+  const turnsOnHead = state.turnsHeadSha === observation.headSha ? state.turns : 0;
+  if (turnsOnHead >= AUTOPILOT_MAX_TURNS_PER_HEAD || state.automaticTurns >= AUTOPILOT_MAX_AUTOMATIC_TURNS) {
+    return { action: "needs_user" };
+  }
+  return { action: "start", wake };
+}
+
+export function observedAutopilotState(
+  state: AutopilotState,
+  observation: {
+    headSha: string;
+    readiness: PrReadiness;
+    decision: AutopilotDecision;
+    now: number;
+  },
+): AutopilotState {
+  const { decision, headSha } = observation;
+  const headMoved = state.headSha !== undefined && state.headSha !== headSha;
+  const next: AutopilotState = {
+    ...state,
+    readiness: observation.readiness,
+    headSha,
+    needsUser: decision.action === "needs_user" || (state.needsUser && !headMoved) || undefined,
+    pendingWake: decision.action === "queue" || undefined,
+    updatedAt: observation.now,
+  };
+  if (decision.action !== "start") return next;
+  const turnsOnHead = state.turnsHeadSha === headSha ? state.turns : 0;
+  return {
+    ...next,
+    handledWakeKeys: [...state.handledWakeKeys, decision.wake.key].slice(-AUTOPILOT_MAX_HANDLED_WAKE_KEYS),
+    turns: turnsOnHead + 1,
+    turnsHeadSha: headSha,
+    automaticTurns: state.automaticTurns + 1,
+  };
+}
+
+export function snapshotFromContext(context: PrContext): PrSnapshot {
+  const state = context.state === "merged" ? "merged" : context.state === "closed" ? "closed" : "open";
+  return {
+    state,
+    mergeable: context.mergeConflicts ? false : true,
+    checks: {
+      failed: context.checks.failed,
+      pending: context.checks.pending,
+    },
+  };
+}
+
+export type AutopilotStatusTone = "neutral" | "success" | "warning" | "danger";
+
+const READINESS_LABELS: Record<string, { label: string; tone: AutopilotStatusTone }> = {
+  done: { label: "Done", tone: "success" },
+  closed: { label: "Closed", tone: "neutral" },
+  checks: { label: "CI running", tone: "neutral" },
+  reviewing: { label: "Reviewing", tone: "neutral" },
+  review_failed: { label: "Review failed", tone: "danger" },
+  mergeability: { label: "Checking merge", tone: "neutral" },
+  conflict: { label: "Conflicts", tone: "warning" },
+  ci: { label: "CI failing", tone: "warning" },
+  review: { label: "Review open", tone: "warning" },
+};
+
+export function autopilotStatus(
+  autopilot: Pick<AutopilotState, "enabled" | "needsUser" | "readiness"> | undefined,
+): { label: string; tone: AutopilotStatusTone } | undefined {
+  if (!autopilot) return undefined;
+  if (!autopilot.enabled) return { label: "Autopilot off", tone: "neutral" };
+  const readiness = autopilot.readiness;
+  if (readiness?.status === "review_failed") return READINESS_LABELS.review_failed ?? { label: "Review failed", tone: "danger" };
+  if (autopilot.needsUser) return { label: "Needs you", tone: "danger" };
+  if (!readiness) return { label: "Watching", tone: "neutral" };
+  if (readiness.status === "done" || readiness.status === "closed") {
+    return READINESS_LABELS[readiness.status] ?? { label: readiness.status, tone: "neutral" };
+  }
+  const key = readiness.status === "waiting" && readiness.reason === "review" ? "reviewing" : readiness.reason;
+  return READINESS_LABELS[key] ?? { label: key, tone: "neutral" };
+}
+
+export function buildWakeText(kind: AutopilotWakeKind, context: PrContext): string {
+  const head = context.headSha.slice(0, 7);
+  const footer = "SubQ commits and pushes your changes when this turn ends.";
+  if (kind === "conflict") {
+    return [
+      `Autopilot: PR #${context.number} has merge conflicts with ${context.baseRef} (head ${head}).`,
+      `origin/${context.baseRef} is fetched. Merge it into this branch, resolve the conflicts, and check the project still builds and its tests pass.`,
+      footer,
+    ].join("\n\n");
+  }
+  if (kind === "ci") {
+    const names = context.failures.map((failure) => failure.name);
+    return [
+      `Autopilot: CI failed on PR #${context.number} (head ${head}).`,
+      buildFixCiPrompt(context.number, names),
+      footer,
+    ].join("\n\n");
+  }
+  return [
+    `Autopilot: review feedback on PR #${context.number} (head ${head}).`,
+    `Address each point in the pull request review, or say in your reply why no change is needed.`,
+    footer,
+  ].join("\n\n");
+}

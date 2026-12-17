@@ -1,0 +1,198 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  AUTOPILOT_MAX_AUTOMATIC_TURNS,
+  AUTOPILOT_MAX_HANDLED_WAKE_KEYS,
+  AUTOPILOT_MAX_TURNS_PER_HEAD,
+  autopilotStatus,
+  autopilotWakeCandidates,
+  buildWakeText,
+  decideAutopilotWake,
+  initialAutopilotState,
+  observedAutopilotState,
+  pullRequestReadiness,
+  snapshotFromContext,
+  type AutopilotState,
+  type PrSnapshot,
+} from "../src/agent/autopilot.js";
+import type { PrContext } from "../src/agent/pr-context.js";
+
+const BASE_SNAPSHOT: PrSnapshot = {
+  state: "open",
+  mergeable: true,
+  checks: { failed: 0, pending: 0 },
+};
+
+function state(overrides: Partial<AutopilotState> = {}): AutopilotState {
+  return { ...initialAutopilotState({ enabled: true, repository: "o/r", pullRequestNumber: 1, now: 1000 }), ...overrides };
+}
+
+test("readiness follows state, conflicts, checks, reviews, then mergeability", () => {
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, state: "merged" }), { status: "done" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, state: "closed" }), { status: "closed" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, reviewAgent: "failed" }), { status: "review_failed" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, mergeable: false, checks: { failed: 2, pending: 1 } }), {
+    status: "needs_fix",
+    reason: "conflict",
+  });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, checks: { failed: 2, pending: 1 } }), {
+    status: "needs_fix",
+    reason: "ci",
+  });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, changesRequested: true }), { status: "needs_fix", reason: "review" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, unresolvedReviewThreads: 1 }), {
+    status: "needs_fix",
+    reason: "review",
+  });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, reviewAgent: "blocking" }), { status: "needs_fix", reason: "review" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, checks: { failed: 0, pending: 1 } }), {
+    status: "waiting",
+    reason: "checks",
+  });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, reviewAgent: "pending" }), { status: "waiting", reason: "review" });
+  assert.deepEqual(pullRequestReadiness({ ...BASE_SNAPSHOT, mergeable: null }), { status: "waiting", reason: "mergeability" });
+  assert.deepEqual(pullRequestReadiness(BASE_SNAPSHOT), { status: "done" });
+});
+
+test("wake candidates are keyed by head SHA and feedback id", () => {
+  const conflict = autopilotWakeCandidates({
+    readiness: { status: "needs_fix", reason: "conflict" },
+    headSha: "abc",
+  });
+  assert.deepEqual(conflict, [{ kind: "conflict", key: "conflict:abc" }]);
+  const reviewOnly = autopilotWakeCandidates({ readiness: { status: "needs_fix", reason: "review" }, headSha: "abc" });
+  assert.deepEqual(reviewOnly, []);
+  const withFeedback = autopilotWakeCandidates({
+    readiness: { status: "needs_fix", reason: "review" },
+    headSha: "abc",
+    newestFeedback: { id: "c1", createdAt: "2026-01-01T00:00:00Z" },
+  });
+  assert.deepEqual(withFeedback, [{ kind: "review", key: "review:c1", feedbackCursor: "2026-01-01T00:00:00Z" }]);
+  const blocking = autopilotWakeCandidates({
+    readiness: { status: "waiting", reason: "checks" },
+    headSha: "abc",
+    reviewAgentBlocking: true,
+  });
+  assert.deepEqual(blocking, [{ kind: "review", key: "review-agent:abc" }]);
+});
+
+test("decide: disabled, review failed, done and handled keys produce no wake", () => {
+  const base = { headSha: "abc", readiness: { status: "needs_fix" as const, reason: "ci" as const }, candidates: [{ kind: "ci" as const, key: "ci:abc" }], runActive: false };
+  assert.deepEqual(decideAutopilotWake(state({ enabled: false }), base), { action: "none" });
+  assert.deepEqual(decideAutopilotWake(state(), { ...base, readiness: { status: "review_failed" } }), { action: "needs_user" });
+  assert.deepEqual(decideAutopilotWake(state(), { ...base, readiness: { status: "done" } }), { action: "none" });
+  assert.deepEqual(decideAutopilotWake(state({ handledWakeKeys: ["ci:abc"] }), base), { action: "none" });
+  assert.deepEqual(decideAutopilotWake(state({ needsUser: true, headSha: "abc" }), base), { action: "none" });
+  assert.deepEqual(decideAutopilotWake(state({ needsUser: true, headSha: "old" }), base), { action: "start", wake: { kind: "ci", key: "ci:abc" } });
+});
+
+test("decide: queues while a run is active and enforces the caps", () => {
+  const base = { headSha: "abc", readiness: { status: "needs_fix" as const, reason: "ci" as const }, candidates: [{ kind: "ci" as const, key: "ci:abc" }] };
+  assert.deepEqual(decideAutopilotWake(state(), { ...base, runActive: true }), { action: "queue" });
+  assert.deepEqual(
+    decideAutopilotWake(state({ turns: AUTOPILOT_MAX_TURNS_PER_HEAD, turnsHeadSha: "abc" }), { ...base, runActive: false }),
+    { action: "needs_user" },
+  );
+  assert.deepEqual(
+    decideAutopilotWake(state({ automaticTurns: AUTOPILOT_MAX_AUTOMATIC_TURNS }), { ...base, runActive: false }),
+    { action: "needs_user" },
+  );
+  assert.deepEqual(decideAutopilotWake(state({ turns: AUTOPILOT_MAX_TURNS_PER_HEAD, turnsHeadSha: "other" }), { ...base, runActive: false }), {
+    action: "start",
+    wake: { kind: "ci", key: "ci:abc" },
+  });
+});
+
+test("observed state records a started wake and its caps", () => {
+  const decision = { action: "start" as const, wake: { kind: "ci" as const, key: "ci:abc" } };
+  const next = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 2000 });
+  assert.deepEqual(next.handledWakeKeys, ["ci:abc"]);
+  assert.equal(next.turns, 1);
+  assert.equal(next.automaticTurns, 1);
+  assert.equal(next.turnsHeadSha, "abc");
+  assert.equal(next.headSha, "abc");
+  assert.equal(next.updatedAt, 2000);
+
+  const movedHead = observedAutopilotState(next, { headSha: "def", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 3000 });
+  assert.equal(movedHead.turns, 1);
+  assert.equal(movedHead.automaticTurns, 2);
+
+  const queued = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "queue" }, now: 4000 });
+  assert.equal(queued.pendingWake, true);
+  const needsUser = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "needs_user" }, now: 5000 });
+  assert.equal(needsUser.needsUser, true);
+});
+
+test("handled wake keys are trimmed to the cap", () => {
+  const keys = Array.from({ length: AUTOPILOT_MAX_HANDLED_WAKE_KEYS }, (_, index) => `old:${index}`);
+  const decision = { action: "start" as const, wake: { kind: "ci" as const, key: "ci:new" } };
+  const next = observedAutopilotState(state({ handledWakeKeys: keys }), {
+    headSha: "abc",
+    readiness: { status: "needs_fix", reason: "ci" },
+    decision,
+    now: 2000,
+  });
+  assert.equal(next.handledWakeKeys.length, AUTOPILOT_MAX_HANDLED_WAKE_KEYS);
+  assert.equal(next.handledWakeKeys.at(-1), "ci:new");
+  assert.equal(next.handledWakeKeys[0], "old:1");
+});
+
+test("status labels map readiness to readable badges", () => {
+  assert.deepEqual(autopilotStatus(undefined), undefined);
+  assert.deepEqual(autopilotStatus({ enabled: false }), { label: "Autopilot off", tone: "neutral" });
+  assert.deepEqual(autopilotStatus({ enabled: true }), { label: "Watching", tone: "neutral" });
+  assert.deepEqual(autopilotStatus({ enabled: true, needsUser: true }), { label: "Needs you", tone: "danger" });
+  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "needs_fix", reason: "ci" } }), {
+    label: "CI failing",
+    tone: "warning",
+  });
+  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "waiting", reason: "review" } }), {
+    label: "Reviewing",
+    tone: "neutral",
+  });
+  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "done" } }), { label: "Done", tone: "success" });
+});
+
+test("snapshotFromContext maps a collected PR context", () => {
+  const context: PrContext = {
+    number: 3,
+    title: "t",
+    url: "u",
+    state: "open",
+    draft: false,
+    headRef: "h",
+    baseRef: "b",
+    headSha: "s",
+    mergeConflicts: true,
+    checks: { total: 2, passed: 0, failed: 1, pending: 1 },
+    failures: [],
+  };
+  assert.deepEqual(snapshotFromContext(context), {
+    state: "open",
+    mergeable: false,
+    checks: { failed: 1, pending: 1 },
+  });
+  assert.equal(snapshotFromContext({ ...context, state: "merged", mergeConflicts: undefined }).state, "merged");
+});
+
+test("wake text names the PR, the base branch and the failed checks", () => {
+  const context: PrContext = {
+    number: 9,
+    title: "Fix",
+    url: "u",
+    state: "open",
+    draft: false,
+    headRef: "feat",
+    baseRef: "main",
+    headSha: "abcdef1234",
+    checks: { total: 1, passed: 0, failed: 1, pending: 0 },
+    failures: [{ name: "build" }],
+  };
+  const conflict = buildWakeText("conflict", context);
+  assert.match(conflict, /PR #9 has merge conflicts with main \(head abcdef1\)/);
+  const ci = buildWakeText("ci", context);
+  assert.match(ci, /CI failed on PR #9/);
+  assert.match(ci, /"build"/);
+  const review = buildWakeText("review", context);
+  assert.match(review, /review feedback on PR #9/);
+});
