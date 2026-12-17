@@ -13,6 +13,7 @@ import { estimateRequestTokens } from "../llm/tokens.js";
 import { estimateTokens } from "../shared/text.js";
 import { StreamAssembler, type AssembledAssistant } from "./stream.js";
 import { collectPrContext, formatPrContext } from "./pr-context.js";
+import { runWorkspaceSetup } from "./workspace-setup.js";
 import { newId } from "../core/ids.js";
 import { anySignal, sleep } from "../shared/deferred.js";
 import { AbortedError, LlmCallError } from "../shared/errors.js";
@@ -113,6 +114,7 @@ export class AgentLoop {
       });
     }
 
+    await this.maybeRunSetup(session, signal);
     const prContextText = await this.loadPrContext(session, cwd, signal);
 
     try {
@@ -320,6 +322,28 @@ export class AgentLoop {
     }
     void tokens;
     return { messages: [{ role: "system", content: system }, ...context.messages], tools: specs, system };
+  }
+
+  private async maybeRunSetup(session: Session, signal: AbortSignal): Promise<void> {
+    if (this.options.isSubagent) return;
+    try {
+      const result = await runWorkspaceSetup({
+        cwd: this.options.cwd,
+        dataDir: this.options.config.dataDir,
+        signal,
+      });
+      if (result.status === "ready" && !result.cached) {
+        session.append("system/notice", { text: "Workspace setup finished (.subq/setup.sh or platform equivalent)." });
+      } else if (result.status === "failed") {
+        const tail = result.tail?.trim();
+        session.append("system/notice", {
+          text: `Workspace setup failed (exit ${result.exitCode ?? "?"}${result.timedOut ? ", timed out" : ""}). Continuing without it.${tail ? `\n${tail}` : ""}${result.logPath ? `\nLog: ${result.logPath}` : ""}`,
+          level: "warn",
+        });
+      }
+    } catch {
+      // Setup is best effort and must never fail a turn.
+    }
   }
 
   private async loadPrContext(session: Session, cwd: string, signal: AbortSignal): Promise<string | undefined> {
