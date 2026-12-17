@@ -36,9 +36,31 @@ Submitted to [The Contextmaxxing Competition](https://subq.ai/contextmax) (`#Bui
 - **Permissions that fail closed.** allow/ask/deny rules with deny > ask > allow, `ask`/`auto`/`full` modes, an autonomy dial, hard-danger detection, and scoped approvals.
 - **Three surfaces.** Interactive terminal REPL, headless `exec` (text/JSON/stream-JSON), and a full web workspace: a project/session sidebar across workspaces, resizable panes, chat with tool cards, tasks, artifacts & diffs, traces, a run inspector with an execution timeline, tools, memory, and a command palette.
 - **Branchable runs.** Fork a session at any point, branch from a single step in the timeline, or rewind a point and restore the files it touched.
+- **PR watch.** `subq watch` keeps a session on a pull request: it reads the PR through `gh`, wakes the agent on failing CI, merge conflicts or trusted review feedback, and caps itself at 3 turns per head SHA and 6 per PR, with a per-PR lease so two watchers never push at once.
+- **Git and PR tools.** `git_status`, `git_diff`, `git_commit`, `git_push`, `git_worktree` and `create_pr` go through the same validation, permission and logging pipeline as every other tool.
 - **Steerable turns.** Messages queue while a turn runs, and a steer message interrupts the model so it can be guided without stopping the session.
-- **Modes.** Build, Plan (read-only tool set until the plan is submitted) and Research (multi-source, cited answer) are per-session and follow the same event log.
+- **Modes.** Build, Plan (read-only tool set until the plan is submitted), Research (multi-source, cited answer) and Orchestrator (splits the goal, runs worker subagents, reviews every report and keeps a `DIGEST.md` of what needs you) are per-session and follow the same event log.
 - **Desktop app.** The same workspace runs inside Electron, with native folder picking, theme sync and auto-updates.
+
+## Pull requests
+
+`subq watch [pr]` keeps a session on a pull request until it is done. Each poll reads the PR through `gh` and computes a readiness: done, closed, waiting (checks, review, mergeability) or needs fix (conflict, CI, review). When work is needed it wakes the session with a message naming the failed checks or the conflicting base branch, and lets the turn fix it.
+
+- Automatic turns are capped at 3 per head SHA and 6 per pull request, then it tells you it needs you.
+- A per-PR lease stops two watchers from pushing at once; a stale lease is taken over after 30 minutes.
+- Only feedback from the PR author or a collaborator wakes it, never bots, and each comment wakes it once.
+- State is recorded as `pr-watch/state` events, so the run inspector shows a "PR watch" badge.
+- Flags: `--interval <seconds>` (default 30), `--session <id>`, `--continue`. It needs `gh` installed and authenticated.
+
+Every turn in a session whose branch has a pull request also sees the PR context: header, check counts, failing check names, annotations and log tails (ANSI-stripped, tail-capped, 16k total). Turn it off with `prContext.enabled` or raise the cap with `prContext.maxChars`.
+
+## Workspace setup
+
+Commit `.subq/setup.sh` (Unix) or `.subq/setup.ps1`, `.subq/setup.cmd`, `.subq/setup.bat` (Windows) and the harness runs it once per content hash before the first turn in that workspace, for `pnpm install` and anything else the repo needs.
+
+- It is lock-guarded, has a 15-minute timeout, and logs to `~/.subq/setup/<project>/setup.log`.
+- A failure is shown as a session notice and the turn continues.
+- Change the script and it runs again; leave it alone and it is skipped.
 
 ## Workspace shell
 
@@ -46,16 +68,17 @@ The web workspace is organized like a real IDE shell:
 
 - **Projects sidebar** - the official SubQ mark, then a folder tree of every workspace you have worked in, each expandable into its sessions. The Projects heading has a menu (sort, show archived, collapse or expand all), the list scrolls at the far right, and hovering a row reveals a delete action for that session or workspace. Sessions from another project open read-only; the harness refuses to run their tools in the wrong directory.
 - **Resizable panes** - drag the handles between the sidebar, the sheet and the inspector; widths persist per browser and reset on double-click.
-- **Inspector** - run status and clock, a three-stop access slider (Ask, Auto edits, Full access), context breakdown against the model's real 4M window, outputs, changed files with inline diffs, pending approvals, and a clickable execution timeline. Toggle it with the panel button or `Ctrl/Cmd+B`.
+- **Inspector** - run status and clock, a three-stop access slider (Ask, Auto edits, Full access), context breakdown against the model's real 4M window, outputs, changed files with inline diffs, pending approvals, a PR watch badge when a watcher has run in this session, and a clickable execution timeline. Toggle it with the panel button or `Ctrl/Cmd+B`.
+- **Sounds** - an approval chime, a question chime and a softer completion chime. They are primed by the first click or keypress, so they still play while the window is minimized.
 - **Composer** - a compact model panel with the reasoning-effort slider, a project-memory popover over the actual `.md` files, file attachments, plan/build mode and steer/queue control while a turn runs.
 - **Motion** - panels, menus, toasts and messages animate with `motion`, and every transition respects `prefers-reduced-motion`. Fonts are self-hosted (Inter and JetBrains Mono).
 
 ### Sheet and views
 
 - **Chat, Tasks, Artifacts, Traces** tabs with live count badges and a sliding segmented indicator.
-- **Chat**: markdown with Mermaid diagrams, collapsible reasoning, grouped agent turns, tool cards with expandable output and diffs, step lists that group repeated calls and auto-fold after settling, subagent windows you can inspect inline, approval and question cards, streamed text with a sticky-scroll and a "Jump to latest" control, and a run banner with fork and copy actions.
+- **Chat**: markdown with Mermaid diagrams, collapsible reasoning, grouped agent turns, tool cards with expandable output and diffs, step lists that group repeated calls and auto-fold after settling, subagent windows you can inspect inline, approval and question cards, streamed text with a sticky-scroll, a message rail that spotlights the nearest dot under the cursor, a circular jump-to-latest arrow that appears only when you are far from the bottom, and a run banner with fork and copy actions.
 - **Tasks**: the run checklist with a progress meter, a form to add a task by messaging the agent, and background subagents and shell jobs with status, duration and output.
-- **Artifacts**: every changed file as a tab with add/modify/delete badges, dual line-number diffs, the raw file, and copy patch.
+- **Artifacts**: every changed file as a tab with add/modify/delete badges, dual line-number diffs, the raw file, and copy patch. Per-file viewed tracking (persisted per session, with a hide-viewed filter and mark all), a Latest turn scope, line selection that quotes the diff into the prompt, and keyboard `[` `]` to switch files, `v` to mark viewed and `u` to jump to the next unviewed one.
 - **Traces**: model, tool, file and human events with lane filters, a text filter, expandable detail rows and a 500-row display cap.
 
 ### Execution timeline
@@ -84,7 +107,7 @@ The inspector timeline plots the run on a time axis with three lanes (Model, Too
 
 - Slash menu for skills, `@file` completion, attachments (5 files, 200 KB each), Enter to queue and `Ctrl/Cmd+Enter` to steer.
 - A model panel that lists the catalog with family tabs and context badges, adds or edits models (name, base URL, API key) and sets reasoning effort.
-- Access and Instructions panels, plus a queue dock where queued messages can be steered, removed or reordered.
+- Access and Instructions panels, plus a queue dock where queued messages can be steered, removed, reordered, or taken back into the composer for editing.
 
 ### Workspace pages
 
@@ -141,9 +164,10 @@ subq models                  List models from the API
 subq mcp [tools|reload]       Inspect MCP servers
 subq doctor                  Check the local setup
 subq config [set k v]        Show or persist configuration
+subq watch [pr]              Watch a pull request and fix it until it is done
 ```
 
-Useful flags: `--cwd <dir>`, `--model <name>`, `--permission ask|auto|full`, `--autonomy 0-4`, `--mode build|plan`, `--session <id>`, `--continue`, `--output-format text|json|stream-json`, `--port`, `--open`.
+Useful flags: `--cwd <dir>`, `--model <name>`, `--permission ask|auto|full`, `--autonomy 0-4`, `--mode build|plan|research|orchestrator`, `--session <id>`, `--continue`, `--output-format text|json|stream-json`, `--port`, `--open`, `--interval <seconds>` (watch).
 
 More flags: `--max-steps <n>`, `--effort <low|medium|high>`, `--context-window <tokens>`, `--seq <n>` (fork), `--help`, `--version`.
 
@@ -151,7 +175,7 @@ More flags: `--max-steps <n>`, `--effort <low|medium|high>`, `--context-window <
 
 Inside the REPL: `/help`, `/model`, `/mode`, `/permission`, `/autonomy`, `/status`, `/context`, `/compact`, `/fork`, `/rewind`, `/sessions`, `/resume`, `/memory`, `/tools`, `/skills`, `/mcp`, `/tasks`, `/jobs`, `/queue`, `/steer`, `/stop`, `/verbose`, `/cost`, `/export`, `/init`, `/quit`. `!command` runs a shell command; `@path` attaches files to your message.
 
-Also available: `/effort [low|medium|high]`, `/new` (fresh session), and `/verify` (check the event hash chain).
+Also available: `/effort [low|medium|high]`, `/new` (fresh session), and `/verify` (check the event hash chain). `/mode` accepts `build`, `plan`, `research` or `orchestrator`.
 
 ## Session model
 
@@ -162,6 +186,8 @@ Also available: `/effort [low|medium|high]`, `/new` (fresh session), and `/verif
 - **Queue and steer** are logged too: queued messages persist across restarts, and a steer records a receipt before interrupting the model.
 - A torn log tail is truncated on open, and an interrupted turn is repaired by recording an aborted result for every unanswered tool call.
 - Subagents are ordinary child sessions with a `parentSessionId`, so their full transcripts are inspectable and resume like any other run.
+- PR watch state is recorded as `pr-watch/state` events, so the inspector can show what the watcher saw and decided.
+- The projection keeps the latest turn's file changes separately from the aggregate, which is what the web diff's "Latest turn" scope reads.
 
 ## Built-in tools
 
@@ -177,12 +203,16 @@ Also available: `/effort [low|medium|high]`, `/new` (fresh session), and `/verif
 | `web_fetch` | Fetch a URL, convert HTML to text, extract PDFs |
 | `web_search` | DuckDuckGo search with titles, URLs and snippets |
 | `run_code` | Programmatic tool calling in a sandboxed worker |
-| `task`, `task_output`, `task_cancel`, `task_list` | Spawn, await, cancel and list subagents |
+| `task`, `task_output`, `task_message`, `task_cancel`, `task_list` | Spawn, await, message, cancel and list subagents (explore, worker, verifier, reviewer, general) |
 | `todo_write` | Maintain the session todo list |
 | `skill` | Load a `SKILL.md` by name |
 | `memory` | Add, remove or list memory entries |
 | `submit_plan` | Submit a plan in plan mode |
 | `question` | Ask the user a multiple-choice question |
+| `git_status`, `git_diff` | Check the branch and review changes (read-only) |
+| `git_commit`, `git_push` | Stage and commit, push a branch |
+| `git_worktree` | Create, list or remove an isolated worktree |
+| `create_pr` | Open a GitHub pull request with `gh` |
 | `tool_search`, `mcp_invoke`, `mcp__server__tool` | Find and call MCP tools |
 
 Execution rules: every call is logged before it runs and gets exactly one result, including unknown tools, invalid arguments, denials and aborts. Concurrency-safe calls run in parallel (up to 10). Outputs over 40,000 characters are truncated with the full text spilled to `~/.subq/spills/<session>/`.
@@ -220,6 +250,8 @@ Precedence: CLI flags > environment variables > `subq.json` / `.subq/config.json
 | `SUBQ_AUTONOMY` | 0 ask first … 4 deploy | `2` |
 | `SUBQ_MAX_STEPS` | Steps per turn | `80` |
 | `SUBQ_HOME` | Data directory | `~/.subq` |
+| `prContext.enabled` | Inject pull request and CI context into turns | `true` |
+| `prContext.maxChars` (`SUBQ_PR_CONTEXT_MAX_CHARS`) | Cap on that injected context | `16000` |
 
 Additional keys: `SUBQ_MAX_RETRIES` (model retries, default 5), `SUBQ_REASONING_EFFORT` (sent as `reasoning_effort`), `SUBQ_PORT` (web port, default 3080).
 
@@ -245,7 +277,7 @@ src/
   core/        event log, session, store, projections, config, contracts, hub
   shared/      pure utilities (diff, text, deferred, errors)
   llm/         provider seam, OpenAI-compatible adapter, token estimation
-  agent/       loop, stream assembly, prompt, compaction, subagents, runner
+  agent/       loop, stream assembly, prompt, compaction, subagents, runner, PR context and watch, workspace setup
   tools/       registry, execution pipeline, built-in tools
   permissions/ allow/ask/deny policy and approval plumbing
   hooks/       lifecycle hook runner
@@ -264,6 +296,14 @@ web/           React 19 + Vite workspace UI
 
 The session log is the source of truth. `deriveModelContext` folds it into the model's history; `projectSession` folds it into the UI's run state; `compaction` shadows an earlier range with a handoff summary. Tool calls are logged before execution and results after, exactly once, including denials and aborts. See [AGENTS.md](AGENTS.md) for the invariants every contributor must preserve.
 
+## Checked against real projects
+
+Beyond the invariant tests, the harness has been exercised on real work:
+
+- The full express test suite (1290 tests) plus lint in a live session on a fresh clone.
+- A real public-repo issue implemented end to end (BalanceKit #48: summary output, tests, docs, changelog - its suite went from 88 to 91 passing).
+- Live pull request watching against real pull requests on GitHub.
+
 ## Development
 
 ```sh
@@ -271,7 +311,7 @@ npm run dev        # terminal client from source
 npm run dev:web    # Vite dev server (proxies /api to :3080)
 npm run typecheck  # tsc for runtime and web
 npm run lint       # eslint
-npm test           # invariant tests
+npm test           # invariant tests (94)
 npm run smoke:web  # render the whole web app tree without a browser
 npm run build      # runtime + web bundle
 ```
@@ -287,7 +327,7 @@ npm run desktop        # build and launch the Electron app
 npm run desktop:run    # launch an existing desktop build
 ```
 
-Tests live in `tests/` and cover the invariants that matter: JSONL round-trips, hash-chain tamper detection, torn tails, fork isolation, projection replay, diff correctness and tool safety.
+Tests live in `tests/` and cover the invariants that matter: JSONL round-trips, hash-chain tamper detection, torn tails, fork isolation, projection replay, diff correctness and tool safety, plus one test that runs the git tools through the real execution pipeline (validation, permission decisions, exactly one logged result per call).
 
 ## License
 
