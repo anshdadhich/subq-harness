@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { z } from "zod";
 import { killProcessTree } from "../jobs/manager.js";
 import { formatDuration, truncateTail } from "../shared/text.js";
@@ -207,6 +208,45 @@ export const gitPushTool = defineTool({
 
 const PR_URL = /https:\/\/github\.com\/[^\s]+\/pull\/\d+/;
 
+export const gitWorktreeTool = defineTool({
+  name: "git_worktree",
+  description:
+    "List, add or remove git worktrees so work can happen on another branch in a separate directory without disturbing the current checkout.",
+  schema: z.object({
+    action: z.enum(["list", "add", "remove"]).describe("What to do."),
+    path: z.string().optional().describe("Worktree directory (add/remove), resolved against the session cwd."),
+    ref: z.string().optional().describe("Commit-ish to check out (add). Defaults to HEAD."),
+    branch: z.string().optional().describe("Create and check out this new branch (add)."),
+    detach: z.boolean().optional().describe("Check out the ref in detached HEAD state (add)."),
+    force: z.boolean().optional().describe("Remove even when the worktree has changes or untracked files (remove)."),
+  }),
+  concurrencySafe: false,
+  searchHint: "git worktree isolate branch checkout directory parallel",
+  async execute(input, ctx) {
+    if (input.action === "list") {
+      return format(await run("git", ["worktree", "list", "--porcelain"], ctx.cwd, ctx.signal));
+    }
+    if (!input.path) {
+      return { output: `git_worktree ${input.action} requires a path.`, isError: true };
+    }
+    const target = path.resolve(ctx.cwd, input.path);
+    if (input.action === "remove") {
+      const args = ["worktree", "remove", ...(input.force ? ["--force"] : []), target];
+      return format(await run("git", args, ctx.cwd, ctx.signal), {
+        hint: "Commit or discard the worktree's changes first, or pass force to discard them.",
+      });
+    }
+    const args = ["worktree", "add"];
+    if (input.detach) args.push("--detach");
+    if (input.branch) args.push("-b", input.branch);
+    args.push(target);
+    if (input.ref) args.push(input.ref);
+    return format(await run("git", args, ctx.cwd, ctx.signal), {
+      hint: "The target directory must not exist yet; create a branch or pass a ref to check out.",
+    });
+  },
+});
+
 export const createPrTool = defineTool({
   name: "create_pr",
   description: "Create a GitHub pull request for the current branch with the GitHub CLI (gh). Requires gh to be installed and authenticated.",
@@ -233,4 +273,4 @@ export const createPrTool = defineTool({
   },
 });
 
-export const gitTools = [gitStatusTool, gitDiffTool, gitCommitTool, gitPushTool, createPrTool];
+export const gitTools = [gitStatusTool, gitDiffTool, gitCommitTool, gitPushTool, gitWorktreeTool, createPrTool];

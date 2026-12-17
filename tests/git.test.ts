@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createPrTool, gitCommitTool, gitDiffTool, gitPushTool, gitStatusTool, gitTools } from "../src/tools/git.js";
+import { createPrTool, gitCommitTool, gitDiffTool, gitPushTool, gitStatusTool, gitWorktreeTool, gitTools } from "../src/tools/git.js";
 import type { ToolContext, ToolDefinition } from "../src/tools/types.js";
 import { executeToolBatch } from "../src/tools/execute.js";
 import { SessionStore } from "../src/core/store.js";
@@ -105,6 +105,35 @@ test("create_pr requires a non-empty title", () => {
   assert.equal(createPrTool.schema.safeParse({ title: "" }).success, false);
   assert.equal(createPrTool.schema.safeParse({}).success, false);
   assert.equal(createPrTool.schema.safeParse({ title: "Fix the bug" }).success, true);
+});
+
+test("git_worktree adds, lists and removes a worktree", async () => {
+  const { dir, ctx, cleanup } = repo();
+  try {
+    writeFileSync(path.join(dir, "a.txt"), "one\n");
+    await gitCommitTool.execute({ message: "init" }, ctx);
+    const add = await gitWorktreeTool.execute({ action: "add", path: "wt", ref: "HEAD", detach: true }, ctx);
+    assert.equal(add.isError, undefined, add.output);
+    assert.ok(existsSync(path.join(dir, "wt", "a.txt")));
+    const list = await gitWorktreeTool.execute({ action: "list" }, ctx);
+    assert.match(list.output, /wt/);
+    const remove = await gitWorktreeTool.execute({ action: "remove", path: "wt", force: true }, ctx);
+    assert.equal(remove.isError, undefined, remove.output);
+    assert.equal(existsSync(path.join(dir, "wt")), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test("git_worktree validates its inputs", async () => {
+  const { ctx, cleanup } = repo();
+  try {
+    const missingPath = await gitWorktreeTool.execute({ action: "add" }, ctx);
+    assert.equal(missingPath.isError, true);
+    assert.match(missingPath.output, /requires a path/);
+  } finally {
+    cleanup();
+  }
 });
 
 test("git tools run through the real execution pipeline: validation, permission and exactly one logged result", async () => {

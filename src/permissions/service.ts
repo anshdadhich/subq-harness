@@ -278,7 +278,7 @@ export function ruleContent(toolName: string, input: unknown): string {
   if (toolName === "git_commit") return `git commit ${pick("message") ?? ""}`.trim();
   if (toolName === "git_push") return `git push ${pick("remote") ?? "origin"} ${pick("branch") ?? ""}`.trim();
   if (toolName === "create_pr") return `gh pr create ${pick("title") ?? ""}`.trim();
-  if (["read", "write", "edit", "multi_edit", "glob"].includes(toolName)) return pick("path") ?? pick("pattern") ?? "";
+  if (["read", "write", "edit", "multi_edit", "glob", "git_worktree"].includes(toolName)) return pick("path") ?? pick("pattern") ?? "";
   if (toolName === "grep") return pick("pattern") ?? "";
   if (toolName === "web_fetch") return pick("url") ?? "";
   if (toolName === "web_search") return pick("query") ?? "";
@@ -295,7 +295,7 @@ export function ruleContent(toolName: string, input: unknown): string {
 
 function categoryOf(toolName: string): "edit" | "shell" | "network" | "other" {
   if (["write", "edit", "multi_edit"].includes(toolName)) return "edit";
-  if (toolName === "git_commit") return "edit";
+  if (toolName === "git_commit" || toolName === "git_worktree") return "edit";
   if (toolName === "shell" || toolName === "background_run") return "shell";
   if (toolName === "git_push" || toolName === "create_pr") return "network";
   if (["web_fetch", "web_search", "mcp_invoke"].includes(toolName) || toolName.startsWith("mcp__")) return "network";
