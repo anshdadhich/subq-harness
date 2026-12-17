@@ -140,6 +140,17 @@ test("collectPrContext keeps the context when checks cannot be read", async () =
   assert.deepEqual(context.failures, []);
 });
 
+test("collectPrContext passes an explicit PR selector to gh", async () => {
+  const seen: string[] = [];
+  const run: GhRunner = async (args) => {
+    seen.push(args.join(" "));
+    return args[0] === "pr" && args[1] === "view" ? { ok: true, stdout: VIEW_JSON, stderr: "" } : { ok: false, stdout: "", stderr: "" };
+  };
+  await collectPrContext({ cwd: process.cwd(), pr: "12", run });
+  assert.ok(seen[0]?.startsWith("pr view 12 --json"));
+  assert.ok(seen[1]?.startsWith("pr checks 12 --json"));
+});
+
 test("collectPrContext survives invalid JSON and a throwing runner", async () => {
   const invalid = fakeRunner({
     "pr view --json number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable": {

@@ -7,6 +7,8 @@ import { loadConfig } from "../core/config.js";
 import { startRepl } from "./repl.js";
 import { HarnessServer } from "../server/server.js";
 import { projectSession } from "../core/projection.js";
+import { collectPrContext } from "../agent/pr-context.js";
+import { autopilotStatus, sleepWithSignal, snapshotFromContext, watchAutopilot } from "../agent/autopilot.js";
 import type { HarnessConfig } from "../core/config.js";
 import type { Session } from "../core/session.js";
 import type { AutonomyLevel, PermissionMode } from "../core/events.js";
@@ -26,6 +28,7 @@ const COMMANDS = new Set([
   "doctor",
   "mcp",
   "config",
+  "watch",
   "help",
   "version",
 ]);
@@ -110,6 +113,8 @@ export async function runCli(argv: string[]): Promise<number> {
         return await runMcp(cwd, overrides, positionals[0]);
       case "config":
         return await runConfig(cwd, overrides, positionals);
+      case "watch":
+        return await runWatch(cwd, overrides, positionals[0], flags);
       default: {
         const runtime = new HarnessRuntime({ cwd, config: overrides });
         const session = runtime.createSession();
@@ -419,6 +424,73 @@ async function runConfig(cwd: string, overrides: Partial<HarnessConfig>, positio
   return 0;
 }
 
+async function runWatch(
+  cwd: string,
+  overrides: Partial<HarnessConfig>,
+  target: string | undefined,
+  flags: Record<string, string | boolean>,
+): Promise<number> {
+  const runtime = new HarnessRuntime({ cwd, config: overrides });
+  let session: Session | undefined;
+  if (typeof flags.session === "string") session = runtime.openSession(flags.session);
+  else if (flags.continue === true) session = runtime.openSession(runtime.listSessions()[0]?.id ?? "");
+  session ??= runtime.createSession();
+
+  if (runtime.config.permission === "ask") {
+    console.error(
+      style.yellow("! Approvals are unavailable in watch mode; calls that need approval will be denied. Use --permission auto or full, or run `subq web`."),
+    );
+  }
+
+  const intervalSeconds = typeof flags.interval === "string" ? Number(flags.interval) : 30;
+  const pollMs = Number.isFinite(intervalSeconds) && intervalSeconds >= 5 ? intervalSeconds * 1000 : 30_000;
+  const controller = new AbortController();
+  const onSignal = (): void => controller.abort();
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+
+  console.log(
+    `${style.amber("subq")} ${style.gray(VERSION)} ${style.gray("watch")} → ${style.bold(target ?? "the pull request of this branch")} ${style.gray(`(every ${Math.round(pollMs / 1000)}s)`)}`,
+  );
+  const state = await watchAutopilot({
+    session,
+    runner: runtime.runner,
+    signal: controller.signal,
+    pollMs,
+    sleep: sleepWithSignal,
+    observe: async () => {
+      const context = await collectPrContext({
+        cwd,
+        signal: controller.signal,
+        ...(target ? { pr: target } : {}),
+      });
+      if (!context) return undefined;
+      return { context, snapshot: snapshotFromContext(context), headSha: context.headSha };
+    },
+    onState: (current) => {
+      const status = autopilotStatus(current);
+      if (status) console.log(style.gray(`[autopilot] ${status.label}`));
+    },
+    onWake: (wake, context) => {
+      console.log(style.amber(`[autopilot] waking for ${wake.kind} on PR #${context.number} (head ${context.headSha.slice(0, 7)})`));
+    },
+    onError: (error) => {
+      console.error(style.yellow(`[autopilot] ${error instanceof Error ? error.message : String(error)}`));
+    },
+  });
+
+  process.removeListener("SIGINT", onSignal);
+  process.removeListener("SIGTERM", onSignal);
+  if (!state) {
+    console.error(style.red("No pull request found. Is gh installed, and does this branch (or the given number) have a PR?"));
+  } else {
+    const status = autopilotStatus(state);
+    console.log(style.gray(`[autopilot] stopped: ${status?.label ?? "no state"}`));
+  }
+  await runtime.dispose();
+  return state ? 0 : 1;
+}
+
 function setDotted(target: Record<string, unknown>, dotted: string, value: unknown): Record<string, unknown> {
   const parts = dotted.split(".");
   const root: Record<string, unknown> = { ...target };
@@ -465,6 +537,7 @@ Usage:
   subq mcp [tools|reload]       Inspect MCP servers
   subq doctor                  Check the local setup
   subq config [set k v]        Show or persist configuration
+  subq watch [pr]              Watch a pull request and fix it until it is done
 
 Global flags:
   --cwd <dir>        Project directory (default: current)

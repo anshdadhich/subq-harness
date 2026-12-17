@@ -114,6 +114,7 @@ interface RunJson {
 
 export interface CollectPrContextOptions {
   cwd: string;
+  pr?: string;
   signal?: AbortSignal;
   run?: GhRunner;
   timeoutMs?: number;
@@ -130,7 +131,7 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
   let view: PrViewJson;
   try {
     const result = await run(
-      ["pr", "view", "--json", "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable"],
+      ["pr", "view", ...(options.pr ? [options.pr] : []), "--json", "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable"],
       base,
     );
     if (!result.ok) return undefined;
@@ -161,7 +162,7 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
 
   let checks: CheckJson[] = [];
   try {
-    const result = await run(["pr", "checks", "--json", "name,bucket,description,link"], base);
+    const result = await run(["pr", "checks", ...(options.pr ? [options.pr] : []), "--json", "name,bucket,description,link"], base);
     if (result.ok) {
       const parsed: unknown = JSON.parse(result.stdout);
       if (Array.isArray(parsed)) checks = parsed as CheckJson[];

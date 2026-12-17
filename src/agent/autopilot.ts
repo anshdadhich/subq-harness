@@ -1,4 +1,5 @@
 import { buildFixCiPrompt, type PrContext } from "./pr-context.js";
+import type { Session } from "../core/session.js";
 
 export const AUTOPILOT_MAX_TURNS_PER_HEAD = 3;
 export const AUTOPILOT_MAX_AUTOMATIC_TURNS = 6;
@@ -233,4 +234,106 @@ export function buildWakeText(kind: AutopilotWakeKind, context: PrContext): stri
     `Address each point in the pull request review, or say in your reply why no change is needed.`,
     footer,
   ].join("\n\n");
+}
+
+export interface AutopilotTurnRunner {
+  submit(session: Session, text: string): Promise<void>;
+  isRunning(sessionId: string): boolean;
+}
+
+export interface AutopilotObservation {
+  context: PrContext;
+  snapshot: PrSnapshot;
+  headSha: string;
+  newestFeedback?: { id: string; createdAt: string };
+}
+
+export interface WatchAutopilotOptions {
+  session: Session;
+  runner: AutopilotTurnRunner;
+  observe: () => Promise<AutopilotObservation | undefined>;
+  signal: AbortSignal;
+  pollMs?: number;
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  onState?: (state: AutopilotState) => void;
+  onWake?: (wake: AutopilotWakeCandidate, context: PrContext) => void;
+  onError?: (error: unknown) => void;
+}
+
+const MAX_CONSECUTIVE_OBSERVE_ERRORS = 5;
+
+export function parseRepository(url: string): string {
+  const match = /github\.com\/([^/\s]+)\/([^/\s#?]+)/.exec(url);
+  return match ? `${match[1]}/${match[2]}`.toLowerCase() : "unknown/unknown";
+}
+
+export async function watchAutopilot(options: WatchAutopilotOptions): Promise<AutopilotState | undefined> {
+  const sleep = options.sleep ?? sleepWithSignal;
+  const pollMs = options.pollMs ?? 30_000;
+  let state: AutopilotState | undefined;
+  let observeErrors = 0;
+
+  while (!options.signal.aborted) {
+    let observation: AutopilotObservation | undefined;
+    try {
+      observation = await options.observe();
+      observeErrors = 0;
+    } catch (error) {
+      observeErrors++;
+      options.onError?.(error);
+      if (observeErrors >= MAX_CONSECUTIVE_OBSERVE_ERRORS) return state;
+      await sleep(pollMs, options.signal);
+      continue;
+    }
+    if (!observation) return state;
+
+    state ??= initialAutopilotState({
+      enabled: true,
+      repository: parseRepository(observation.context.url),
+      pullRequestNumber: observation.context.number,
+      now: Date.now(),
+    });
+
+    const { context, snapshot, headSha } = observation;
+    const readiness = pullRequestReadiness(snapshot);
+    const candidates = autopilotWakeCandidates({
+      readiness,
+      headSha,
+      ...(observation.newestFeedback ? { newestFeedback: observation.newestFeedback } : {}),
+    });
+    const decision = decideAutopilotWake(state, {
+      headSha,
+      readiness,
+      candidates,
+      runActive: options.runner.isRunning(options.session.id),
+    });
+    state = observedAutopilotState(state, { headSha, readiness, decision, now: Date.now() });
+    options.onState?.(state);
+
+    if (decision.action === "needs_user") return state;
+    if (readiness.status === "done" || readiness.status === "closed") return state;
+    if (decision.action === "start") {
+      options.onWake?.(decision.wake, context);
+      await options.runner.submit(options.session, buildWakeText(decision.wake.kind, context));
+    }
+    await sleep(pollMs, options.signal);
+  }
+  return state;
+}
+
+export function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    timer.unref?.();
+    signal.addEventListener("abort", done, { once: true });
+  });
 }

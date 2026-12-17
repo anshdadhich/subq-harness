@@ -10,12 +10,16 @@ import {
   decideAutopilotWake,
   initialAutopilotState,
   observedAutopilotState,
+  parseRepository,
   pullRequestReadiness,
   snapshotFromContext,
+  watchAutopilot,
+  type AutopilotObservation,
   type AutopilotState,
   type PrSnapshot,
 } from "../src/agent/autopilot.js";
 import type { PrContext } from "../src/agent/pr-context.js";
+import type { Session } from "../src/core/session.js";
 
 const BASE_SNAPSHOT: PrSnapshot = {
   state: "open",
@@ -195,4 +199,119 @@ test("wake text names the PR, the base branch and the failed checks", () => {
   assert.match(ci, /"build"/);
   const review = buildWakeText("review", context);
   assert.match(review, /review feedback on PR #9/);
+});
+
+function observation(overrides: Partial<PrSnapshot> = {}, headSha = "abc"): AutopilotObservation {
+  return {
+    context: {
+      number: 1,
+      title: "t",
+      url: "https://github.com/o/r/pull/1",
+      state: "open",
+      draft: false,
+      headRef: "h",
+      baseRef: "main",
+      headSha,
+      checks: { total: 1, passed: 0, failed: 1, pending: 0 },
+      failures: [{ name: "build" }],
+    },
+    snapshot: { state: "open", mergeable: true, checks: { failed: 1, pending: 0 }, ...overrides },
+    headSha,
+  };
+}
+
+test("parseRepository reads owner/repo from a PR url", () => {
+  assert.equal(parseRepository("https://github.com/SubQ-AI/harness/pull/12"), "subq-ai/harness");
+  assert.equal(parseRepository(""), "unknown/unknown");
+});
+
+test("watch wakes once for failing CI, then stops when the PR is done", async () => {
+  const script = [observation(), observation(), observation({ checks: { failed: 0, pending: 0 } })];
+  let index = 0;
+  const submitted: string[] = [];
+  const result = await watchAutopilot({
+    session: { id: "s" } as Session,
+    runner: {
+      isRunning: () => false,
+      submit: async (_session, text) => {
+        submitted.push(text);
+      },
+    },
+    observe: async () => script[Math.min(index++, script.length - 1)],
+    signal: new AbortController().signal,
+    sleep: async () => {},
+    pollMs: 1,
+  });
+  assert.equal(submitted.length, 1);
+  assert.match(submitted[0] ?? "", /CI failed on PR #1/);
+  assert.equal(result?.automaticTurns, 1);
+  assert.deepEqual(result?.handledWakeKeys, ["ci:abc"]);
+});
+
+test("watch queues instead of waking while a run is active", async () => {
+  const script = [observation(), observation(), observation({ checks: { failed: 0, pending: 0 } })];
+  let index = 0;
+  let runningCalls = 0;
+  const submitted: string[] = [];
+  await watchAutopilot({
+    session: { id: "s" } as Session,
+    runner: {
+      isRunning: () => runningCalls++ === 0,
+      submit: async (_session, text) => {
+        submitted.push(text);
+      },
+    },
+    observe: async () => script[Math.min(index++, script.length - 1)],
+    signal: new AbortController().signal,
+    sleep: async () => {},
+    pollMs: 1,
+  });
+  assert.equal(submitted.length, 1);
+});
+
+test("watch stops immediately on review_failed without waking", async () => {
+  const submitted: string[] = [];
+  const result = await watchAutopilot({
+    session: { id: "s" } as Session,
+    runner: {
+      isRunning: () => false,
+      submit: async (_session, text) => {
+        submitted.push(text);
+      },
+    },
+    observe: async () => observation({ reviewAgent: "failed" }),
+    signal: new AbortController().signal,
+    sleep: async () => {},
+    pollMs: 1,
+  });
+  assert.equal(submitted.length, 0);
+  assert.equal(result?.needsUser, true);
+});
+
+test("watch returns undefined when there is no PR and survives repeated observe errors", async () => {
+  const none = await watchAutopilot({
+    session: { id: "s" } as Session,
+    runner: { isRunning: () => false, submit: async () => {} },
+    observe: async () => undefined,
+    signal: new AbortController().signal,
+    sleep: async () => {},
+  });
+  assert.equal(none, undefined);
+
+  let calls = 0;
+  const errors: unknown[] = [];
+  const failed = await watchAutopilot({
+    session: { id: "s" } as Session,
+    runner: { isRunning: () => false, submit: async () => {} },
+    observe: async () => {
+      calls++;
+      throw new Error("gh exploded");
+    },
+    signal: new AbortController().signal,
+    sleep: async () => {},
+    onError: (error) => errors.push(error),
+  });
+  assert.equal(failed, undefined);
+  assert.equal(calls, 5);
+  assert.equal(errors.length, 5);
 });
