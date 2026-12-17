@@ -21,9 +21,14 @@ interface Job {
 
 export function spawnShell(command: string, cwd: string): ChildProcess {
   const options: SpawnOptions = { cwd, detached: false, windowsHide: true, stdio: "pipe" };
-  return process.platform === "win32"
-    ? spawn("cmd.exe", ["/d", "/s", "/c", command], options)
-    : spawn("/bin/sh", ["-c", command], options);
+  if (process.platform === "win32") {
+    // cmd.exe parses its own quotes: without verbatim arguments Node escapes the
+    // command's inner quotes as \"...\", which cmd passes through literally and
+    // breaks every quoted argument (git log -S "x", findstr "x", node -e "...").
+    options.windowsVerbatimArguments = true;
+    return spawn("cmd.exe", ["/d", "/s", "/c", command], options);
+  }
+  return spawn("/bin/sh", ["-c", command], options);
 }
 
 export function killProcessTree(child: ChildProcess): void {

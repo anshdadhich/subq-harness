@@ -7,8 +7,8 @@ import { defineTool, type ToolExecutionResult } from "./types.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
-const OUTPUT_LIMIT = 30_000;
 const CAPTURE_LIMIT = 1_000_000;
+const OUTPUT_LIMIT = CAPTURE_LIMIT;
 
 const shellSchema = z.object({
   command: z.string().min(1).describe("Shell command to execute."),
@@ -192,7 +192,10 @@ function formatResult(result: ForegroundResult): ToolExecutionResult {
   if (result.spawnError !== undefined) lines.push(`[failed to start: ${result.spawnError}]`);
   if (result.aborted) lines.push("[aborted]");
   if (result.timedOut) lines.push(`[timed out after ${formatDuration(result.timeoutMs)}]`);
-  if (result.exitCode !== null && result.exitCode !== 0) lines.push(`[exit code: ${result.exitCode}]`);
+  if (result.exitCode !== null && result.exitCode !== 0) {
+    const note = result.exitCode === 1 && stdout ? ": no match for the last filter; the output above is still valid" : "";
+    lines.push(`[exit code: ${result.exitCode}${note}]`);
+  }
   const isError = result.spawnError !== undefined || result.aborted || result.timedOut || result.exitCode !== 0;
   return { output: lines.join("\n"), isError };
 }
