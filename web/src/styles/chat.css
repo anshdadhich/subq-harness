@@ -135,10 +135,9 @@
 
 .chat__jump-dock {
   position: absolute;
-  left: 50%;
+  right: 16px;
   bottom: 16px;
   z-index: 5;
-  transform: translateX(-50%);
 }
 
 .chat__jump {
