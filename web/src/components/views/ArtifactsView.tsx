@@ -72,6 +72,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   const [nonce, setNonce] = useState(0);
   const [selection, setSelection] = useState<{ start: number; end: number }>();
   const [viewed, setViewed] = useState<Set<string>>(new Set());
+  const [hideViewed, setHideViewed] = useState(false);
   const viewedKey = `subq:viewed:${view.activeSessionId ?? "workspace"}`;
   const baseId = useId();
 
@@ -108,9 +109,10 @@ export function ArtifactsView({ view, actions }: ViewProps) {
     }
   }
 
-  const activePath = selected && files.some((entry) => entry.path === selected) ? selected : files[0]?.path;
-  const activeIndex = files.findIndex((entry) => entry.path === activePath);
-  const current = activeIndex >= 0 ? files[activeIndex] : undefined;
+  const visibleFiles = hideViewed ? files.filter((entry) => !viewed.has(entry.path)) : files;
+  const activePath = selected && visibleFiles.some((entry) => entry.path === selected) ? selected : visibleFiles[0]?.path;
+  const activeIndex = visibleFiles.findIndex((entry) => entry.path === activePath);
+  const current = activeIndex >= 0 ? visibleFiles[activeIndex] : undefined;
 
   const loadFileRef = useRef(actions.loadFile);
   useEffect(() => {
@@ -171,7 +173,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   }
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = files.length - 1;
+    const last = visibleFiles.length - 1;
     let next: number;
     if (event.key === "ArrowRight") next = index === last ? 0 : index + 1;
     else if (event.key === "ArrowLeft") next = index === 0 ? last : index - 1;
@@ -179,7 +181,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
     else if (event.key === "End") next = last;
     else return;
     event.preventDefault();
-    const target = files[next];
+    const target = visibleFiles[next];
     if (!target) return;
     setSelected(target.path);
     const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
@@ -245,9 +247,16 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   const viewedCount = files.filter((entry) => viewed.has(entry.path)).length;
 
   function stepFile(offset: number) {
-    if (files.length === 0) return;
+    if (visibleFiles.length === 0) return;
     const index = activeIndex >= 0 ? activeIndex : 0;
-    const next = files[(index + offset + files.length) % files.length];
+    const next = visibleFiles[(index + offset + visibleFiles.length) % visibleFiles.length];
+    if (next) setSelected(next.path);
+  }
+
+  function stepToUnviewed() {
+    if (visibleFiles.length === 0) return;
+    const order = [...visibleFiles.slice(activeIndex + 1), ...visibleFiles.slice(0, activeIndex + 1)];
+    const next = order.find((entry) => !viewed.has(entry.path));
     if (next) setSelected(next.path);
   }
 
@@ -262,6 +271,8 @@ export function ArtifactsView({ view, actions }: ViewProps) {
         stepFile(-1);
       } else if (event.key.toLowerCase() === "v" && activePath) {
         toggleViewed(activePath);
+      } else if (event.key.toLowerCase() === "u") {
+        stepToUnviewed();
       } else {
         return;
       }
@@ -279,10 +290,21 @@ export function ArtifactsView({ view, actions }: ViewProps) {
           <p className="view__sub">
             {files.length === 0
               ? "No files changed yet."
-              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed${files.length > 1 ? " · [ ] switch · v viewed" : ""}`}
+              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed${files.length > 1 ? " · [ ] switch · v viewed · u next" : ""}`}
           </p>
         </div>
         <div className="row">
+          {files.length > 0 ? (
+            <button
+              className={`btn btn--sm btn--ghost ${hideViewed ? "is-active" : ""}`}
+              type="button"
+              aria-pressed={hideViewed}
+              onClick={() => setHideViewed((value) => !value)}
+              disabled={viewedCount === 0 && !hideViewed}
+            >
+              Hide viewed
+            </button>
+          ) : null}
           {files.length > 0 ? (
             <button className="btn btn--sm btn--ghost" type="button" onClick={markAllViewed} disabled={viewedCount === files.length}>
               Mark all viewed
@@ -306,10 +328,20 @@ export function ArtifactsView({ view, actions }: ViewProps) {
           <span className="empty__title">No artifacts yet</span>
           <p className="empty__text">Files the agent creates, edits, or deletes show up here with their diffs.</p>
         </div>
+      ) : visibleFiles.length === 0 ? (
+        <div className="empty">
+          <span className="empty__title">All files reviewed</span>
+          <p className="empty__text">Every changed file is marked viewed.</p>
+          <div className="empty__actions">
+            <button className="btn btn--sm" type="button" onClick={() => setHideViewed(false)}>
+              Show them again
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <div className="artifact-tabs" role="tablist" aria-label="Changed files">
-            {files.map((entry, index) => {
+            {visibleFiles.map((entry, index) => {
               const active = entry.path === activePath;
               return (
                 <button
