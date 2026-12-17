@@ -48,3 +48,10 @@ test("the tool-use hints follow the tools that are actually available", () => {
 test("the prompt tells the agent to follow the repository's contribution rules", () => {
   assert.ok(prompt([tool("read")]).includes("CONTRIBUTING"));
 });
+
+test("the prompt guards against silent removals and widened conditions", () => {
+  const text = prompt([tool("read")]);
+  assert.ok(text.includes("Never remove code you have not read"));
+  assert.ok(text.includes("widen a condition"));
+  assert.ok(text.includes("failing check"));
+});

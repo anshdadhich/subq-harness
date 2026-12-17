@@ -1,0 +1,238 @@
+== Disk C: ==
+Used 474.3 GB  Free 0.4 GB
+
+== Downloads folders (MB, largest first) ==
+
+     MB Folder                                    
+     -- ------                                    
+  28053 dummy                                     
+27297.4 woosh                                     
+18759.6 files (1)                                 
+13780.7 pr                                        
+ 6834.9 fweb                                      
+ 6327.9 f                                         
+ 4862.9 Finder                                    
+ 2894.4 simbox-rust                               
+   2654 edit                                      
+ 2219.1 tammy no ui                               
+ 1975.3 margin-films                              
+ 1349.8 New folder (6)                            
+ 1039.6 video                                     
+ 1000.5 files                                     
+  991.4 free                                      
+    990 chromepr                                  
+  716.2 near-intents-audit                        
+  620.5 enhance-2048-sky-runner                   
+    616 ffmpeg-old                                
+  572.1 celboil_ref                               
+    487 frames_black_hole                         
+    487 frames                                    
+  420.6 New folder                                
+  346.9 submat                                    
+  341.6 instadm                                   
+  292.3 afolderr                                  
+  284.5 hill_ticket_project                       
+  251.9 talin                                     
+  225.5 hm                                        
+  197.9 kinetic-glyph-studio                      
+  140.3 subq-bot                                  
+  140.1 files (2)                                 
+  120.2 okkc                                      
+  106.5 moment_before_manim                       
+  105.3 celboil_film                              
+   91.2 moment_before                             
+   90.6 New folder (2)                            
+   76.6 the-backup-1202-motion                    
+   69.5 afolder1                                  
+   63.8 the-backup                                
+   55.6 easyapi                                   
+   52.9 what-if-no-sleep                          
+   50.5 HyperAgents-main                          
+   41.3 ChatKeep                                  
+   39.2 result_1778679577731                      
+   38.3 New folder (10)                           
+   37.2 Idle_compressed                           
+   36.4 result_1778679577731 (1)-compressed (1)   
+   34.2 hermes-agent-main                         
+   33.2 the-wall                                  
+   25.4 refuseless                                
+   22.3 beam-1m-gauntlet                          
+   15.5 game                                      
+   10.8 revcdos-clean                             
+    9.6 finder2                                   
+    9.3 phonon-test                               
+    8.4 rapid_punching_animation                  
+    6.2 shorts-editor-m1                          
+    5.7 New folder (5)                            
+    4.7 trying freebuff                           
+    4.3 New folder (7)                            
+      4 ResizeImage IO                            
+    3.6 kinetic-glyph-studio (1)                  
+    3.1 submit                                    
+    2.7 button-main                               
+    2.4 seo-audit-skill-main                      
+    2.4 Otter river                               
+    2.2 videos                                    
+      2 New folder (11)                           
+    1.8 SaveTheChat-store-images-v4               
+    1.8 SaveTheChat-store-images-v2               
+    1.8 kinetic-glyph-studio1                     
+    1.8 SaveTheChat-store-FINAL                   
+    1.7 SaveTheChat-store-images                  
+    1.4 SaveTheChat-checkout-images               
+    1.4 project                                   
+    1.3 ilovepdf_split-range                      
+    1.3 ilovepdf_split-range (1)                  
+    1.1 New folder (8)                            
+    1.1 okc                                       
+      1 polarity pulsee                           
+    0.9 SaveTheChat-website-2026-12-13-customfield
+    0.9 my-film                                   
+    0.8 SaveTheChat-v1.8.75                       
+    0.8 SaveTheChat-v1.8.76-DEBUG                 
+    0.8 SaveTheChat-v1.8.87                       
+    0.8 SaveTheChat-v1.8.78                       
+    0.8 SaveTheChat-v1.8.79                       
+    0.8 SaveTheChat-v1.8.85                       
+    0.8 SaveTheChat-v1.8.78-DEBUG                 
+    0.8 SaveTheChat-v1.8.77-DEBUG                 
+    0.8 SaveTheChat-website-2026-12-13-community  
+    0.8 SaveTheChat-website-2026-12-13            
+    0.8 afolder                                   
+    0.8 SaveTheChat-website-2026-12-13-single     
+    0.8 SaveTheChat-website-2026-12-12 (1)        
+    0.8 SaveTheChat-website (1)                   
+    0.8 SaveTheChat-website                       
+    0.8 SaveTheChat-website-2026-12-12            
+    0.8 SaveTheChat-website (2)                   
+    0.7 SaveTheChat-v1.8.64                       
+    0.7 SaveTheChat-v1.8.67                       
+    0.7 SaveTheChat-v1.8.62                       
+    0.7 SaveTheChat-v1.8.60                       
+    0.7 SaveTheChat-v1.8.61                       
+    0.7 SaveTheChat-v1.8.71                       
+    0.7 SaveTheChat-v1.8.72                       
+    0.7 SaveTheChat-v1.8.70                       
+    0.7 SaveTheChat-v1.8.68                       
+    0.7 SaveTheChat-v1.8.69                       
+    0.7 SaveTheChat-v1.8.56                       
+    0.7 SaveTheChat-v1.8.55                       
+    0.7 SaveTheChat-v1.8.27                       
+    0.7 SaveTheChat-v1.8.25                       
+    0.7 SaveTheChat-v1.8.59                       
+    0.7 SaveTheChat-v1.8.58                       
+    0.6 SaveTheChat-v1.8.13                       
+    0.6 SaveTheChat-v1.8.14                       
+    0.6 SaveTheChat-v1.8.15                       
+    0.6 SaveTheChat-v1.8.8                        
+    0.6 Satchel-website                           
+    0.6 Satchel-website (1)                       
+    0.6 SaveTheChat-v1.8.12                       
+    0.6 SaveTheChat-v1.8.16                       
+    0.6 SaveTheChat-v1.8.23                       
+    0.6 SaveTheChat-v1.8.6                        
+    0.6 SaveTheChat-v1.8.7                        
+    0.6 SaveTheChat-v1.8.22 (1)                   
+    0.6 SaveTheChat-v1.8.17                       
+    0.6 SaveTheChat-v1.8.18                       
+    0.6 SaveTheChat-v1.8.19                       
+    0.5 SaveTheChat-v1.7.6                        
+    0.4 ChatKeep-v1.3.8                           
+    0.4 gamee                                     
+    0.3 assets                                    
+    0.3 polarity pulse                            
+    0.2 Tyck-main (2)                             
+    0.1 folderr                                   
+    0.1 folder1                                   
+    0.1 ClipRadar-v1                              
+    0.1 one                                       
+      0 twilio-bounty                             
+      0 mercor                                    
+      0 bugbounty                                 
+      0 bounty-hq                                 
+      0 micro                                     
+      0 mm                                        
+      0 gitlab-bounty                             
+      0 ml                                        
+      0 wl                                        
+      0 New folder (3)                            
+      0 newfolder                                 
+      0 New folder (9)                            
+      0 seo                                       
+      0 hackenproof                               
+      0 newsletter                                
+      0 test                                      
+      0 textures                                  
+      0 gravityflow                               
+      0 ig_page_film                              
+      0 New folder (4)                            
+
+
+
+== Project subfolders (MB, largest first) ==
+
+   MB Folder      
+   -- ------      
+792.6 node_modules
+545.1 release     
+  6.6 web         
+  1.6 .subq       
+  1.1 site        
+  0.9 dist        
+  0.5 src         
+  0.3 docs        
+    0 .agents     
+    0 tests       
+    0 bin         
+    0 build       
+    0 scripts     
+
+
+
+== Home dotfolders worth checking (MB) ==
+.subq              21.6 MB
+.cache           9860.3 MB
+.npm                 67 MB
+.claude           328.3 MB
+.agents            10.2 MB
+AppData\Local     148380 MB
+
+== ~/.subq by project (MB, largest first) ==
+
+ MB Sessions Project                 
+ -- -------- -------                 
+9.9       67 New-folder-6-76bc170b   
+9.3        8 subq-bot-614eddad       
+2.2        8 simbox-rust-811beb10    
+  0        3 subq-edit-smoke-c372ba19
+  0        0 Downloads-81d04508      
+  0        2 afolder-b609234b        
+
+
+
+== ~/.subq other stores ==
+blobs             1.4 MB
+sessions         21.5 MB
+
+== 15 largest sessions across all projects ==
+
+ MB Project               Session         
+ -- -------               -------         
+5.7 subq-bot-614eddad     ses_4ce25555d2c5
+1.6 New-folder-6-76bc170b ses_0f99330fb05b
+1.4 New-folder-6-76bc170b ses_b5ef0db9961e
+  1 subq-bot-614eddad     ses_6632cb222616
+  1 New-folder-6-76bc170b ses_40a53b5fabc8
+  1 subq-bot-614eddad     ses_cb7c51780b91
+0.9 New-folder-6-76bc170b ses_c52fcf252b8c
+0.8 simbox-rust-811beb10  ses_c308f9137e37
+0.8 New-folder-6-76bc170b ses_3781118f4275
+0.7 New-folder-6-76bc170b ses_49eb00a578dc
+0.4 subq-bot-614eddad     ses_3b2e9a746270
+0.4 New-folder-6-76bc170b ses_176010150a6c
+0.4 subq-bot-614eddad     ses_650e739a00a4
+0.3 New-folder-6-76bc170b ses_892a1c81508c
+0.3 New-folder-6-76bc170b ses_89cb7e50b43c
+
+
+

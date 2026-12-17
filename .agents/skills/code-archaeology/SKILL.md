@@ -60,3 +60,5 @@ When the outcome may become a pull request, read the repository's contribution r
 - The last 20 merged PRs: title style, commit prefixes, changelog entries, sign-off.
 
 Match them exactly. A correct fix that ignores conventions gets rejected.
+
+Treat the task brief as the acceptance criteria. When it limits scope (read-only, targeted tests only), follow it, and say what a wider check would add.

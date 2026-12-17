@@ -111,6 +111,7 @@ test("the repository's code-archaeology skill loads with its workflow intact", (
     assert.ok(skill.content.includes("State the assumption"));
     assert.ok(skill.content.includes("Keep probes scoped"));
     assert.ok(skill.content.includes("CONTRIBUTING.md"));
+    assert.ok(skill.content.includes("acceptance criteria"));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
