@@ -199,6 +199,7 @@ export function ChatView({ view, actions }: ViewProps) {
     lastScrollTopRef.current = top;
     setAtBottom(distance < NEAR_BOTTOM_PX);
     if (top < 240) showEarlier();
+    updateRailWindow(element);
   };
 
   const scrollToBottom = useCallback((): void => {
@@ -249,6 +250,7 @@ export function ChatView({ view, actions }: ViewProps) {
 
   useEffect(() => {
     setVisibleCount(HISTORY_WINDOW);
+    setRailStart(0);
   }, [view.activeSessionId]);
 
   useEffect(() => {
@@ -384,6 +386,19 @@ export function ChatView({ view, actions }: ViewProps) {
       }),
     [segments],
   );
+
+  const RAIL_WINDOW = 12;
+  const [railStart, setRailStart] = useState(0);
+
+  const updateRailWindow = (element: HTMLDivElement): void => {
+    const total = userAnchors.length;
+    if (total <= RAIL_WINDOW) return;
+    const maxScroll = element.scrollHeight - element.clientHeight;
+    const ratio = maxScroll > 0 ? element.scrollTop / maxScroll : 0;
+    const index = Math.round(ratio * (total - 1));
+    const start = Math.min(Math.max(0, index - Math.floor(RAIL_WINDOW / 2)), total - RAIL_WINDOW);
+    setRailStart((previous) => (previous === start ? previous : start));
+  };
 
   const [railThumb, setRailThumb] = useState<{ center: number; visible: boolean } | undefined>(undefined);
 
@@ -567,13 +582,13 @@ export function ChatView({ view, actions }: ViewProps) {
                 aria-hidden="true"
               />
             ) : null}
-            {userAnchors.slice(-50).map((anchor, index) => (
+            {userAnchors.slice(railStart, railStart + RAIL_WINDOW).map((anchor, index) => (
               <button
                 key={anchor.id}
                 type="button"
                 className="chat__rail-dot"
                 data-tip={anchor.label}
-                aria-label={`Jump to message ${index + 1}: ${anchor.label}`}
+                aria-label={`Jump to message ${railStart + index + 1} of ${userAnchors.length}: ${anchor.label}`}
                 onClick={() => jumpToMessage(anchor.id)}
               />
             ))}
