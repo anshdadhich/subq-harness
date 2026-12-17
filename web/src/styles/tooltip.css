@@ -1,6 +1,7 @@
 .hover-tip {
   position: fixed;
   z-index: var(--z-menu);
+  width: max-content;
   max-width: min(320px, calc(100vw - 32px));
   padding: 6px 9px;
   border-radius: var(--radius-sm);
