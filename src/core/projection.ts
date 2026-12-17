@@ -122,6 +122,8 @@ export interface SessionProjection {
   traces: TraceEntry[];
   steps: StepSummary[];
   files: FileSummary[];
+  latestTurnId?: string;
+  latestTurnFiles?: FileChangeRecord[];
   todos: TodoItem[];
   usage: Usage;
   approvals: ApprovalView[];
@@ -226,6 +228,8 @@ export class ProjectionAccumulator {
         openTurn = true;
         projection.turnCount++;
         projection.error = undefined;
+        projection.latestTurnId = event.data.turnId;
+        projection.latestTurnFiles = [];
         break;
       case "turn/end":
         openTurn = false;
@@ -384,6 +388,7 @@ export class ProjectionAccumulator {
           deletions: (existing?.deletions ?? 0) + event.data.deletions,
           touches: (existing?.touches ?? 0) + 1,
         });
+        (projection.latestTurnFiles ??= []).push(event.data);
         projection.traces.push({
           seq: event.seq,
           ts: event.ts,

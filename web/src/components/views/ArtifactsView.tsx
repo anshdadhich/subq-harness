@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ViewProps } from "../../lib/contracts";
 import type { FileView } from "../../lib/contracts";
+import type { FileSummary } from "@harness/core/projection";
 import { appendComposer } from "../chat/Composer";
 import "../../styles/views.css";
 
@@ -100,7 +101,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   }
 
   function markAllViewed() {
-    const next = new Set(files.map((entry) => entry.path));
+    const next = new Set(scopedFiles.map((entry) => entry.path));
     setViewed(next);
     try {
       window.localStorage.setItem(viewedKey, JSON.stringify([...next]));
@@ -109,10 +110,34 @@ export function ArtifactsView({ view, actions }: ViewProps) {
     }
   }
 
-  const visibleFiles = hideViewed ? files.filter((entry) => !viewed.has(entry.path)) : files;
+  const [scope, setScope] = useState<"all" | "latest">("all");
+  const latestFiles = view.projection?.latestTurnFiles ?? [];
+  const projectionSeq = view.projection?.lastSeq;
+  const scopedFiles: FileSummary[] = useMemo(() => {
+    if (scope === "all" || latestFiles.length === 0) return files;
+    const map = new Map<string, FileSummary>();
+    for (const change of latestFiles) {
+      const existing = map.get(change.path);
+      map.set(change.path, {
+        ...change,
+        additions: (existing?.additions ?? 0) + change.additions,
+        deletions: (existing?.deletions ?? 0) + change.deletions,
+        touches: (existing?.touches ?? 0) + 1,
+      });
+    }
+    return [...map.values()];
+    // latestFiles mutates in place; the projection sequence is the invalidation signal.
+  }, [scope, files, projectionSeq]);
+  const visibleFiles = hideViewed ? scopedFiles.filter((entry) => !viewed.has(entry.path)) : scopedFiles;
   const activePath = selected && visibleFiles.some((entry) => entry.path === selected) ? selected : visibleFiles[0]?.path;
   const activeIndex = visibleFiles.findIndex((entry) => entry.path === activePath);
   const current = activeIndex >= 0 ? visibleFiles[activeIndex] : undefined;
+  const latestMode = scope === "latest";
+  const shownFile: FileView | undefined = latestMode
+    ? current
+      ? { path: current.path, content: "", ...(current.diff ? { diff: current.diff } : {}) }
+      : undefined
+    : file;
 
   const loadFileRef = useRef(actions.loadFile);
   useEffect(() => {
@@ -120,6 +145,12 @@ export function ArtifactsView({ view, actions }: ViewProps) {
   }, [actions.loadFile]);
 
   useEffect(() => {
+    if (latestMode) {
+      setFile(undefined);
+      setError(undefined);
+      setLoading(false);
+      return;
+    }
     if (!activePath) {
       setFile(undefined);
       setError(undefined);
@@ -150,15 +181,15 @@ export function ArtifactsView({ view, actions }: ViewProps) {
     return () => {
       live = false;
     };
-  }, [activePath, nonce]);
+  }, [activePath, nonce, latestMode]);
 
-  const totals = files.reduce(
+  const totals = scopedFiles.reduce(
     (acc, entry) => ({ additions: acc.additions + entry.additions, deletions: acc.deletions + entry.deletions }),
     { additions: 0, deletions: 0 },
   );
 
   async function copyPatch() {
-    const text = file?.diff ?? file?.content;
+    const text = shownFile?.diff ?? shownFile?.content;
     if (!text) return;
     if (!navigator.clipboard) {
       actions.toast("Clipboard is not available in this browser context");
@@ -244,7 +275,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
     }
   }
 
-  const viewedCount = files.filter((entry) => viewed.has(entry.path)).length;
+  const viewedCount = scopedFiles.filter((entry) => viewed.has(entry.path)).length;
 
   function stepFile(offset: number) {
     if (visibleFiles.length === 0) return;
@@ -288,13 +319,33 @@ export function ArtifactsView({ view, actions }: ViewProps) {
         <div className="view__title-group">
           <h2 className="view__title">Artifacts &amp; diffs</h2>
           <p className="view__sub">
-            {files.length === 0
+            {scopedFiles.length === 0
               ? "No files changed yet."
-              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed${files.length > 1 ? " · [ ] switch · v viewed · u next" : ""}`}
+              : `${scopedFiles.length} ${latestMode ? "in the latest turn" : "changed"} ${scopedFiles.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${scopedFiles.length} viewed${visibleFiles.length > 1 ? " · [ ] switch · v viewed · u next" : ""}`}
           </p>
         </div>
         <div className="row">
-          {files.length > 0 ? (
+          <div className="row" role="group" aria-label="Diff scope">
+            <button
+              className={`btn btn--sm ${latestMode ? "btn--ghost" : ""}`}
+              type="button"
+              aria-pressed={!latestMode}
+              onClick={() => setScope("all")}
+            >
+              All changes
+            </button>
+            <button
+              className={`btn btn--sm ${latestMode ? "" : "btn--ghost"}`}
+              type="button"
+              aria-pressed={latestMode}
+              disabled={latestFiles.length === 0}
+              title={view.projection?.latestTurnId}
+              onClick={() => setScope("latest")}
+            >
+              Latest turn
+            </button>
+          </div>
+          {scopedFiles.length > 0 ? (
             <button
               className={`btn btn--sm btn--ghost ${hideViewed ? "is-active" : ""}`}
               type="button"
@@ -305,12 +356,12 @@ export function ArtifactsView({ view, actions }: ViewProps) {
               Hide viewed
             </button>
           ) : null}
-          {files.length > 0 ? (
-            <button className="btn btn--sm btn--ghost" type="button" onClick={markAllViewed} disabled={viewedCount === files.length}>
+          {scopedFiles.length > 0 ? (
+            <button className="btn btn--sm btn--ghost" type="button" onClick={markAllViewed} disabled={viewedCount === scopedFiles.length}>
               Mark all viewed
             </button>
           ) : null}
-          <button className="btn btn--sm" type="button" onClick={copyPatch} disabled={!file || loading}>
+          <button className="btn btn--sm" type="button" onClick={copyPatch} disabled={!shownFile || loading}>
             <CopyIcon />
             Copy patch
           </button>
@@ -390,12 +441,12 @@ export function ArtifactsView({ view, actions }: ViewProps) {
                   </button>
                 </div>
               </div>
-            ) : file ? (
-              file.diff ? (
+            ) : shownFile ? (
+              shownFile.diff ? (
                 <div className="diff artifact-diff">
                   <div className="diff__head">
-                    <span className="diff__file" title={file.path}>
-                      {file.path}
+                    <span className="diff__file" title={shownFile.path}>
+                      {shownFile.path}
                     </span>
                     <span className="row">
                       {current ? <span className="badge">{kindLetter(current.kind)}</span> : null}
@@ -406,11 +457,11 @@ export function ArtifactsView({ view, actions }: ViewProps) {
                       ) : null}
                       <button
                         type="button"
-                        className={`btn btn--sm btn--ghost ${viewed.has(file.path) ? "is-active" : ""}`}
-                        aria-pressed={viewed.has(file.path)}
-                        onClick={() => toggleViewed(file.path)}
+                        className={`btn btn--sm btn--ghost ${viewed.has(shownFile.path) ? "is-active" : ""}`}
+                        aria-pressed={viewed.has(shownFile.path)}
+                        onClick={() => toggleViewed(shownFile.path)}
                       >
-                        {viewed.has(file.path) ? "✓ Viewed" : "Mark viewed"}
+                        {viewed.has(shownFile.path) ? "✓ Viewed" : "Mark viewed"}
                       </button>
                     </span>
                   </div>
@@ -470,11 +521,13 @@ export function ArtifactsView({ view, actions }: ViewProps) {
               ) : (
                 <div className="code artifact-raw">
                   <div className="code__head">
-                    <span className="mono">{file.path}</span>
+                    <span className="mono">{shownFile.path}</span>
                     <span className="grow" />
-                    <span>{file.content.split("\n").length} lines</span>
+                    {latestMode ? <span>no text diff</span> : <span>{shownFile.content.split("\n").length} lines</span>}
                   </div>
-                  <pre className="code__body">{file.content || "(empty file)"}</pre>
+                  <pre className="code__body">
+                    {latestMode ? "(no text diff recorded for this file in the latest turn)" : shownFile.content || "(empty file)"}
+                  </pre>
                 </div>
               )
             ) : null}

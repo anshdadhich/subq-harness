@@ -192,3 +192,17 @@ test("pending approvals surface as waiting", () => {
   assert.equal(projection.status, "waiting");
   assert.equal(projection.approvals.length, 1);
 });
+
+test("the latest turn's file changes are tracked separately from the aggregate", () => {
+  const events = baseEvents();
+  events.push(
+    ev("file/change", { path: "a.ts", kind: "modify", additions: 1, deletions: 0, diff: "d1" }),
+    ev("turn/end", { turnId: "t1", reason: { kind: "completed" } }),
+    ev("turn/start", { turnId: "t2" }),
+    ev("file/change", { path: "b.ts", kind: "add", additions: 2, deletions: 0, diff: "d2" }),
+  );
+  const projection = projectSession(events);
+  assert.equal(projection.latestTurnId, "t2");
+  assert.deepEqual(projection.latestTurnFiles?.map((entry) => entry.path), ["b.ts"]);
+  assert.deepEqual(projection.files.map((entry) => entry.path).sort(), ["a.ts", "b.ts"]);
+});
