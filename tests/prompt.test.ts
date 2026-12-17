@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildSystemPrompt } from "../src/agent/prompt.js";
+import type { HarnessConfig } from "../src/core/config.js";
+import type { MemoryService, SkillRegistry } from "../src/core/contracts.js";
+import type { ToolSpec } from "../src/llm/types.js";
+
+function prompt(tools: ToolSpec[]): string {
+  const skills = {
+    list: () => [],
+    catalog: () => "<available_skills>\n</available_skills>",
+    get: () => undefined,
+  } as unknown as SkillRegistry;
+  const memory = { promptBlock: () => "" } as unknown as MemoryService;
+  return buildSystemPrompt({
+    config: { apiKey: "k", skills: { enabled: true } } as HarnessConfig,
+    cwd: "C:/work",
+    model: "m",
+    mode: "build",
+    permission: "auto",
+    autonomy: 2,
+    skills,
+    memory,
+    tools,
+  });
+}
+
+function tool(name: string): ToolSpec {
+  return { name, description: name, parameters: { type: "object" } };
+}
+
+test("the tool-use hints mention run_code only when it is available", () => {
+  assert.ok(prompt([tool("run_code")]).includes("write one `run_code` program"));
+  assert.ok(!prompt([tool("read")]).includes("run_code"));
+});
+
+test("the tool-use hints follow the tools that are actually available", () => {
+  const full = prompt([tool("task"), tool("web_search"), tool("memory"), tool("question")]);
+  for (const needle of ["parallel subagents", "`web_search`", "`memory`", "`question`"]) {
+    assert.ok(full.includes(needle), needle);
+  }
+  const bare = prompt([tool("read")]);
+  for (const needle of ["parallel subagents", "`web_search`", "`memory`", "`question`"]) {
+    assert.ok(!bare.includes(needle), needle);
+  }
+});
+
+test("the prompt tells the agent to follow the repository's contribution rules", () => {
+  assert.ok(prompt([tool("read")]).includes("CONTRIBUTING"));
+});

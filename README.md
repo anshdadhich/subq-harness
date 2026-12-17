@@ -231,7 +231,7 @@ Sessions, blobs, spills and memory live under `~/.subq` (override with `SUBQ_HOM
 
 ## Extending
 
-- **Skills:** drop `SKILL.md` files in `.subq/skills/<name>/`, `.agents/skills/<name>/`, or `~/.subq/skills/<name>/`. The agent sees a budgeted catalog and loads a skill with the `skill` tool.
+- **Skills:** drop `SKILL.md` files in `.subq/skills/<name>/`, `.agents/skills/<name>/`, or `~/.subq/skills/<name>/`. The agent sees a budgeted catalog and loads a skill with the `skill` tool. The repo ships `code-archaeology` in `.agents/skills/` (bundled into packaged builds), so the agent can trace a bug back to the assumption that caused it across commits, design docs and tests. Issue context comes from `web_fetch`, a GitHub MCP server, or read-only `gh` commands. Set `skills.enabled` to `false` in `subq.json` to turn skills off.
 - **Hooks:** configure `hooks` in `subq.json` for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `SubagentStart`, `SubagentStop`, `Stop`, `PreCompact`, `PostCompact`, `SessionEnd`. Each command receives a JSON payload on stdin; exit code `2` blocks with stderr as the reason; stdout JSON may return `additionalContext`, `updatedInput`, or `updatedResult`.
 - **Plugins:** `.subq/plugins/<name>/plugin.json` can bundle skills, hooks, MCP servers and commands; an optional `index.mjs` exporting `activate(api)` registers tools and commands at runtime.
 - **MCP:** add stdio servers under `mcpServers` in `subq.json`. Tool schemas stay inline while small, and switch to progressive disclosure (`tool_search` + `mcp_invoke`) past 64 tools or the token budget.

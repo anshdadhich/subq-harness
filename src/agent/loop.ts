@@ -47,6 +47,7 @@ const PLAN_TOOLS = new Set([
   "read",
   "glob",
   "grep",
+  "shell",
   "todo_write",
   "skill",
   "tool_search",

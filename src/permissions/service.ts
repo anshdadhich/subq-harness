@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PermissionDecision, PermissionRequest, PermissionService } from "../core/contracts.js";
 import type { HarnessConfig, PermissionRules } from "../core/config.js";
+import type { AgentMode } from "../core/events.js";
 import type { Session } from "../core/session.js";
 import { deferred, type Deferred } from "../shared/deferred.js";
 
@@ -94,6 +95,9 @@ export class PermissionServiceImpl implements PermissionService {
     const permission = sessionPermissionMode(request.session) ?? this.permissionValue;
 
     if (matchesAny(rules.deny ?? [], request.toolName, content)) return "deny";
+    if (sessionMode(request.session) === "plan" && request.toolName === "shell" && shellRisk(content) !== "safe") {
+      return "deny";
+    }
     if (permission === "full") return "allow";
     if (this.isHardDanger(request, content)) return "ask";
     if (matchesAny(rules.ask ?? [], request.toolName, content)) return "ask";
@@ -223,9 +227,22 @@ export function sessionPermissionMode(session: Session): HarnessConfig["permissi
   return undefined;
 }
 
+export function sessionMode(session: Session): AgentMode | undefined {
+  const events = session.all;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (!event) continue;
+    if (event.type === "session/mode") return event.data.mode;
+    if (event.type === "session/created") return event.data.mode;
+  }
+  return undefined;
+}
+
 const SAFE_SHELL: RegExp[] = [
   /^(ls|dir|pwd|cd|cat|type|head|tail|wc|echo|where|which|whoami|hostname|date|tree)(\s|$)/i,
-  /^git\s+(status|diff|log|show|branch|rev-parse|ls-files|grep|blame|remote)(\s|$)/i,
+  /^git\s+(status|diff|log|show|branch|rev-parse|ls-files|grep|blame|remote|rev-list|describe|merge-base|shortlog|cat-file|name-rev|archive|worktree\s+list|bisect\s+(log|status|view|visualize|terms))(\s|$)/i,
+  /^git\s+tag(\s+(-l|--list))?(\s+[^-]\S*)?\s*$/i,
+  /^gh\s+(issue\s+(view|list|status)|pr\s+(view|list|diff|checks|status)|release\s+(view|list)|search\s+\S+|repo\s+view)(\s|$)/i,
   /^(rg|grep|find|findstr|fd)(\s|$)/i,
   /^(node|npm|pnpm|yarn|python|py|deno|bun)\s+(--version|-v|--help)$/i,
   /^(Get-ChildItem|Get-Content|Select-String|Test-Path|Get-Item|Measure-Object|Resolve-Path|Get-Location)(\s|$)/i,
@@ -235,6 +252,7 @@ const TEST_SHELL: RegExp[] = [
   /^(npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|typecheck|check|vitest|jest)(\s|$)/i,
   /^(npx|pnpm\s+exec|yarn\s+exec)\s+(tsc|vitest|jest|eslint|prettier)(\s|$)/i,
   /^(tsc|vitest|jest|pytest|cargo\s+(test|check)|go\s+test|dotnet\s+test)(\s|$)/i,
+  /^git\s+(bisect\s+(start|good|bad|skip|reset)|worktree\s+(add|remove|prune|lock|unlock))(\s|$)/i,
 ];
 
 export function shellRisk(command: string): "safe" | "test" | "risky" {

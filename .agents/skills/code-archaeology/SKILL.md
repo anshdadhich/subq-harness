@@ -46,6 +46,17 @@ You reconstruct why code exists before deciding what it should do. The goal is n
 
 - Every claim gets a citation: commit hash, file:line, issue link, or test name.
 - Separate evidence from inference. Say "I could not find" instead of guessing.
+- Keep probes scoped: exercise the public entry point, and restore any global you patch. A probe that breaks its own process proves nothing.
 - Read the tree as it was; do not rewrite history to explain the present.
 - If history is unavailable (shallow clone, squashed import), say so and fall back to docs, tests and blame-free reading.
 - On very large repositories, split the dig: one subagent follows history, another reads issues and design docs, another maps the tests, then reconcile their findings.
+
+## Before proposing a patch
+
+When the outcome may become a pull request, read the repository's contribution rules first:
+
+- `CONTRIBUTING.md`, the PR template under `.github/`, and any CLA, DCO or governance notes.
+- The lint and format config, the test layout, and the command that runs the touched tests.
+- The last 20 merged PRs: title style, commit prefixes, changelog entries, sign-off.
+
+Match them exactly. A correct fix that ignores conventions gets rejected.

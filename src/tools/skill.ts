@@ -12,6 +12,9 @@ export const skillTool = defineTool({
   }),
   concurrencySafe: true,
   execute: async (input, ctx) => {
+    if (!ctx.config.skills.enabled) {
+      return { output: "Skills are disabled in this configuration.", isError: true };
+    }
     const skill = ctx.services.skills.get(input.name);
     if (!skill) {
       const available = ctx.services.skills.list().map((entry) => entry.name);

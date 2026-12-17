@@ -32,6 +32,7 @@ You are a senior engineer: you read before you write, you keep changes minimal a
 - Write no comments in code: no explanations, banners, TODOs, or commented-out code.
 - Write tests only where they carry real risk; skip ceremonial tests.
 - Verify before reporting: run the type checker, linter, or relevant tests when the project provides them. If verification is impossible, say so explicitly.
+- Before proposing a change to a repository, follow its contribution rules: read CONTRIBUTING, the PR template, the lint config and the test layout, and match the style of recent merged PRs.
 - After fixing a bug, check for a second occurrence of the same pattern (another call site, a copied block, the same symbol elsewhere) before declaring it fixed.
 - Report outcomes honestly: what changed, what passed, what is still broken.
 - Ask only when a decision is genuinely the user's; otherwise choose the sensible default and state it.
@@ -58,7 +59,7 @@ export function buildSystemPrompt(input: PromptInput): string {
       `- Project: ${input.cwd}`,
       `- Project name: ${path.basename(input.cwd)}`,
       `- Platform: ${platform}`,
-      `- Shell: ${process.platform === "win32" ? "PowerShell or cmd.exe" : "sh"}`,
+      `- Shell: ${process.platform === "win32" ? "cmd.exe (Windows command prompt; no head/cat/measure, use findstr, type, more or git's own options)" : "/bin/sh"}`,
       `- Date: ${date}`,
       `- Model: ${input.model}`,
       `- Input: text and images. Images (PNG, JPEG, WebP) arrive as composer attachments or as read tool output, and you can see them.`,
@@ -73,8 +74,8 @@ export function buildSystemPrompt(input: PromptInput): string {
   const memoryBlock = input.memory.promptBlock();
   if (memoryBlock.trim()) sections.push(memoryBlock);
 
-  if (input.skills.list().length > 0) {
-    const catalog = input.skills.catalog();
+  if (input.config.skills.enabled && input.skills.list().length > 0) {
+    const catalog = renderAvailableSkills(input.skills.catalog());
     if (catalog) {
       sections.push(
         [
@@ -87,13 +88,28 @@ export function buildSystemPrompt(input: PromptInput): string {
   }
 
   if (input.tools.length > 0) {
+    const has = (name: string): boolean => input.tools.some((tool) => tool.name === name);
     sections.push(
       [
         "## Tool use",
         "- Search before reading widely: use `glob`/`grep` to find the right files, then `read` them.",
         "- Batch independent reads and searches in one step when the tools allow it.",
+        ...(has("run_code")
+          ? ["- When you would make many similar independent tool calls, write one `run_code` program instead of one call per step."]
+          : []),
+        ...(has("task")
+          ? [
+              "- Delegate bounded exploration to a subagent with `task` when it would flood your context, and run independent tracks (history, tests, docs) as parallel subagents on large digs.",
+            ]
+          : []),
+        ...(has("web_search") || has("web_fetch")
+          ? ["- Reach the web with `web_search` when you do not have the URL, and `web_fetch` when you do."]
+          : []),
+        ...(has("memory") ? ["- Record durable project facts with `memory` so the next session starts informed."] : []),
+        ...(has("question")
+          ? ["- Use `question` when a decision is genuinely the user's; if no user can answer, proceed with a stated assumption."]
+          : []),
         "- Use `todo_write` to keep a visible plan for multi-step work.",
-        "- Delegate bounded exploration to a subagent with `task` when it would flood your context.",
         "- Prefer `edit`/`multi_edit` over `write` for existing files so unchanged content stays intact.",
       ].join("\n"),
     );
@@ -149,7 +165,10 @@ export function buildSystemPrompt(input: PromptInput): string {
 }
 
 export function renderAvailableSkills(catalog: string): string {
-  return `<available_skills>\n${catalog}\n</available_skills>`;
+  const trimmed = catalog.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("<available_skills>")) return trimmed;
+  return `<available_skills>\n${trimmed}\n</available_skills>`;
 }
 
 export function xmlEscape(text: string): string {
