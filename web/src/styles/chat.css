@@ -135,8 +135,10 @@
 
 .chat__jump-dock {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  /* Mirror the composer: 24px footer padding plus half of the space left
+     over when the centered min(680px, 100%) column does not fill the width. */
+  right: calc(24px + max(0px, (100% - 728px) / 2));
+  bottom: 10px;
   z-index: 5;
 }
 
