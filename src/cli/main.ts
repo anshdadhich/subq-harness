@@ -146,8 +146,8 @@ function configOverrides(flags: Record<string, string | boolean>): Partial<Harne
   return overrides;
 }
 
-function requestedMode(flags: Record<string, string | boolean>): "build" | "plan" | "research" | "direct" | undefined {
-  return flags.mode === "plan" || flags.mode === "build" || flags.mode === "research" || flags.mode === "direct"
+function requestedMode(flags: Record<string, string | boolean>): "build" | "plan" | "research" | "orchestrator" | undefined {
+  return flags.mode === "plan" || flags.mode === "build" || flags.mode === "research" || flags.mode === "orchestrator"
     ? flags.mode
     : undefined;
 }

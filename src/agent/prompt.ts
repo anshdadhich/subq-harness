@@ -107,7 +107,7 @@ export function buildSystemPrompt(input: PromptInput): string {
           : []),
         ...(has("task") && has("question")
           ? [
-              "- If the request clearly splits into three or more independent tracks, offer to switch to direct mode with `question` instead of doing everything serially.",
+              "- If the request clearly splits into three or more independent tracks, offer to switch to orchestrator mode with `question` instead of doing everything serially.",
             ]
           : []),
         ...(has("web_search") || has("web_fetch")
@@ -159,10 +159,10 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   }
 
-  if (input.mode === "direct") {
+  if (input.mode === "orchestrator") {
     sections.push(
       [
-        "## Direct mode",
+        "## Orchestrator mode",
         "You supervise work instead of doing it yourself.",
         "- Split the request into independent tracks and start one subagent per track with `task`. Write every brief as if the subagent knows nothing: goal, constraints, files, expected output, how to verify.",
         "- Do not poll: reports arrive as messages when a subagent finishes. End your turn after starting work.",
@@ -202,7 +202,7 @@ export function buildSystemPrompt(input: PromptInput): string {
 function modeLabel(mode: AgentMode): string {
   if (mode === "plan") return "plan (read-only until the plan is approved)";
   if (mode === "research") return "research (gather multiple sources, cite them)";
-  if (mode === "direct") return "direct (supervise subagent workers, keep a digest)";
+  if (mode === "orchestrator") return "orchestrator (supervise subagent workers, keep a digest)";
   return "build";
 }
 

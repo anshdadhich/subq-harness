@@ -66,18 +66,18 @@ test("a reviewer subagent gets review instructions and a no-approve mandate", ()
   assert.ok(!plain.includes("## Review task"));
 });
 
-test("direct mode tells the agent to delegate, review reports and keep a digest", () => {
-  const text = prompt([tool("task")], { mode: "direct" });
-  assert.ok(text.includes("## Direct mode"));
+test("orchestrator mode tells the agent to delegate, review reports and keep a digest", () => {
+  const text = prompt([tool("task")], { mode: "orchestrator" });
+  assert.ok(text.includes("## Orchestrator mode"));
   assert.ok(text.includes("DIGEST.md"));
   assert.ok(text.includes("Do not poll"));
-  assert.ok(text.includes("direct (supervise subagent workers"));
-  assert.ok(!prompt([tool("task")]).includes("## Direct mode"));
+  assert.ok(text.includes("orchestrator (supervise subagent workers"));
+  assert.ok(!prompt([tool("task")]).includes("## Orchestrator mode"));
 });
 
-test("build mode offers direct mode for splittable work only when it can delegate and ask", () => {
+test("build mode offers orchestrator mode for splittable work only when it can delegate and ask", () => {
   const withBoth = prompt([tool("task"), tool("question")]);
-  assert.ok(withBoth.includes("direct mode"));
+  assert.ok(withBoth.includes("orchestrator mode"));
   const without = prompt([tool("task")]);
-  assert.ok(!without.includes("direct mode"));
+  assert.ok(!without.includes("orchestrator mode"));
 });

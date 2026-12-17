@@ -1,7 +1,7 @@
 import type { ChatContentPart } from "../llm/types.js";
 
 export type PermissionMode = "ask" | "auto" | "full";
-export type AgentMode = "build" | "plan" | "research" | "direct";
+export type AgentMode = "build" | "plan" | "research" | "orchestrator";
 export type AutonomyLevel = 0 | 1 | 2 | 3 | 4;
 
 export const AUTONOMY_LABELS = ["Ask first", "Edit files", "Run tests", "Open PRs", "Deploy"] as const;
