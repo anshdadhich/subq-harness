@@ -1973,6 +1973,7 @@
 }
 
 .chat__rail-dot {
+  position: relative;
   flex: none;
   width: 6px;
   height: 6px;
@@ -1982,6 +1983,14 @@
   background: var(--text-3);
   cursor: pointer;
   transition: background var(--dur-fast);
+}
+
+/* Keep the tooltip and the sliding indicator in agreement: the visual dot is
+   6px, but the pointer target covers the gaps between dots too. */
+.chat__rail-dot::before {
+  content: "";
+  position: absolute;
+  inset: -1px -6px;
 }
 
 .chat__rail-dot:hover,
