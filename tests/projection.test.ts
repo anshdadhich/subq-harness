@@ -40,6 +40,29 @@ test("model context orders tool results by the assistant's call order", () => {
   assert.equal(messages[3]?.toolCallId, "call_b");
 });
 
+test("PR watch state is projected without entering the model context", () => {
+  const events = baseEvents();
+  events.push(
+    ev("pr-watch/state", {
+      prKey: "o/r#1",
+      label: "CI failing",
+      tone: "warning",
+      status: "needs_fix",
+      reason: "ci",
+      turns: 2,
+      automaticTurns: 2,
+      updatedAt: 123,
+    }),
+  );
+  const projection = projectSession(events);
+  assert.equal(projection.prWatch?.label, "CI failing");
+  assert.equal(projection.prWatch?.tone, "warning");
+  assert.equal(projection.prWatch?.turns, 2);
+  const { messages } = deriveModelContext(events);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0]?.role, "user");
+});
+
 test("compaction shadows an earlier range and keeps a summary", () => {
   const events = baseEvents();
   events.push(

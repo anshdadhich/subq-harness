@@ -304,6 +304,17 @@ export function Inspector({ view, actions, open = false, onClose, drawer = false
 
         {projection ? (
           <div className="inspector__content">
+            {projection.prWatch ? (
+              <div className="run-rows">
+                <div className="inspector-row" title={`${projection.prWatch.turns} turns · ${projection.prWatch.automaticTurns} automatic`}>
+                  <PrIcon />
+                  <span>PR watch</span>
+                  <span className="inspector-row__value">
+                    <span className={`badge ${prWatchBadge(projection.prWatch.tone)}`}>{projection.prWatch.label}</span>
+                  </span>
+                </div>
+              </div>
+            ) : null}
             <div className="run-rows">
               <AutonomySlider
                 value={projection.permission}
@@ -770,6 +781,24 @@ function CopyIcon() {
       <path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" />
     </svg>
   );
+}
+
+function PrIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="4.5" cy="3.5" r="1.6" />
+      <circle cx="4.5" cy="12.5" r="1.6" />
+      <circle cx="11.5" cy="6.5" r="1.6" />
+      <path d="M4.5 5.1v5.8M11.5 8.1v1.4a3 3 0 0 1-3 3h-1.4" />
+    </svg>
+  );
+}
+
+function prWatchBadge(tone: "neutral" | "success" | "warning" | "danger"): string {
+  if (tone === "success") return "badge--ok";
+  if (tone === "warning") return "badge--live";
+  if (tone === "danger") return "badge--danger";
+  return "";
 }
 
 export default Inspector;

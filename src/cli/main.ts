@@ -437,6 +437,8 @@ async function runWatch(
   if (typeof flags.session === "string") session = runtime.openSession(flags.session);
   else if (flags.continue === true) session = runtime.openSession(runtime.listSessions()[0]?.id ?? "");
   session ??= runtime.createSession();
+  const watchSession = session;
+  let lastWatchState = "";
 
   if (runtime.config.permission === "ask") {
     console.error(
@@ -455,7 +457,7 @@ async function runWatch(
     `${style.amber("subq")} ${style.gray(VERSION)} ${style.gray("watch")} → ${style.bold(target ?? "the pull request of this branch")} ${style.gray(`(every ${Math.round(pollMs / 1000)}s)`)}`,
   );
   const state = await watchPullRequest({
-    session,
+    session: watchSession,
     runner: runtime.runner,
     signal: controller.signal,
     pollMs,
@@ -472,7 +474,23 @@ async function runWatch(
     },
     onState: (current) => {
       const status = watchStatus(current);
-      if (status) console.log(style.gray(`[watch] ${status.label}`));
+      if (!status) return;
+      const line = `${status.label}|${status.tone}|${current.readiness?.status ?? ""}|${current.needsUser === true}|${current.turns}|${current.automaticTurns}`;
+      if (line === lastWatchState) return;
+      lastWatchState = line;
+      const reason = current.readiness !== undefined && "reason" in current.readiness ? current.readiness.reason : undefined;
+      watchSession.append("pr-watch/state", {
+        prKey: current.prKey,
+        label: status.label,
+        tone: status.tone,
+        ...(current.readiness ? { status: current.readiness.status } : {}),
+        ...(reason ? { reason } : {}),
+        ...(current.needsUser ? { needsUser: true } : {}),
+        turns: current.turns,
+        automaticTurns: current.automaticTurns,
+        updatedAt: current.updatedAt,
+      });
+      console.log(style.gray(`[watch] ${status.label}`));
     },
     onWake: (wake, context) => {
       console.log(style.amber(`[watch] waking for ${wake.kind} on PR #${context.number} (head ${context.headSha.slice(0, 7)})`));

@@ -189,6 +189,17 @@ export type SessionEvent =
   | EventEnvelope<"job/end", { jobId: string; exitCode: number | null; signal?: string; durationMs: number }>
   | EventEnvelope<"skill/loaded", { name: string; path: string }>
   | EventEnvelope<"memory/update", { action: "add" | "remove"; entry: string }>
+  | EventEnvelope<"pr-watch/state", {
+      prKey: string;
+      label: string;
+      tone: "neutral" | "success" | "warning" | "danger";
+      status?: string;
+      reason?: string;
+      needsUser?: boolean;
+      turns: number;
+      automaticTurns: number;
+      updatedAt: number;
+    }>
   | EventEnvelope<"hook/result", { hook: string; status: "ok" | "blocked" | "error"; output?: string }>
   | EventEnvelope<"error", { message: string; code?: string; details?: unknown }>;
 

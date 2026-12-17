@@ -128,6 +128,15 @@ export interface SessionProjection {
   questions: QuestionView[];
   subagents: SubagentView[];
   jobs: JobView[];
+  prWatch?: {
+    prKey: string;
+    label: string;
+    tone: "neutral" | "success" | "warning" | "danger";
+    needsUser?: boolean;
+    turns: number;
+    automaticTurns: number;
+    updatedAt: number;
+  };
   context?: ContextSnapshotView;
   turnCount: number;
   stepCount: number;
@@ -390,6 +399,17 @@ export class ProjectionAccumulator {
         break;
       case "context/snapshot":
         projection.context = event.data;
+        break;
+      case "pr-watch/state":
+        projection.prWatch = {
+          prKey: event.data.prKey,
+          label: event.data.label,
+          tone: event.data.tone,
+          ...(event.data.needsUser ? { needsUser: true } : {}),
+          turns: event.data.turns,
+          automaticTurns: event.data.automaticTurns,
+          updatedAt: event.data.updatedAt,
+        };
         break;
       case "compaction":
         projection.traces.push({
