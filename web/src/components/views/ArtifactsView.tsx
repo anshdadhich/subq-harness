@@ -244,6 +244,33 @@ export function ArtifactsView({ view, actions }: ViewProps) {
 
   const viewedCount = files.filter((entry) => viewed.has(entry.path)).length;
 
+  function stepFile(offset: number) {
+    if (files.length === 0) return;
+    const index = activeIndex >= 0 ? activeIndex : 0;
+    const next = files[(index + offset + files.length) % files.length];
+    if (next) setSelected(next.path);
+  }
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "]" || event.key === "ArrowDown" && event.shiftKey) {
+        stepFile(1);
+      } else if (event.key === "[" || event.key === "ArrowUp" && event.shiftKey) {
+        stepFile(-1);
+      } else if (event.key.toLowerCase() === "v" && activePath) {
+        toggleViewed(activePath);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
     <div className="view">
       <header className="view__head">
@@ -252,7 +279,7 @@ export function ArtifactsView({ view, actions }: ViewProps) {
           <p className="view__sub">
             {files.length === 0
               ? "No files changed yet."
-              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed`}
+              : `${files.length} changed ${files.length === 1 ? "file" : "files"} · +${totals.additions} −${totals.deletions} · ${viewedCount}/${files.length} viewed${files.length > 1 ? " · [ ] switch · v viewed" : ""}`}
           </p>
         </div>
         <div className="row">
