@@ -1982,7 +1982,7 @@
   border-radius: 50%;
   background: var(--text-3);
   cursor: pointer;
-  transition: background var(--dur-fast);
+  transition: background var(--dur-fast), opacity 120ms var(--ease);
 }
 
 /* Keep the tooltip and the sliding indicator in agreement: the visual dot is

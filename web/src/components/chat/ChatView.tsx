@@ -199,7 +199,6 @@ export function ChatView({ view, actions }: ViewProps) {
     lastScrollTopRef.current = top;
     setAtBottom(distance < NEAR_BOTTOM_PX);
     if (top < 240) showEarlier();
-    updateRailWindow(element);
   };
 
   const scrollToBottom = useCallback((): void => {
@@ -250,7 +249,6 @@ export function ChatView({ view, actions }: ViewProps) {
 
   useEffect(() => {
     setVisibleCount(HISTORY_WINDOW);
-    setRailStart(0);
   }, [view.activeSessionId]);
 
   useEffect(() => {
@@ -387,39 +385,42 @@ export function ChatView({ view, actions }: ViewProps) {
     [segments],
   );
 
-  const RAIL_WINDOW = 12;
-  const [railStart, setRailStart] = useState(0);
-
-  const updateRailWindow = (element: HTMLDivElement): void => {
-    const total = userAnchors.length;
-    if (total <= RAIL_WINDOW) return;
-    const maxScroll = element.scrollHeight - element.clientHeight;
-    const ratio = maxScroll > 0 ? element.scrollTop / maxScroll : 0;
-    const index = Math.round(ratio * (total - 1));
-    const start = Math.min(Math.max(0, index - Math.floor(RAIL_WINDOW / 2)), total - RAIL_WINDOW);
-    setRailStart((previous) => (previous === start ? previous : start));
-  };
-
   const [railThumb, setRailThumb] = useState<{ center: number; visible: boolean } | undefined>(undefined);
 
   const slideRail = (event: ReactMouseEvent<HTMLElement>): void => {
     const rail = event.currentTarget;
     const pointer = event.clientY - rail.getBoundingClientRect().top;
-    let best: { center: number } | undefined;
+    const dots = Array.from(rail.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("chat__rail-dot"),
+    );
+    if (dots.length === 0) return;
+    let bestCenter = 0;
+    let bestIndex = 0;
     let bestDistance = Infinity;
-    for (const dot of Array.from(rail.children)) {
-      if (!(dot instanceof HTMLElement) || !dot.classList.contains("chat__rail-dot")) continue;
+    for (let index = 0; index < dots.length; index++) {
+      const dot = dots[index];
+      if (!dot) continue;
       const center = dot.offsetTop + dot.offsetHeight / 2;
       const distance = Math.abs(pointer - center);
       if (distance < bestDistance) {
         bestDistance = distance;
-        best = { center };
+        bestIndex = index;
+        bestCenter = center;
       }
     }
-    if (best) setRailThumb({ center: best.center, visible: true });
+    for (let index = 0; index < dots.length; index++) {
+      const dot = dots[index];
+      if (!dot) continue;
+      const opacity = Math.max(0.2, 1 - Math.abs(index - bestIndex) / 6);
+      dot.style.opacity = opacity >= 0.995 ? "" : opacity.toFixed(2);
+    }
+    setRailThumb({ center: bestCenter, visible: true });
   };
 
-  const hideRailThumb = (): void => {
+  const hideRailThumb = (event: ReactMouseEvent<HTMLElement>): void => {
+    for (const dot of Array.from(event.currentTarget.children)) {
+      if (dot instanceof HTMLElement) dot.style.opacity = "";
+    }
     setRailThumb((current) => (current ? { ...current, visible: false } : undefined));
   };
 
@@ -574,6 +575,7 @@ export function ChatView({ view, actions }: ViewProps) {
             aria-label="Jump to a message"
             onMouseMove={slideRail}
             onMouseLeave={hideRailThumb}
+            style={userAnchors.length > 24 ? { gap: 1 } : undefined}
           >
             {railThumb ? (
               <span
@@ -582,13 +584,13 @@ export function ChatView({ view, actions }: ViewProps) {
                 aria-hidden="true"
               />
             ) : null}
-            {userAnchors.slice(railStart, railStart + RAIL_WINDOW).map((anchor, index) => (
+            {userAnchors.map((anchor, index) => (
               <button
                 key={anchor.id}
                 type="button"
                 className="chat__rail-dot"
                 data-tip={anchor.label}
-                aria-label={`Jump to message ${railStart + index + 1} of ${userAnchors.length}: ${anchor.label}`}
+                aria-label={`Jump to message ${index + 1} of ${userAnchors.length}: ${anchor.label}`}
                 onClick={() => jumpToMessage(anchor.id)}
               />
             ))}
