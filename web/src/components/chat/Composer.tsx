@@ -21,8 +21,8 @@ const EFFORT_LEVELS = [
   { id: "high", label: "High" },
 ] as const;
 
-const MODE_ORDER = ["build", "plan", "research", "lead"] as const;
-const MODE_LABELS: Record<string, string> = { build: "Build", plan: "Plan", research: "Research", lead: "Lead" };
+const MODE_ORDER = ["build", "plan", "research", "direct"] as const;
+const MODE_LABELS: Record<string, string> = { build: "Build", plan: "Plan", research: "Research", direct: "Direct" };
 
 function effortToIndex(value: string | undefined): number {
   if (!value) return -1;
