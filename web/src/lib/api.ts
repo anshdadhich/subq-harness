@@ -107,7 +107,7 @@ export async function listSessions(): Promise<ApiResult<SessionSummary[]>> {
 }
 
 export async function createSession(input: { title?: string; model?: string; cwd?: string } = {}): Promise<ApiResult<SessionSummary>> {
-  return mapResult(await request<{ session: SessionSummary }>("/api/sessions", jsonInit("POST", input)), (data) => data.session);
+  return request<SessionSummary>("/api/sessions", jsonInit("POST", input));
 }
 
 export function listDirectories(path?: string): Promise<ApiResult<DirListing>> {

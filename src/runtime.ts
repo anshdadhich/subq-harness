@@ -1,7 +1,7 @@
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync, openSync, readSync, closeSync } from "node:fs";
 import type { SessionEvent } from "./core/events.js";
 import type { HarnessConfig } from "./core/config.js";
 import { loadConfig, saveProviderConfig } from "./core/config.js";
@@ -252,11 +252,46 @@ export class HarnessRuntime implements HarnessApi {
 
   openSession(id: string): Session | undefined {
     const cached = this.sessions.get(id);
-    if (cached) return cached;
+    if (cached) {
+      if (!this.staleSession(cached)) return cached;
+      this.sessions.delete(id);
+    }
     const session = this.store.openSession(id);
     if (!session) return undefined;
     this.attach(session);
     return session;
+  }
+
+  // Another process (a CLI watch, a second terminal) can append to a session
+  // this runtime has open. Never reload while a run is active here; otherwise
+  // compare the last sequence on disk with the one in memory and reopen.
+  private staleSession(session: Session): boolean {
+    if (this.runner.isRunning(session.id)) return false;
+    const cwd = session.first("session/created")?.data.cwd;
+    if (!cwd) return false;
+    const logPath = path.join(this.store.sessionDir(this.store.projectSlug(cwd), session.id), "session.jsonl");
+    try {
+      const size = statSync(logPath).size;
+      if (size === 0) return false;
+      const length = Math.min(size, 16_384);
+      const fd = openSync(logPath, "r");
+      const buffer = Buffer.alloc(length);
+      try {
+        readSync(fd, buffer, 0, length, size - length);
+      } finally {
+        closeSync(fd);
+      }
+      const lines = buffer
+        .toString("utf8")
+        .split("\n")
+        .filter((line) => line.startsWith("{\"") && line.trimEnd().endsWith("}"));
+      const last = lines.at(-1);
+      if (!last) return false;
+      const parsed = JSON.parse(last) as { seq?: unknown };
+      return typeof parsed.seq === "number" && parsed.seq > session.lastSeq;
+    } catch {
+      return false;
+    }
   }
 
   listSessions(): SessionSummary[] {

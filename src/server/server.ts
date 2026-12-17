@@ -167,7 +167,7 @@ export class HarnessServer {
       const body = await ctx.body<CreateSessionInput>();
       try {
         const session = api.createSession(body);
-        sendJson(ctx.res, 201, { session: api.sessionDetail(session.id)?.summary });
+        sendJson(ctx.res, 201, api.sessionDetail(session.id)?.summary);
       } catch (error) {
         throw new HttpError(400, error instanceof Error ? error.message : "Could not create the session");
       }
