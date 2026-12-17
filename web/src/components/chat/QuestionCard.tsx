@@ -12,6 +12,7 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const pick = (option: string): void => {
     if (question.multiple) {
@@ -48,8 +49,26 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
           {question.header && <span className="question__kicker">{question.header}</span>}
           <b>{question.question}</b>
         </div>
+        <button
+          type="button"
+          className="question__collapse"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand question" : "Collapse question"}
+          title={collapsed ? "Expand" : "Collapse"}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          <svg className={`icon icon--sm question__chevron${collapsed ? "" : " is-open"}`} viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6.5 4.5 10 8l-3.5 3.5" />
+          </svg>
+        </button>
       </header>
-      <div className="question__options" role="group" aria-label="Answers">
+      {collapsed ? (
+        answers.length > 0 ? (
+          <p className="question__preview">{answers.join(" · ")}</p>
+        ) : null
+      ) : (
+        <>
+          <div className="question__options" role="group" aria-label="Answers">
         {question.options.map((option) => {
           const active = selected.includes(option);
           return (
@@ -82,6 +101,8 @@ export function QuestionCard({ question, actions }: QuestionCardProps) {
           {done ? "Answered" : busy ? "Sending…" : "Send"}
         </button>
       </div>
+        </>
+      )}
     </section>
   );
 }

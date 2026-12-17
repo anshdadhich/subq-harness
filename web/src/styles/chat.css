@@ -1988,3 +1988,38 @@
   background: var(--running);
   transform: scale(1.4);
 }
+
+.question__collapse {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.question__collapse:hover {
+  background: var(--well);
+  color: var(--text);
+}
+
+.question__chevron {
+  transition: transform 140ms var(--ease);
+}
+
+.question__chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.question__preview {
+  margin: 0;
+  padding: 2px 2px 2px 34px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
