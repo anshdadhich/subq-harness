@@ -14,7 +14,7 @@ import type { Session } from "../core/session.js";
 import type { AutonomyLevel, PermissionMode } from "../core/events.js";
 import { formatTokens, heading, keyValue, oneLine, style, sym, table } from "./render.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 const COMMANDS = new Set([
   "exec",
