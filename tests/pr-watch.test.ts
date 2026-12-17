@@ -4,27 +4,27 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  AUTOPILOT_MAX_AUTOMATIC_TURNS,
-  AUTOPILOT_MAX_HANDLED_WAKE_KEYS,
-  AUTOPILOT_MAX_TURNS_PER_HEAD,
+  PR_WATCH_MAX_AUTOMATIC_TURNS,
+  PR_WATCH_MAX_HANDLED_WAKE_KEYS,
+  PR_WATCH_MAX_TURNS_PER_HEAD,
   PR_LEASE_STALE_MS,
   acquirePrLease,
-  autopilotStatus,
-  autopilotWakeCandidates,
+  watchStatus,
+  wakeCandidates,
   buildWakeText,
-  decideAutopilotWake,
-  initialAutopilotState,
+  decideWake,
+  initialPrWatchState,
   isTrustedFeedback,
   newFeedback,
-  observedAutopilotState,
+  observedPrWatchState,
   parseRepository,
   pullRequestReadiness,
   snapshotFromContext,
-  watchAutopilot,
-  type AutopilotObservation,
-  type AutopilotState,
+  watchPullRequest,
+  type WatchObservation,
+  type PrWatchState,
   type PrSnapshot,
-} from "../src/agent/autopilot.js";
+} from "../src/agent/pr-watch.js";
 import type { PrContext, PrFeedback } from "../src/agent/pr-context.js";
 import type { Session } from "../src/core/session.js";
 
@@ -34,8 +34,8 @@ const BASE_SNAPSHOT: PrSnapshot = {
   checks: { failed: 0, pending: 0 },
 };
 
-function state(overrides: Partial<AutopilotState> = {}): AutopilotState {
-  return { ...initialAutopilotState({ enabled: true, repository: "o/r", pullRequestNumber: 1, now: 1000 }), ...overrides };
+function state(overrides: Partial<PrWatchState> = {}): PrWatchState {
+  return { ...initialPrWatchState({ enabled: true, repository: "o/r", pullRequestNumber: 1, now: 1000 }), ...overrides };
 }
 
 test("readiness follows state, conflicts, checks, reviews, then mergeability", () => {
@@ -66,20 +66,20 @@ test("readiness follows state, conflicts, checks, reviews, then mergeability", (
 });
 
 test("wake candidates are keyed by head SHA and feedback id", () => {
-  const conflict = autopilotWakeCandidates({
+  const conflict = wakeCandidates({
     readiness: { status: "needs_fix", reason: "conflict" },
     headSha: "abc",
   });
   assert.deepEqual(conflict, [{ kind: "conflict", key: "conflict:abc" }]);
-  const reviewOnly = autopilotWakeCandidates({ readiness: { status: "needs_fix", reason: "review" }, headSha: "abc" });
+  const reviewOnly = wakeCandidates({ readiness: { status: "needs_fix", reason: "review" }, headSha: "abc" });
   assert.deepEqual(reviewOnly, []);
-  const withFeedback = autopilotWakeCandidates({
+  const withFeedback = wakeCandidates({
     readiness: { status: "needs_fix", reason: "review" },
     headSha: "abc",
     newestFeedback: { id: "c1", createdAt: "2026-01-01T00:00:00Z" },
   });
   assert.deepEqual(withFeedback, [{ kind: "review", key: "review:c1", feedbackCursor: "2026-01-01T00:00:00Z" }]);
-  const blocking = autopilotWakeCandidates({
+  const blocking = wakeCandidates({
     readiness: { status: "waiting", reason: "checks" },
     headSha: "abc",
     reviewAgentBlocking: true,
@@ -89,26 +89,26 @@ test("wake candidates are keyed by head SHA and feedback id", () => {
 
 test("decide: disabled, review failed, done and handled keys produce no wake", () => {
   const base = { headSha: "abc", readiness: { status: "needs_fix" as const, reason: "ci" as const }, candidates: [{ kind: "ci" as const, key: "ci:abc" }], runActive: false };
-  assert.deepEqual(decideAutopilotWake(state({ enabled: false }), base), { action: "none" });
-  assert.deepEqual(decideAutopilotWake(state(), { ...base, readiness: { status: "review_failed" } }), { action: "needs_user" });
-  assert.deepEqual(decideAutopilotWake(state(), { ...base, readiness: { status: "done" } }), { action: "none" });
-  assert.deepEqual(decideAutopilotWake(state({ handledWakeKeys: ["ci:abc"] }), base), { action: "none" });
-  assert.deepEqual(decideAutopilotWake(state({ needsUser: true, headSha: "abc" }), base), { action: "none" });
-  assert.deepEqual(decideAutopilotWake(state({ needsUser: true, headSha: "old" }), base), { action: "start", wake: { kind: "ci", key: "ci:abc" } });
+  assert.deepEqual(decideWake(state({ enabled: false }), base), { action: "none" });
+  assert.deepEqual(decideWake(state(), { ...base, readiness: { status: "review_failed" } }), { action: "needs_user" });
+  assert.deepEqual(decideWake(state(), { ...base, readiness: { status: "done" } }), { action: "none" });
+  assert.deepEqual(decideWake(state({ handledWakeKeys: ["ci:abc"] }), base), { action: "none" });
+  assert.deepEqual(decideWake(state({ needsUser: true, headSha: "abc" }), base), { action: "none" });
+  assert.deepEqual(decideWake(state({ needsUser: true, headSha: "old" }), base), { action: "start", wake: { kind: "ci", key: "ci:abc" } });
 });
 
 test("decide: queues while a run is active and enforces the caps", () => {
   const base = { headSha: "abc", readiness: { status: "needs_fix" as const, reason: "ci" as const }, candidates: [{ kind: "ci" as const, key: "ci:abc" }] };
-  assert.deepEqual(decideAutopilotWake(state(), { ...base, runActive: true }), { action: "queue" });
+  assert.deepEqual(decideWake(state(), { ...base, runActive: true }), { action: "queue" });
   assert.deepEqual(
-    decideAutopilotWake(state({ turns: AUTOPILOT_MAX_TURNS_PER_HEAD, turnsHeadSha: "abc" }), { ...base, runActive: false }),
+    decideWake(state({ turns: PR_WATCH_MAX_TURNS_PER_HEAD, turnsHeadSha: "abc" }), { ...base, runActive: false }),
     { action: "needs_user" },
   );
   assert.deepEqual(
-    decideAutopilotWake(state({ automaticTurns: AUTOPILOT_MAX_AUTOMATIC_TURNS }), { ...base, runActive: false }),
+    decideWake(state({ automaticTurns: PR_WATCH_MAX_AUTOMATIC_TURNS }), { ...base, runActive: false }),
     { action: "needs_user" },
   );
-  assert.deepEqual(decideAutopilotWake(state({ turns: AUTOPILOT_MAX_TURNS_PER_HEAD, turnsHeadSha: "other" }), { ...base, runActive: false }), {
+  assert.deepEqual(decideWake(state({ turns: PR_WATCH_MAX_TURNS_PER_HEAD, turnsHeadSha: "other" }), { ...base, runActive: false }), {
     action: "start",
     wake: { kind: "ci", key: "ci:abc" },
   });
@@ -116,7 +116,7 @@ test("decide: queues while a run is active and enforces the caps", () => {
 
 test("observed state records a started wake and its caps", () => {
   const decision = { action: "start" as const, wake: { kind: "ci" as const, key: "ci:abc" } };
-  const next = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 2000 });
+  const next = observedPrWatchState(state(), { headSha: "abc", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 2000 });
   assert.deepEqual(next.handledWakeKeys, ["ci:abc"]);
   assert.equal(next.turns, 1);
   assert.equal(next.automaticTurns, 1);
@@ -124,44 +124,44 @@ test("observed state records a started wake and its caps", () => {
   assert.equal(next.headSha, "abc");
   assert.equal(next.updatedAt, 2000);
 
-  const movedHead = observedAutopilotState(next, { headSha: "def", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 3000 });
+  const movedHead = observedPrWatchState(next, { headSha: "def", readiness: { status: "needs_fix", reason: "ci" }, decision, now: 3000 });
   assert.equal(movedHead.turns, 1);
   assert.equal(movedHead.automaticTurns, 2);
 
-  const queued = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "queue" }, now: 4000 });
+  const queued = observedPrWatchState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "queue" }, now: 4000 });
   assert.equal(queued.pendingWake, true);
-  const needsUser = observedAutopilotState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "needs_user" }, now: 5000 });
+  const needsUser = observedPrWatchState(state(), { headSha: "abc", readiness: { status: "waiting", reason: "checks" }, decision: { action: "needs_user" }, now: 5000 });
   assert.equal(needsUser.needsUser, true);
 });
 
 test("handled wake keys are trimmed to the cap", () => {
-  const keys = Array.from({ length: AUTOPILOT_MAX_HANDLED_WAKE_KEYS }, (_, index) => `old:${index}`);
+  const keys = Array.from({ length: PR_WATCH_MAX_HANDLED_WAKE_KEYS }, (_, index) => `old:${index}`);
   const decision = { action: "start" as const, wake: { kind: "ci" as const, key: "ci:new" } };
-  const next = observedAutopilotState(state({ handledWakeKeys: keys }), {
+  const next = observedPrWatchState(state({ handledWakeKeys: keys }), {
     headSha: "abc",
     readiness: { status: "needs_fix", reason: "ci" },
     decision,
     now: 2000,
   });
-  assert.equal(next.handledWakeKeys.length, AUTOPILOT_MAX_HANDLED_WAKE_KEYS);
+  assert.equal(next.handledWakeKeys.length, PR_WATCH_MAX_HANDLED_WAKE_KEYS);
   assert.equal(next.handledWakeKeys.at(-1), "ci:new");
   assert.equal(next.handledWakeKeys[0], "old:1");
 });
 
 test("status labels map readiness to readable badges", () => {
-  assert.deepEqual(autopilotStatus(undefined), undefined);
-  assert.deepEqual(autopilotStatus({ enabled: false }), { label: "Autopilot off", tone: "neutral" });
-  assert.deepEqual(autopilotStatus({ enabled: true }), { label: "Watching", tone: "neutral" });
-  assert.deepEqual(autopilotStatus({ enabled: true, needsUser: true }), { label: "Needs you", tone: "danger" });
-  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "needs_fix", reason: "ci" } }), {
+  assert.deepEqual(watchStatus(undefined), undefined);
+  assert.deepEqual(watchStatus({ enabled: false }), { label: "Watch off", tone: "neutral" });
+  assert.deepEqual(watchStatus({ enabled: true }), { label: "Watching", tone: "neutral" });
+  assert.deepEqual(watchStatus({ enabled: true, needsUser: true }), { label: "Needs you", tone: "danger" });
+  assert.deepEqual(watchStatus({ enabled: true, readiness: { status: "needs_fix", reason: "ci" } }), {
     label: "CI failing",
     tone: "warning",
   });
-  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "waiting", reason: "review" } }), {
+  assert.deepEqual(watchStatus({ enabled: true, readiness: { status: "waiting", reason: "review" } }), {
     label: "Reviewing",
     tone: "neutral",
   });
-  assert.deepEqual(autopilotStatus({ enabled: true, readiness: { status: "done" } }), { label: "Done", tone: "success" });
+  assert.deepEqual(watchStatus({ enabled: true, readiness: { status: "done" } }), { label: "Done", tone: "success" });
 });
 
 test("snapshotFromContext maps a collected PR context", () => {
@@ -246,7 +246,7 @@ test("a feedback wake advances the feedback cursor", () => {
     action: "start" as const,
     wake: { kind: "review" as const, key: "review:f1", feedbackCursor: "2026-01-03T00:00:00Z" },
   };
-  const next = observedAutopilotState(state(), {
+  const next = observedPrWatchState(state(), {
     headSha: "abc",
     readiness: { status: "needs_fix", reason: "review" },
     decision,
@@ -299,7 +299,7 @@ test("watch refuses to run when another watcher holds the PR lease", async () =>
         submitted.push(text);
       },
     };
-    const result = await watchAutopilot({
+    const result = await watchPullRequest({
       session: { id: "s" } as Session,
       runner,
       observe: async () => observation(),
@@ -314,7 +314,7 @@ test("watch refuses to run when another watcher holds the PR lease", async () =>
     assert.ok(result, "the observed state is still returned");
 
     held.release();
-    const second = await watchAutopilot({
+    const second = await watchPullRequest({
       session: { id: "s" } as Session,
       runner,
       observe: async () => observation({ checks: { failed: 0, pending: 0 } }),
@@ -333,7 +333,7 @@ test("watch refuses to run when another watcher holds the PR lease", async () =>
   }
 });
 
-function observation(overrides: Partial<PrSnapshot> = {}, headSha = "abc"): AutopilotObservation {
+function observation(overrides: Partial<PrSnapshot> = {}, headSha = "abc"): WatchObservation {
   return {
     context: {
       number: 1,
@@ -361,7 +361,7 @@ test("watch wakes once for failing CI, then stops when the PR is done", async ()
   const script = [observation(), observation(), observation({ checks: { failed: 0, pending: 0 } })];
   let index = 0;
   const submitted: string[] = [];
-  const result = await watchAutopilot({
+  const result = await watchPullRequest({
     session: { id: "s" } as Session,
     runner: {
       isRunning: () => false,
@@ -385,7 +385,7 @@ test("watch queues instead of waking while a run is active", async () => {
   let index = 0;
   let runningCalls = 0;
   const submitted: string[] = [];
-  await watchAutopilot({
+  await watchPullRequest({
     session: { id: "s" } as Session,
     runner: {
       isRunning: () => runningCalls++ === 0,
@@ -403,7 +403,7 @@ test("watch queues instead of waking while a run is active", async () => {
 
 test("watch stops immediately on review_failed without waking", async () => {
   const submitted: string[] = [];
-  const result = await watchAutopilot({
+  const result = await watchPullRequest({
     session: { id: "s" } as Session,
     runner: {
       isRunning: () => false,
@@ -421,7 +421,7 @@ test("watch stops immediately on review_failed without waking", async () => {
 });
 
 test("watch returns undefined when there is no PR and survives repeated observe errors", async () => {
-  const none = await watchAutopilot({
+  const none = await watchPullRequest({
     session: { id: "s" } as Session,
     runner: { isRunning: () => false, submit: async () => {} },
     observe: async () => undefined,
@@ -432,7 +432,7 @@ test("watch returns undefined when there is no PR and survives repeated observe 
 
   let calls = 0;
   const errors: unknown[] = [];
-  const failed = await watchAutopilot({
+  const failed = await watchPullRequest({
     session: { id: "s" } as Session,
     runner: { isRunning: () => false, submit: async () => {} },
     observe: async () => {

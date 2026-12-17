@@ -8,7 +8,7 @@ import { startRepl } from "./repl.js";
 import { HarnessServer } from "../server/server.js";
 import { projectSession } from "../core/projection.js";
 import { collectPrContext } from "../agent/pr-context.js";
-import { autopilotStatus, sleepWithSignal, snapshotFromContext, watchAutopilot } from "../agent/autopilot.js";
+import { watchStatus, sleepWithSignal, snapshotFromContext, watchPullRequest } from "../agent/pr-watch.js";
 import type { HarnessConfig } from "../core/config.js";
 import type { Session } from "../core/session.js";
 import type { AutonomyLevel, PermissionMode } from "../core/events.js";
@@ -454,7 +454,7 @@ async function runWatch(
   console.log(
     `${style.amber("subq")} ${style.gray(VERSION)} ${style.gray("watch")} → ${style.bold(target ?? "the pull request of this branch")} ${style.gray(`(every ${Math.round(pollMs / 1000)}s)`)}`,
   );
-  const state = await watchAutopilot({
+  const state = await watchPullRequest({
     session,
     runner: runtime.runner,
     signal: controller.signal,
@@ -471,14 +471,14 @@ async function runWatch(
       return { context, snapshot: snapshotFromContext(context), headSha: context.headSha };
     },
     onState: (current) => {
-      const status = autopilotStatus(current);
-      if (status) console.log(style.gray(`[autopilot] ${status.label}`));
+      const status = watchStatus(current);
+      if (status) console.log(style.gray(`[watch] ${status.label}`));
     },
     onWake: (wake, context) => {
-      console.log(style.amber(`[autopilot] waking for ${wake.kind} on PR #${context.number} (head ${context.headSha.slice(0, 7)})`));
+      console.log(style.amber(`[watch] waking for ${wake.kind} on PR #${context.number} (head ${context.headSha.slice(0, 7)})`));
     },
     onError: (error) => {
-      console.error(style.yellow(`[autopilot] ${error instanceof Error ? error.message : String(error)}`));
+      console.error(style.yellow(`[watch] ${error instanceof Error ? error.message : String(error)}`));
     },
   });
 
@@ -487,8 +487,8 @@ async function runWatch(
   if (!state) {
     console.error(style.red("No pull request found. Is gh installed, and does this branch (or the given number) have a PR?"));
   } else {
-    const status = autopilotStatus(state);
-    console.log(style.gray(`[autopilot] stopped: ${status?.label ?? "no state"}`));
+    const status = watchStatus(state);
+    console.log(style.gray(`[watch] stopped: ${status?.label ?? "no state"}`));
   }
   await runtime.dispose();
   return state ? 0 : 1;
