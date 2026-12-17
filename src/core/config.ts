@@ -58,6 +58,7 @@ export interface HarnessConfig {
   permissions: PermissionRules;
   tools: { enabled?: string[]; disabled?: string[] };
   skills: { enabled: boolean; dirs?: string[] };
+  prContext: { enabled: boolean; maxChars: number };
   web: { port: number; open: boolean };
   theme: "light" | "dark";
   dataDir: string;
@@ -85,6 +86,7 @@ interface RawConfig {
   permissions?: PermissionRules;
   tools?: { enabled?: string[]; disabled?: string[] };
   skills?: { enabled?: boolean; dirs?: string[] };
+  prContext?: { enabled?: boolean; maxChars?: number };
   web?: { port?: number; open?: boolean };
   theme?: "light" | "dark";
   providers?: Record<string, ProviderConfig>;
@@ -136,6 +138,10 @@ export function loadConfig(cwd: string, overrides: Partial<HarnessConfig> = {}):
     permissions: raw.permissions ?? {},
     tools: raw.tools ?? {},
     skills: { enabled: raw.skills?.enabled ?? true, ...(raw.skills?.dirs ? { dirs: raw.skills.dirs } : {}) },
+    prContext: {
+      enabled: raw.prContext?.enabled ?? true,
+      maxChars: numberOr(merged.SUBQ_PR_CONTEXT_MAX_CHARS, raw.prContext?.maxChars, 16_000),
+    },
     web: { port: webPort, open: raw.web?.open ?? false },
     theme: raw.theme ?? "light",
     dataDir,

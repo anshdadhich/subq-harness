@@ -12,6 +12,7 @@ import { compactNow, computeContextBudget, shouldCompact } from "./compaction.js
 import { estimateRequestTokens } from "../llm/tokens.js";
 import { estimateTokens } from "../shared/text.js";
 import { StreamAssembler, type AssembledAssistant } from "./stream.js";
+import { collectPrContext, formatPrContext } from "./pr-context.js";
 import { newId } from "../core/ids.js";
 import { anySignal, sleep } from "../shared/deferred.js";
 import { AbortedError, LlmCallError } from "../shared/errors.js";
@@ -112,6 +113,8 @@ export class AgentLoop {
       });
     }
 
+    const prContextText = await this.loadPrContext(session, cwd, signal);
+
     try {
       await services.hooks.run("UserPromptSubmit", {
         session_id: session.id,
@@ -131,7 +134,7 @@ export class AgentLoop {
             text: "You reached the step limit for this turn. Do not call any more tools. Summarize what you did, what is verified, and what remains.",
           });
           try {
-            const request = await this.assembleRequest(session, { mode, model, signal });
+            const request = await this.assembleRequest(session, { mode, model, signal, ...(prContextText ? { prContext: prContextText } : {}) });
             const assistant = await this.callModel(request.messages, request.tools, model, effort, session, signal, "none");
             if (assistant.text) {
               finalText = assistant.text;
@@ -150,7 +153,7 @@ export class AgentLoop {
           break;
         }
 
-        const request = await this.assembleRequest(session, { mode, model, signal });
+        const request = await this.assembleRequest(session, { mode, model, signal, ...(prContextText ? { prContext: prContextText } : {}) });
         this.emitContextSnapshot(session, request);
         const started = Date.now();
         let assistant: AssembledAssistant;
@@ -285,7 +288,7 @@ export class AgentLoop {
 
   private async assembleRequest(
     session: Session,
-    state: { mode: "build" | "plan" | "research"; model: string; signal: AbortSignal },
+    state: { mode: "build" | "plan" | "research"; model: string; signal: AbortSignal; prContext?: string },
   ): Promise<{ messages: ChatMessage[]; tools: ToolSpec[]; system: string }> {
     const { config, services, cwd } = this.options;
     let context = deriveModelContext(session.all);
@@ -305,18 +308,33 @@ export class AgentLoop {
       ...(this.options.availableSubagents ? { availableSubagents: this.options.availableSubagents } : {}),
     });
 
-    let system = withSummary(basePrompt, context.summary);
+    let system = withPrContext(withSummary(basePrompt, context.summary), state.prContext);
     let tokens = estimateRequestTokens(system, context.messages, specs);
     if (shouldCompact(config, tokens)) {
       const compacted = await compactNow({ config, llm: this.options.llm }, session, state.signal);
       if (compacted) {
         context = deriveModelContext(session.all);
-        system = withSummary(basePrompt, context.summary);
+        system = withPrContext(withSummary(basePrompt, context.summary), state.prContext);
         tokens = estimateRequestTokens(system, context.messages, specs);
       }
     }
     void tokens;
     return { messages: [{ role: "system", content: system }, ...context.messages], tools: specs, system };
+  }
+
+  private async loadPrContext(session: Session, cwd: string, signal: AbortSignal): Promise<string | undefined> {
+    const config = this.options.config;
+    if (!config.prContext.enabled || signal.aborted) return undefined;
+    try {
+      const context = await collectPrContext({ cwd, signal });
+      if (!context) return undefined;
+      session.append("system/notice", {
+        text: `Pull request #${context.number} context loaded (${context.checks.failed} failing check${context.checks.failed === 1 ? "" : "s"}).`,
+      });
+      return formatPrContext(context, config.prContext.maxChars);
+    } catch {
+      return undefined;
+    }
   }
 
   private async callModel(
@@ -461,6 +479,11 @@ export class AgentLoop {
 function withSummary(base: string, summary: string | undefined): string {
   if (!summary) return base;
   return `${base}\n\n# Context summary of earlier work\n${summary}`;
+}
+
+function withPrContext(base: string, prContext: string | undefined): string {
+  if (!prContext) return base;
+  return `${base}\n\n${prContext}`;
 }
 
 function toToolSpec(tool: ToolDefinition): ToolSpec {
