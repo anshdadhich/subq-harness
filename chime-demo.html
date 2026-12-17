@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SubQ chimes</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #ecedf0;
+        color: #1b1c20;
+        font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { width: min(560px, calc(100vw - 32px)); background: #fff; border-radius: 15px; padding: 28px; box-shadow: 0 0 0 1px rgba(22, 24, 32, 0.06), 0 14px 36px -18px rgba(22, 24, 32, 0.14); }
+      h1 { margin: 0 0 4px; font-size: 20px; }
+      p { margin: 0 0 18px; color: #5b5d65; }
+      .row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid rgba(22, 24, 32, 0.08); }
+      .row:first-of-type { border-top: 0; }
+      button { padding: 8px 16px; border: 0; border-radius: 999px; background: #2f6bf0; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+      button:hover { background: #1d4fc4; }
+      code { color: #5b5d65; font: 12px/1.4 "JetBrains Mono", ui-monospace, Menlo, monospace; }
+      .hint { margin-top: 18px; font-size: 12px; color: #8a8c94; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #16171b; color: #eceef2; }
+        main { background: #1e2026; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 14px 36px -18px rgba(0, 0, 0, 0.5); }
+        p, code { color: #a4a7b0; }
+        .row { border-color: rgba(255, 255, 255, 0.08); }
+        .hint { color: #6f727b; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>SubQ chimes</h1>
+      <p>The three sounds the harness plays, mirrored from <code>web/src/lib/sound.ts</code>.</p>
+      <div class="row">
+        <button data-chime="approval">Approval</button>
+        <code>880 Hz &rarr; 660 Hz, 160ms apart, volume 0.12</code>
+      </div>
+      <div class="row">
+        <button data-chime="question">Question</button>
+        <code>660 Hz &rarr; 880 Hz, 140ms apart, volume 0.12</code>
+      </div>
+      <div class="row">
+        <button data-chime="completion">Completion</button>
+        <code>523.25 Hz &rarr; 659.25 Hz &rarr; 783.99 Hz, 120ms apart, volume 0.08</code>
+      </div>
+      <p class="hint">Browsers block audio until you interact with the page: the first click resumes the audio context.</p>
+    </main>
+    <script>
+      const context = new AudioContext();
+      document.addEventListener("pointerdown", () => void context.resume(), { once: true });
+
+      function chime(notes, volume = 0.12) {
+        void context.resume();
+        const start = context.currentTime;
+        for (const [offset, frequency] of notes) {
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.value = frequency;
+          gain.gain.setValueAtTime(0.0001, start + offset);
+          gain.gain.exponentialRampToValueAtTime(volume, start + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.14);
+          oscillator.connect(gain).connect(context.destination);
+          oscillator.start(start + offset);
+          oscillator.stop(start + offset + 0.15);
+        }
+      }
+
+      const chimes = {
+        approval: () => chime([[0, 880], [0.16, 660]]),
+        question: () => chime([[0, 660], [0.14, 880]]),
+        completion: () => chime([[0, 523.25], [0.12, 659.25], [0.24, 783.99]], 0.08),
+      };
+
+      for (const button of document.querySelectorAll("[data-chime]")) {
+        button.addEventListener("click", () => chimes[button.dataset.chime]());
+      }
+    </script>
+  </body>
+</html>
