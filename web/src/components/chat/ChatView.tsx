@@ -380,21 +380,27 @@ export function ChatView({ view, actions }: ViewProps) {
     [segments],
   );
 
-  const magnifyRail = (event: ReactMouseEvent<HTMLElement>): void => {
+  const [railThumb, setRailThumb] = useState<{ center: number; visible: boolean } | undefined>(undefined);
+
+  const slideRail = (event: ReactMouseEvent<HTMLElement>): void => {
     const rail = event.currentTarget;
     const pointer = event.clientY - rail.getBoundingClientRect().top;
+    let best: { center: number } | undefined;
+    let bestDistance = Infinity;
     for (const dot of Array.from(rail.children)) {
-      if (!(dot instanceof HTMLElement)) continue;
+      if (!(dot instanceof HTMLElement) || !dot.classList.contains("chat__rail-dot")) continue;
       const center = dot.offsetTop + dot.offsetHeight / 2;
-      const scale = 1 + 0.9 * Math.max(0, 1 - Math.abs(pointer - center) / 40);
-      dot.style.transform = `scale(${scale.toFixed(3)})`;
+      const distance = Math.abs(pointer - center);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = { center };
+      }
     }
+    if (best) setRailThumb({ center: best.center, visible: true });
   };
 
-  const resetRail = (event: ReactMouseEvent<HTMLElement>): void => {
-    for (const dot of Array.from(event.currentTarget.children)) {
-      if (dot instanceof HTMLElement) dot.style.transform = "";
-    }
+  const hideRailThumb = (): void => {
+    setRailThumb((current) => (current ? { ...current, visible: false } : undefined));
   };
 
   const jumpToMessage = (id: string): void => {
@@ -546,9 +552,16 @@ export function ChatView({ view, actions }: ViewProps) {
           <nav
             className="chat__rail"
             aria-label="Jump to a message"
-            onMouseMove={magnifyRail}
-            onMouseLeave={resetRail}
+            onMouseMove={slideRail}
+            onMouseLeave={hideRailThumb}
           >
+            {railThumb ? (
+              <span
+                className={`chat__rail-thumb${railThumb.visible ? " is-visible" : ""}`}
+                style={{ transform: `translateY(${railThumb.center}px)` }}
+                aria-hidden="true"
+              />
+            ) : null}
             {userAnchors.slice(-50).map((anchor, index) => (
               <button
                 key={anchor.id}

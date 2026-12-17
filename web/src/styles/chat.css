@@ -1981,14 +1981,31 @@
   border-radius: 50%;
   background: var(--text-3);
   cursor: pointer;
-  transform-origin: center;
-  will-change: transform;
-  transition: transform 110ms ease-out, background var(--dur-fast);
+  transition: background var(--dur-fast);
 }
 
 .chat__rail-dot:hover,
 .chat__rail-dot:focus-visible {
   background: var(--running);
+}
+
+.chat__rail-thumb {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--running);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 160ms var(--ease), opacity 120ms var(--ease);
+}
+
+.chat__rail-thumb.is-visible {
+  opacity: 1;
 }
 
 .question__collapse {
