@@ -458,6 +458,7 @@ async function runWatch(
     signal: controller.signal,
     pollMs,
     sleep: sleepWithSignal,
+    leaseDir: runtime.config.dataDir,
     observe: async () => {
       const context = await collectPrContext({
         cwd,

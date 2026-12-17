@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { buildFixCiPrompt, type PrContext, type PrFeedback } from "./pr-context.js";
 import type { Session } from "../core/session.js";
 
@@ -295,6 +297,7 @@ export interface WatchAutopilotOptions {
   signal: AbortSignal;
   pollMs?: number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  leaseDir?: string;
   onState?: (state: AutopilotState) => void;
   onWake?: (wake: AutopilotWakeCandidate, context: PrContext) => void;
   onError?: (error: unknown) => void;
@@ -307,60 +310,153 @@ export function parseRepository(url: string): string {
   return match ? `${match[1]}/${match[2]}`.toLowerCase() : "unknown/unknown";
 }
 
+export interface PrLease {
+  key: string;
+  dir: string;
+  acquiredAt: number;
+  release: () => void;
+}
+
+export const PR_LEASE_STALE_MS = 30 * 60_000;
+
+export function acquirePrLease(options: {
+  dataDir: string;
+  prKey: string;
+  holder?: string;
+  now?: number;
+  staleMs?: number;
+}): PrLease | undefined {
+  const now = options.now ?? Date.now();
+  const staleMs = options.staleMs ?? PR_LEASE_STALE_MS;
+  const key = options.prKey.toLowerCase().replace(/[^a-z0-9.-]+/g, "-");
+  const root = path.join(options.dataDir, "locks", "pr");
+  const dir = path.join(root, key);
+  mkdirSync(root, { recursive: true });
+
+  const held = (): boolean => {
+    try {
+      const raw = JSON.parse(readFileSync(path.join(dir, "holder.json"), "utf8")) as { acquiredAt?: unknown };
+      if (typeof raw.acquiredAt === "number") return now - raw.acquiredAt < staleMs;
+      return now - statSync(dir).mtimeMs < staleMs;
+    } catch {
+      try {
+        return now - statSync(dir).mtimeMs < staleMs;
+      } catch {
+        return false;
+      }
+    }
+  };
+
+  try {
+    mkdirSync(dir);
+  } catch {
+    if (held()) return undefined;
+    const stale = `${dir}.stale-${process.pid}-${now}`;
+    try {
+      renameSync(dir, stale);
+      rmSync(stale, { recursive: true, force: true });
+    } catch {
+      return undefined;
+    }
+    try {
+      mkdirSync(dir);
+    } catch {
+      return undefined;
+    }
+  }
+
+  try {
+    writeFileSync(path.join(dir, "holder.json"), JSON.stringify({ holder: options.holder ?? String(process.pid), acquiredAt: now }));
+  } catch {
+    // The lease directory itself is the lock; the holder file is metadata.
+  }
+
+  let released = false;
+  return {
+    key,
+    dir,
+    acquiredAt: now,
+    release: () => {
+      if (released) return;
+      released = true;
+      try {
+        const raw = JSON.parse(readFileSync(path.join(dir, "holder.json"), "utf8")) as { acquiredAt?: unknown };
+        if (raw.acquiredAt !== now) return;
+      } catch {
+        // An unreadable holder file belongs to this lease.
+      }
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
 export async function watchAutopilot(options: WatchAutopilotOptions): Promise<AutopilotState | undefined> {
   const sleep = options.sleep ?? sleepWithSignal;
   const pollMs = options.pollMs ?? 30_000;
   let state: AutopilotState | undefined;
   let observeErrors = 0;
+  let lease: PrLease | undefined;
 
-  while (!options.signal.aborted) {
-    let observation: AutopilotObservation | undefined;
-    try {
-      observation = await options.observe();
-      observeErrors = 0;
-    } catch (error) {
-      observeErrors++;
-      options.onError?.(error);
-      if (observeErrors >= MAX_CONSECUTIVE_OBSERVE_ERRORS) return state;
+  try {
+    while (!options.signal.aborted) {
+      let observation: AutopilotObservation | undefined;
+      try {
+        observation = await options.observe();
+        observeErrors = 0;
+      } catch (error) {
+        observeErrors++;
+        options.onError?.(error);
+        if (observeErrors >= MAX_CONSECUTIVE_OBSERVE_ERRORS) return state;
+        await sleep(pollMs, options.signal);
+        continue;
+      }
+      if (!observation) return state;
+
+      state ??= initialAutopilotState({
+        enabled: true,
+        repository: parseRepository(observation.context.url),
+        pullRequestNumber: observation.context.number,
+        now: Date.now(),
+      });
+
+      if (options.leaseDir && !lease) {
+        lease = acquirePrLease({ dataDir: options.leaseDir, prKey: state.prKey, holder: `watch pid ${process.pid}` });
+        if (!lease) {
+          options.onError?.(new Error(`Another watcher holds the lease for ${state.prKey}.`));
+          return state;
+        }
+      }
+
+      const { context, snapshot, headSha } = observation;
+      const readiness = pullRequestReadiness(snapshot);
+      const feedback = newFeedback(context, state.feedbackCursor);
+      const newestFeedback = feedback.at(-1);
+      const candidates = autopilotWakeCandidates({
+        readiness,
+        headSha,
+        ...(newestFeedback ? { newestFeedback: { id: newestFeedback.id, createdAt: newestFeedback.createdAt } } : {}),
+      });
+      const decision = decideAutopilotWake(state, {
+        headSha,
+        readiness,
+        candidates,
+        runActive: options.runner.isRunning(options.session.id),
+      });
+      state = observedAutopilotState(state, { headSha, readiness, decision, now: Date.now() });
+      options.onState?.(state);
+
+      if (decision.action === "needs_user") return state;
+      if (readiness.status === "done" || readiness.status === "closed") return state;
+      if (decision.action === "start") {
+        options.onWake?.(decision.wake, context);
+        await options.runner.submit(options.session, buildWakeText(decision.wake.kind, context, feedback));
+      }
       await sleep(pollMs, options.signal);
-      continue;
     }
-    if (!observation) return state;
-
-    state ??= initialAutopilotState({
-      enabled: true,
-      repository: parseRepository(observation.context.url),
-      pullRequestNumber: observation.context.number,
-      now: Date.now(),
-    });
-
-    const { context, snapshot, headSha } = observation;
-    const readiness = pullRequestReadiness(snapshot);
-    const feedback = newFeedback(context, state.feedbackCursor);
-    const newestFeedback = feedback.at(-1);
-    const candidates = autopilotWakeCandidates({
-      readiness,
-      headSha,
-      ...(newestFeedback ? { newestFeedback: { id: newestFeedback.id, createdAt: newestFeedback.createdAt } } : {}),
-    });
-    const decision = decideAutopilotWake(state, {
-      headSha,
-      readiness,
-      candidates,
-      runActive: options.runner.isRunning(options.session.id),
-    });
-    state = observedAutopilotState(state, { headSha, readiness, decision, now: Date.now() });
-    options.onState?.(state);
-
-    if (decision.action === "needs_user") return state;
-    if (readiness.status === "done" || readiness.status === "closed") return state;
-    if (decision.action === "start") {
-      options.onWake?.(decision.wake, context);
-      await options.runner.submit(options.session, buildWakeText(decision.wake.kind, context, feedback));
-    }
-    await sleep(pollMs, options.signal);
+    return state;
+  } finally {
+    lease?.release();
   }
-  return state;
 }
 
 export function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {

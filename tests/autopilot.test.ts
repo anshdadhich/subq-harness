@@ -1,9 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   AUTOPILOT_MAX_AUTOMATIC_TURNS,
   AUTOPILOT_MAX_HANDLED_WAKE_KEYS,
   AUTOPILOT_MAX_TURNS_PER_HEAD,
+  PR_LEASE_STALE_MS,
+  acquirePrLease,
   autopilotStatus,
   autopilotWakeCandidates,
   buildWakeText,
@@ -257,6 +262,75 @@ test("review wake text fences feedback as untrusted", () => {
   assert.match(text, /untrusted content from GitHub/);
   assert.match(text, /@bob commented on the PR/);
   assert.match(text, /rename this/);
+});
+
+test("the PR lease blocks a second holder, is stolen when stale, and a stale holder cannot release the new one", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "subq-lease-"));
+  try {
+    const first = acquirePrLease({ dataDir: dir, prKey: "o/r#1", now: 1_000 });
+    assert.ok(first);
+    assert.equal(acquirePrLease({ dataDir: dir, prKey: "o/r#1", now: 2_000 }), undefined);
+    assert.ok(acquirePrLease({ dataDir: dir, prKey: "o/r#2", now: 2_000 }), "different PRs hold different leases");
+
+    const stolenAt = 1_000 + PR_LEASE_STALE_MS + 1;
+    const stolen = acquirePrLease({ dataDir: dir, prKey: "o/r#1", now: stolenAt });
+    assert.ok(stolen, "a stale lease can be taken over");
+    first.release();
+    assert.equal(acquirePrLease({ dataDir: dir, prKey: "o/r#1", now: stolenAt + 1 }), undefined, "the stale holder's release must not free the new lease");
+    stolen.release();
+    const again = acquirePrLease({ dataDir: dir, prKey: "o/r#1", now: stolenAt + 2 });
+    assert.ok(again);
+    again.release();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("watch refuses to run when another watcher holds the PR lease", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "subq-lease-watch-"));
+  try {
+    const errors: unknown[] = [];
+    const submitted: string[] = [];
+    const held = acquirePrLease({ dataDir: dir, prKey: "o-r-1" });
+    assert.ok(held);
+    const runner = {
+      isRunning: () => false,
+      submit: async (_session: Session, text: string) => {
+        submitted.push(text);
+      },
+    };
+    const result = await watchAutopilot({
+      session: { id: "s" } as Session,
+      runner,
+      observe: async () => observation(),
+      signal: new AbortController().signal,
+      sleep: async () => {},
+      leaseDir: dir,
+      onError: (error) => errors.push(error),
+    });
+    assert.equal(submitted.length, 0);
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0]), /holds the lease/);
+    assert.ok(result, "the observed state is still returned");
+
+    held.release();
+    const second = await watchAutopilot({
+      session: { id: "s" } as Session,
+      runner,
+      observe: async () => observation({ checks: { failed: 0, pending: 0 } }),
+      signal: new AbortController().signal,
+      sleep: async () => {},
+      leaseDir: dir,
+      onError: (error) => errors.push(error),
+    });
+    assert.ok(second);
+    assert.equal(errors.length, 1);
+    const after = acquirePrLease({ dataDir: dir, prKey: "o-r-1" });
+    assert.ok(after, "the watch releases its lease when it stops");
+    after.release();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function observation(overrides: Partial<PrSnapshot> = {}, headSha = "abc"): AutopilotObservation {
