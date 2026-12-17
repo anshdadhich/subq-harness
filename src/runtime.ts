@@ -120,10 +120,16 @@ export class HarnessRuntime implements HarnessApi {
       mergedHooks[event] = [...(mergedHooks[event] ?? []), ...matchers];
     }
     this.hooks = new HookRunnerImpl({ ...this.config, hooks: mergedHooks });
+    const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+    const bundledSkills = resourcesPath ? path.join(resourcesPath, "skills") : undefined;
     this.skills = new SkillRegistryImpl({
       cwd: this.cwd,
       home: this.config.dataDir,
-      extraDirs: [...(this.config.skills.dirs ?? []), ...pluginConfig.skillsDirs],
+      extraDirs: [
+        ...(bundledSkills && existsSync(bundledSkills) ? [bundledSkills] : []),
+        ...(this.config.skills.dirs ?? []),
+        ...pluginConfig.skillsDirs,
+      ],
     });
     this.memory = new MemoryServiceImpl({ cwd: this.cwd, dataDir: this.config.dataDir });
     this.todos = new TodoStoreImpl();
@@ -674,7 +680,7 @@ export class HarnessRuntime implements HarnessApi {
       config: {
         model: this.config.model,
         baseUrl: this.config.baseUrl,
-        hasApiKey: this.config.apiKey.length > 0,
+        hasApiKey: (this.config.providers?.[this.config.model]?.apiKey ?? this.config.apiKey).length > 0,
         contextWindow: this.config.contextWindow,
         maxOutputTokens: this.config.maxOutputTokens,
         permission: this.config.permission,
