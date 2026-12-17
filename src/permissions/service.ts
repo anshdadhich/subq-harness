@@ -18,6 +18,8 @@ const READ_ONLY_TOOLS = new Set([
   "background_output",
   "background_list",
   "task_output",
+  "git_status",
+  "git_diff",
 ]);
 
 const HARD_DANGER: RegExp[] = [
@@ -273,6 +275,9 @@ export function ruleContent(toolName: string, input: unknown): string {
   const record = input !== null && typeof input === "object" ? (input as Record<string, unknown>) : {};
   const pick = (key: string): string | undefined => (typeof record[key] === "string" ? (record[key] as string) : undefined);
   if (toolName === "shell") return pick("command") ?? "";
+  if (toolName === "git_commit") return `git commit ${pick("message") ?? ""}`.trim();
+  if (toolName === "git_push") return `git push ${pick("remote") ?? "origin"} ${pick("branch") ?? ""}`.trim();
+  if (toolName === "create_pr") return `gh pr create ${pick("title") ?? ""}`.trim();
   if (["read", "write", "edit", "multi_edit", "glob"].includes(toolName)) return pick("path") ?? pick("pattern") ?? "";
   if (toolName === "grep") return pick("pattern") ?? "";
   if (toolName === "web_fetch") return pick("url") ?? "";
@@ -290,7 +295,9 @@ export function ruleContent(toolName: string, input: unknown): string {
 
 function categoryOf(toolName: string): "edit" | "shell" | "network" | "other" {
   if (["write", "edit", "multi_edit"].includes(toolName)) return "edit";
+  if (toolName === "git_commit") return "edit";
   if (toolName === "shell" || toolName === "background_run") return "shell";
+  if (toolName === "git_push" || toolName === "create_pr") return "network";
   if (["web_fetch", "web_search", "mcp_invoke"].includes(toolName) || toolName.startsWith("mcp__")) return "network";
   return "other";
 }

@@ -19,6 +19,7 @@ import { ToolRegistry } from "./tools/types.js";
 import { fsTools } from "./tools/fs.js";
 import { globTool, grepTool, findFiles } from "./tools/search.js";
 import { backgroundTools, shellTool } from "./tools/shell.js";
+import { gitTools } from "./tools/git.js";
 import { webTools } from "./tools/web.js";
 import { mcpTools, mcpToolDefinitions } from "./tools/mcp.js";
 import { taskTools } from "./tools/task.js";
@@ -143,6 +144,7 @@ export class HarnessRuntime implements HarnessApi {
       grepTool,
       shellTool,
       ...backgroundTools,
+      ...gitTools,
       ...webTools,
       ...taskTools,
       ...mcpTools,
