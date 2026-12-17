@@ -8,6 +8,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Tooltip } from "./components/Tooltip";
 import { CommandPalette } from "./components/CommandPalette";
 import { ChatView } from "./components/chat/ChatView";
+import { ThreadTabs } from "./components/ThreadTabs";
 import { Composer } from "./components/chat/Composer";
 import { Inspector } from "./components/inspector/Inspector";
 import { TasksView } from "./components/views/TasksView";
@@ -260,6 +261,7 @@ export default function App() {
       />
 
       <main className="stage">
+        <ThreadTabs view={view} actions={actions} />
         <section className="sheet" aria-label="Workspace sheet">
           <header className="sheet__head">
             <div className="sheet__lead">
