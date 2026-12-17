@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
+import { playApprovalChime } from "./lib/sound";
 import { useResizable, isResizing, onResizeEnd } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
 import { Sidebar } from "./components/Sidebar";
@@ -113,6 +114,17 @@ export default function App() {
   const pendingCount = view.projection?.approvals.length ?? 0;
   const taskCount = view.projection?.todos.length ?? 0;
   const fileCount = view.projection?.files.length ?? 0;
+
+  const approvalKey = (view.projection?.approvals ?? []).map((approval) => approval.approvalId).join("\n");
+  const heardApprovals = useRef<Set<string>>(new Set());
+  const approvalsPrimed = useRef(false);
+  useEffect(() => {
+    const ids = approvalKey ? approvalKey.split("\n") : [];
+    const isNew = ids.some((id) => !heardApprovals.current.has(id));
+    for (const id of ids) heardApprovals.current.add(id);
+    if (approvalsPrimed.current && isNew) playApprovalChime();
+    approvalsPrimed.current = true;
+  }, [approvalKey]);
 
   const segRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});

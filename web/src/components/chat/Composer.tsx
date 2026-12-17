@@ -308,6 +308,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
         `Updated ${editingModel}${result.data?.effortSupported ? " · reasoning effort supported" : ""}`,
       );
       refreshProviders();
+      void actions.refresh();
       setEditingModel(null);
     });
   };
@@ -413,6 +414,7 @@ export function Composer({ view, actions, draft, onDraftChange, focusToken }: Co
     setNewModel({ model: "", baseUrl: "", apiKey: "", name: "" });
     setAddingModel(false);
     refreshProviders();
+    void actions.refresh();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
