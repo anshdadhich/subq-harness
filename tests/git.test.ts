@@ -4,8 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createPrTool, gitCommitTool, gitDiffTool, gitPushTool, gitStatusTool } from "../src/tools/git.js";
-import type { ToolContext } from "../src/tools/types.js";
+import { createPrTool, gitCommitTool, gitDiffTool, gitPushTool, gitStatusTool, gitTools } from "../src/tools/git.js";
+import type { ToolContext, ToolDefinition } from "../src/tools/types.js";
+import { executeToolBatch } from "../src/tools/execute.js";
+import { SessionStore } from "../src/core/store.js";
+import { PermissionServiceImpl } from "../src/permissions/service.js";
+import type { HarnessConfig } from "../src/core/config.js";
+import type { ToolServices } from "../src/core/contracts.js";
 
 function repo(): { dir: string; ctx: ToolContext; cleanup: () => void } {
   const dir = mkdtempSync(path.join(tmpdir(), "subq-git-"));
@@ -100,4 +105,65 @@ test("create_pr requires a non-empty title", () => {
   assert.equal(createPrTool.schema.safeParse({ title: "" }).success, false);
   assert.equal(createPrTool.schema.safeParse({}).success, false);
   assert.equal(createPrTool.schema.safeParse({ title: "Fix the bug" }).success, true);
+});
+
+test("git tools run through the real execution pipeline: validation, permission and exactly one logged result", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "subq-git-pipeline-"));
+  try {
+    execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    writeFileSync(path.join(dir, "a.txt"), "one\n");
+
+    const dataDir = path.join(dir, ".subq");
+    const store = new SessionStore(dataDir);
+    const session = store.createSession({ cwd: dir, model: "m" });
+    const config = {
+      permission: "full",
+      autonomy: 4,
+      dataDir,
+      permissions: {},
+      tools: {},
+    } as unknown as HarnessConfig;
+    const permissions = new PermissionServiceImpl({ config });
+    const services = {
+      store,
+      permissions,
+      hooks: { run: async () => ({}) },
+      todos: { set: () => {} },
+    } as unknown as ToolServices;
+    const tools = new Map<string, ToolDefinition>(gitTools.map((tool) => [tool.name, tool]));
+
+    const results = await executeToolBatch({
+      calls: [
+        { id: "call_status", name: "git_status", arguments: "{}" },
+        { id: "call_bad", name: "git_commit", arguments: "{}" },
+        { id: "call_unknown", name: "git_nope", arguments: "{}" },
+      ],
+      tools,
+      cwd: dir,
+      session,
+      signal: new AbortController().signal,
+      config,
+      services,
+    });
+
+    assert.equal(results.length, 3);
+    assert.equal(results[0]?.result.isError, undefined);
+    assert.match(results[0]?.result.output ?? "", /a\.txt/);
+    assert.equal(results[1]?.result.isError, true);
+    assert.match(results[1]?.result.output ?? "", /Invalid arguments for git_commit/);
+    assert.equal(results[2]?.result.isError, true);
+    assert.match(results[2]?.result.output ?? "", /Unknown tool "git_nope"/);
+
+    for (const id of ["call_status", "call_bad", "call_unknown"]) {
+      const calls = session.all.filter((event) => event.type === "tool/call" && event.data.callId === id);
+      const outcomes = session.all.filter((event) => event.type === "tool/result" && event.data.callId === id);
+      assert.equal(calls.length, 1, `${id} logged one call`);
+      assert.equal(outcomes.length, 1, `${id} logged one result`);
+    }
+    assert.ok(session.all.some((event) => event.type === "permission/decision" && event.data.callId === "call_status"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
