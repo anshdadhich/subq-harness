@@ -18,12 +18,34 @@ const VIEW_JSON = JSON.stringify({
   number: 12,
   title: "Fix login",
   url: "https://github.com/o/r/pull/12",
+  author: { login: "alice" },
   state: "OPEN",
   isDraft: false,
   headRefName: "fix-login",
   baseRefName: "main",
   headRefOid: "abcdef1234567890",
   mergeable: "CONFLICTING",
+  reviews: [
+    {
+      id: "r1",
+      author: { login: "bob" },
+      authorAssociation: "MEMBER",
+      state: "CHANGES_REQUESTED",
+      body: "please fix",
+      submittedAt: "2026-02-01T00:00:00Z",
+    },
+  ],
+  comments: [
+    {
+      id: "c1",
+      author: { login: "carol" },
+      authorAssociation: "NONE",
+      body: "hi",
+      createdAt: "2026-02-02T00:00:00Z",
+      path: "src/a.ts",
+      line: 3,
+    },
+  ],
 });
 
 const CHECKS_JSON = JSON.stringify([
@@ -90,7 +112,7 @@ test("buildFixCiPrompt handles zero, one and many check names", () => {
 
 test("collectPrContext parses the PR, its checks and failing run log tails", async () => {
   const run = fakeRunner({
-    "pr view --json number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable": {
+    "pr view --json number,title,url,author,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,reviews,comments": {
       ok: true,
       stdout: VIEW_JSON,
       stderr: "",
@@ -115,6 +137,20 @@ test("collectPrContext parses the PR, its checks and failing run log tails", asy
   assert.equal(context.number, 12);
   assert.equal(context.draft, false);
   assert.equal(context.mergeConflicts, true);
+  assert.equal(context.author, "alice");
+  assert.equal(context.feedback?.length, 2);
+  assert.deepEqual(context.feedback?.[0], {
+    id: "r1",
+    kind: "review",
+    author: "bob",
+    association: "MEMBER",
+    createdAt: "2026-02-01T00:00:00Z",
+    state: "CHANGES_REQUESTED",
+    body: "please fix",
+  });
+  assert.equal(context.feedback?.[1]?.kind, "comment");
+  assert.equal(context.feedback?.[1]?.path, "src/a.ts");
+  assert.equal(context.feedback?.[1]?.line, 3);
   assert.deepEqual(context.checks, { total: 3, passed: 1, failed: 1, pending: 1 });
   assert.equal(context.failures.length, 1);
   assert.equal(context.failures[0]?.name, "build");
@@ -128,7 +164,7 @@ test("collectPrContext returns undefined when there is no pull request", async (
 
 test("collectPrContext keeps the context when checks cannot be read", async () => {
   const run = fakeRunner({
-    "pr view --json number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable": {
+    "pr view --json number,title,url,author,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,reviews,comments": {
       ok: true,
       stdout: VIEW_JSON,
       stderr: "",
@@ -153,7 +189,7 @@ test("collectPrContext passes an explicit PR selector to gh", async () => {
 
 test("collectPrContext survives invalid JSON and a throwing runner", async () => {
   const invalid = fakeRunner({
-    "pr view --json number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable": {
+    "pr view --json number,title,url,author,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,reviews,comments": {
       ok: true,
       stdout: "not json",
       stderr: "",

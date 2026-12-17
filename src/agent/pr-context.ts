@@ -73,10 +73,23 @@ export interface PrCheckFailure {
   logTail?: string;
 }
 
+export interface PrFeedback {
+  id: string;
+  kind: "review" | "comment";
+  author: string;
+  association?: string;
+  createdAt: string;
+  state?: string;
+  body: string;
+  path?: string;
+  line?: number;
+}
+
 export interface PrContext {
   number: number;
   title: string;
   url: string;
+  author?: string;
   state: string;
   draft: boolean;
   headRef: string;
@@ -85,18 +98,41 @@ export interface PrContext {
   mergeConflicts?: boolean;
   checks: { total: number; passed: number; failed: number; pending: number };
   failures: PrCheckFailure[];
+  feedback?: PrFeedback[];
 }
 
 interface PrViewJson {
   number?: unknown;
   title?: unknown;
   url?: unknown;
+  author?: unknown;
   state?: unknown;
   isDraft?: unknown;
   headRefName?: unknown;
   baseRefName?: unknown;
   headRefOid?: unknown;
   mergeable?: unknown;
+  reviews?: unknown;
+  comments?: unknown;
+}
+
+interface ReviewJson {
+  id?: unknown;
+  author?: unknown;
+  authorAssociation?: unknown;
+  state?: unknown;
+  body?: unknown;
+  submittedAt?: unknown;
+}
+
+interface CommentJson {
+  id?: unknown;
+  author?: unknown;
+  authorAssociation?: unknown;
+  body?: unknown;
+  createdAt?: unknown;
+  path?: unknown;
+  line?: unknown;
 }
 
 interface CheckJson {
@@ -131,7 +167,13 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
   let view: PrViewJson;
   try {
     const result = await run(
-      ["pr", "view", ...(options.pr ? [options.pr] : []), "--json", "number,title,url,state,isDraft,headRefName,baseRefName,headRefOid,mergeable"],
+      [
+        "pr",
+        "view",
+        ...(options.pr ? [options.pr] : []),
+        "--json",
+        "number,title,url,author,state,isDraft,headRefName,baseRefName,headRefOid,mergeable,reviews,comments",
+      ],
       base,
     );
     if (!result.ok) return undefined;
@@ -146,10 +188,12 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
   const headRef = typeof view.headRefName === "string" ? view.headRefName : undefined;
   if (number === undefined || headRef === undefined) return undefined;
 
+  const author = loginOf(view.author);
   const context: PrContext = {
     number,
     title: typeof view.title === "string" ? view.title : "",
     url: typeof view.url === "string" ? view.url : "",
+    ...(author ? { author } : {}),
     state: typeof view.state === "string" ? view.state.toLowerCase() : "open",
     draft: view.isDraft === true,
     headRef,
@@ -158,6 +202,7 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
     ...(view.mergeable === "CONFLICTING" ? { mergeConflicts: true } : {}),
     checks: { total: 0, passed: 0, failed: 0, pending: 0 },
     failures: [],
+    feedback: feedbackOf(view),
   };
 
   let checks: CheckJson[] = [];
@@ -195,6 +240,54 @@ export async function collectPrContext(options: CollectPrContextOptions): Promis
     context.failures = await attachLogTails(failedChecks, context.headSha, headRef, { ...base, run });
   }
   return context;
+}
+
+function loginOf(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const login = (value as { login?: unknown }).login;
+  return typeof login === "string" && login ? login : undefined;
+}
+
+const MAX_FEEDBACK_ITEMS = 100;
+
+function feedbackOf(view: PrViewJson): PrFeedback[] {
+  const items: PrFeedback[] = [];
+  const reviews = Array.isArray(view.reviews) ? (view.reviews as ReviewJson[]) : [];
+  for (const review of reviews) {
+    const id = typeof review.id === "string" ? review.id : undefined;
+    const author = loginOf(review.author);
+    const createdAt = typeof review.submittedAt === "string" ? review.submittedAt : undefined;
+    if (!id || !author || !createdAt) continue;
+    items.push({
+      id,
+      kind: "review",
+      author,
+      ...(typeof review.authorAssociation === "string" ? { association: review.authorAssociation } : {}),
+      createdAt,
+      ...(typeof review.state === "string" ? { state: review.state } : {}),
+      body: typeof review.body === "string" ? review.body : "",
+    });
+  }
+  const comments = Array.isArray(view.comments) ? (view.comments as CommentJson[]) : [];
+  for (const comment of comments) {
+    const id = typeof comment.id === "string" ? comment.id : undefined;
+    const author = loginOf(comment.author);
+    const createdAt = typeof comment.createdAt === "string" ? comment.createdAt : undefined;
+    if (!id || !author || !createdAt) continue;
+    items.push({
+      id,
+      kind: "comment",
+      author,
+      ...(typeof comment.authorAssociation === "string" ? { association: comment.authorAssociation } : {}),
+      createdAt,
+      body: typeof comment.body === "string" ? comment.body : "",
+      ...(typeof comment.path === "string" ? { path: comment.path } : {}),
+      ...(typeof comment.line === "number" ? { line: comment.line } : {}),
+    });
+  }
+  return items
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .slice(-MAX_FEEDBACK_ITEMS);
 }
 
 async function attachLogTails(

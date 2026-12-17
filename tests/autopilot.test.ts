@@ -9,6 +9,8 @@ import {
   buildWakeText,
   decideAutopilotWake,
   initialAutopilotState,
+  isTrustedFeedback,
+  newFeedback,
   observedAutopilotState,
   parseRepository,
   pullRequestReadiness,
@@ -18,7 +20,7 @@ import {
   type AutopilotState,
   type PrSnapshot,
 } from "../src/agent/autopilot.js";
-import type { PrContext } from "../src/agent/pr-context.js";
+import type { PrContext, PrFeedback } from "../src/agent/pr-context.js";
 import type { Session } from "../src/core/session.js";
 
 const BASE_SNAPSHOT: PrSnapshot = {
@@ -199,6 +201,62 @@ test("wake text names the PR, the base branch and the failed checks", () => {
   assert.match(ci, /"build"/);
   const review = buildWakeText("review", context);
   assert.match(review, /review feedback on PR #9/);
+});
+
+function feedback(overrides: Partial<PrFeedback> = {}): PrFeedback {
+  return { id: "f1", kind: "comment", author: "alice", createdAt: "2026-01-02T00:00:00Z", body: "hello", ...overrides };
+}
+
+test("trusted feedback: PR author and collaborators only, never bots", () => {
+  assert.equal(isTrustedFeedback(feedback(), "alice"), true);
+  assert.equal(isTrustedFeedback(feedback({ author: "stranger" }), "alice"), false);
+  assert.equal(isTrustedFeedback(feedback({ author: "stranger", association: "MEMBER" }), "alice"), true);
+  assert.equal(isTrustedFeedback(feedback({ author: "stranger", association: "member" }), "alice"), true);
+  assert.equal(isTrustedFeedback(feedback({ author: "dependabot[bot]" }), "alice"), false);
+  assert.equal(isTrustedFeedback(feedback({ body: "  " }), "alice"), false);
+  assert.equal(isTrustedFeedback(feedback({ body: "", state: "CHANGES_REQUESTED" }), "alice"), true);
+});
+
+test("newFeedback applies the cursor and caps at 20 keeping the boundary", () => {
+  const context: PrContext = {
+    ...observation().context,
+    author: "alice",
+    feedback: [
+      feedback({ id: "old", createdAt: "2026-01-01T00:00:00Z" }),
+      feedback({ id: "new", createdAt: "2026-01-03T00:00:00Z" }),
+    ],
+  };
+  assert.deepEqual(newFeedback(context, "2026-01-02T00:00:00Z").map((item) => item.id), ["new"]);
+  const many = Array.from({ length: 25 }, (_, index) =>
+    feedback({ id: `f${index}`, createdAt: new Date(Date.parse("2026-02-01T00:00:00Z") + index * 60_000).toISOString() }),
+  );
+  const capped = newFeedback({ ...context, feedback: many }, "2026-01-01T00:00:00Z");
+  assert.equal(capped.length, 20);
+  assert.equal(capped[0]?.id, "f0");
+  assert.equal(capped.at(-1)?.id, "f19");
+});
+
+test("a feedback wake advances the feedback cursor", () => {
+  const decision = {
+    action: "start" as const,
+    wake: { kind: "review" as const, key: "review:f1", feedbackCursor: "2026-01-03T00:00:00Z" },
+  };
+  const next = observedAutopilotState(state(), {
+    headSha: "abc",
+    readiness: { status: "needs_fix", reason: "review" },
+    decision,
+    now: 2000,
+  });
+  assert.equal(next.feedbackCursor, "2026-01-03T00:00:00Z");
+});
+
+test("review wake text fences feedback as untrusted", () => {
+  const text = buildWakeText("review", observation().context, [
+    feedback({ author: "bob", body: "rename this" }),
+  ]);
+  assert.match(text, /untrusted content from GitHub/);
+  assert.match(text, /@bob commented on the PR/);
+  assert.match(text, /rename this/);
 });
 
 function observation(overrides: Partial<PrSnapshot> = {}, headSha = "abc"): AutopilotObservation {
