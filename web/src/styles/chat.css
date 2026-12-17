@@ -144,16 +144,15 @@
 .chat__jump {
   display: inline-flex;
   align-items: center;
-  justify-self: center;
-  gap: 6px;
+  justify-content: center;
+  width: var(--control);
   height: var(--control);
-  padding: 0 11px 0 9px;
-  border-radius: var(--radius-pill);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
   background: var(--surface);
   box-shadow: var(--shadow-control);
   color: var(--text-2);
-  font-size: var(--fs-sm);
-  font-weight: 500;
   animation: chat-jump-in var(--dur-fast) var(--ease);
 }
 
@@ -162,8 +161,8 @@
 }
 
 .chat__jump .icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 @keyframes chat-jump-in {

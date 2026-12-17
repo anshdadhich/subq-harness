@@ -12,6 +12,7 @@ import "../../styles/chat.css";
 
 const BANNER_DISMISS_MS = 7000;
 const NEAR_BOTTOM_PX = 56;
+const JUMP_THRESHOLD_PX = 300;
 const HISTORY_WINDOW = 60;
 const SCROLL_MEMORY_PREFIX = "subq:scroll:";
 const SCROLL_SAVE_MS = 200;
@@ -48,7 +49,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const pendingSaveRef = useRef<{ sessionId: string; top: number } | undefined>(undefined);
   const jumpFrameRef = useRef<number | undefined>(undefined);
   const jumpStartedAtRef = useRef(0);
-  const [atBottom, setAtBottom] = useState(true);
+  const [showJump, setShowJump] = useState(false);
   const [inspecting, setInspecting] = useState<SubagentWindowEntry[]>([]);
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
   const [visibleCount, setVisibleCount] = useState(HISTORY_WINDOW);
@@ -197,7 +198,7 @@ export function ChatView({ view, actions }: ViewProps) {
       }
     }
     lastScrollTopRef.current = top;
-    setAtBottom(distance < NEAR_BOTTOM_PX);
+    setShowJump(distance > JUMP_THRESHOLD_PX);
     if (top < 240) showEarlier();
   };
 
@@ -231,7 +232,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const releaseStick = useCallback((): void => {
     releasedRef.current = true;
     stickRef.current = false;
-    setAtBottom(false);
+    setShowJump(true);
   }, []);
 
   // Keep the viewport on the same message when older history is prepended.
@@ -302,7 +303,7 @@ export function ChatView({ view, actions }: ViewProps) {
       restoreRef.current = undefined;
       stickRef.current = true;
       releasedRef.current = false;
-      setAtBottom(true);
+      setShowJump(false);
       scrollToBottom();
       return;
     }
@@ -321,11 +322,12 @@ export function ChatView({ view, actions }: ViewProps) {
       requestAnimationFrame(() => {
         programmaticRef.current = false;
       });
-      const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX;
+      const distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+      const nearBottom = distanceToBottom < NEAR_BOTTOM_PX;
       stickRef.current = nearBottom;
       lastScrollTopRef.current = element.scrollTop;
       lastMessageIdRef.current = lastMessage?.id;
-      setAtBottom(nearBottom);
+      setShowJump(distanceToBottom > JUMP_THRESHOLD_PX);
       return;
     }
     if (lastMessage?.role === "user" && lastMessage.id !== lastMessageIdRef.current) {
@@ -449,13 +451,14 @@ export function ChatView({ view, actions }: ViewProps) {
     target.scrollIntoView({ block: "start" });
   }, [visibleCount, releaseStick]);
 
-  const jumpToLatest = () => {    const element = scrollRef.current;
+  const jumpToLatest = () => {
+    setShowJump(false);
+    const element = scrollRef.current;
     if (!element) return;
     stickRef.current = true;
     releasedRef.current = false;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       scrollToBottom();
-      setAtBottom(true);
       return;
     }
     if (jumpFrameRef.current !== undefined) cancelAnimationFrame(jumpFrameRef.current);
@@ -480,7 +483,6 @@ export function ChatView({ view, actions }: ViewProps) {
         stickRef.current = true;
         settleToBottom(element);
         programmaticRef.current = false;
-        setAtBottom(true);
       }
     };
     jumpFrameRef.current = requestAnimationFrame(frame);
@@ -559,13 +561,12 @@ export function ChatView({ view, actions }: ViewProps) {
             )}
           </div>
         </div>
-        {!atBottom && (
+        {showJump && (
           <div className="chat__jump-dock">
-            <button type="button" className="chat__jump" onClick={jumpToLatest}>
+            <button type="button" className="chat__jump" onClick={jumpToLatest} aria-label="Jump to latest" title="Jump to latest">
               <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4.5 6.5 8 10l3.5-3.5" />
               </svg>
-              <span>Jump to latest</span>
             </button>
           </div>
         )}
