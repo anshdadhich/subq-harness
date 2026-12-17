@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "./lib/store";
-import { playApprovalChime } from "./lib/sound";
+import { playApprovalChime, playCompletionChime, playQuestionChime } from "./lib/sound";
 import { useResizable, isResizing, onResizeEnd } from "./lib/useResizable";
 import type { SheetSection, WorkspacePage } from "./lib/contracts";
 import { Sidebar } from "./components/Sidebar";
@@ -125,6 +125,28 @@ export default function App() {
     if (approvalsPrimed.current && isNew) playApprovalChime();
     approvalsPrimed.current = true;
   }, [approvalKey]);
+
+  const questionKey = (view.projection?.questions ?? []).map((question) => question.questionId).join("\n");
+  const heardQuestions = useRef<Set<string>>(new Set());
+  const questionsPrimed = useRef(false);
+  useEffect(() => {
+    const ids = questionKey ? questionKey.split("\n") : [];
+    const isNew = ids.some((id) => !heardQuestions.current.has(id));
+    for (const id of ids) heardQuestions.current.add(id);
+    if (questionsPrimed.current && isNew) playQuestionChime();
+    questionsPrimed.current = true;
+  }, [questionKey]);
+
+  const lastRunRef = useRef<{ sessionId?: string; status?: string }>({});
+  useEffect(() => {
+    const sessionId = view.activeSessionId;
+    const status = view.projection?.status;
+    const previous = lastRunRef.current;
+    lastRunRef.current = { sessionId, status };
+    if (previous.sessionId === sessionId && previous.status === "running" && status === "idle") {
+      playCompletionChime();
+    }
+  }, [view.activeSessionId, view.projection?.status]);
 
   const segRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
