@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { UiMessage } from "@harness/core/projection";
 import type { ViewProps } from "../../lib/contracts";
 import { ApprovalCard } from "./ApprovalCard";
@@ -380,6 +380,23 @@ export function ChatView({ view, actions }: ViewProps) {
     [segments],
   );
 
+  const magnifyRail = (event: ReactMouseEvent<HTMLElement>): void => {
+    const rail = event.currentTarget;
+    const pointer = event.clientY - rail.getBoundingClientRect().top;
+    for (const dot of Array.from(rail.children)) {
+      if (!(dot instanceof HTMLElement)) continue;
+      const center = dot.offsetTop + dot.offsetHeight / 2;
+      const scale = 1 + 0.9 * Math.max(0, 1 - Math.abs(pointer - center) / 40);
+      dot.style.transform = `scale(${scale.toFixed(3)})`;
+    }
+  };
+
+  const resetRail = (event: ReactMouseEvent<HTMLElement>): void => {
+    for (const dot of Array.from(event.currentTarget.children)) {
+      if (dot instanceof HTMLElement) dot.style.transform = "";
+    }
+  };
+
   const jumpToMessage = (id: string): void => {
     const element = scrollRef.current;
     if (!element) return;
@@ -526,7 +543,12 @@ export function ChatView({ view, actions }: ViewProps) {
           </div>
         )}
         {userAnchors.length > 1 && (
-          <nav className="chat__rail" aria-label="Jump to a message">
+          <nav
+            className="chat__rail"
+            aria-label="Jump to a message"
+            onMouseMove={magnifyRail}
+            onMouseLeave={resetRail}
+          >
             {userAnchors.slice(-50).map((anchor, index) => (
               <button
                 key={anchor.id}

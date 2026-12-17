@@ -1981,12 +1981,14 @@
   border-radius: 50%;
   background: var(--text-3);
   cursor: pointer;
+  transform-origin: center;
+  will-change: transform;
+  transition: transform 110ms ease-out, background var(--dur-fast);
 }
 
 .chat__rail-dot:hover,
 .chat__rail-dot:focus-visible {
   background: var(--running);
-  transform: scale(1.4);
 }
 
 .question__collapse {

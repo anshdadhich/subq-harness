@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "../styles/tooltip.css";
 
 interface TooltipState {
   text: string;
+  anchor: number;
   left: number;
   top: number;
   below: boolean;
@@ -18,6 +19,18 @@ function findTip(target: EventTarget | null): { element: HTMLElement; text: stri
 
 export function Tooltip() {
   const [tip, setTip] = useState<TooltipState | undefined>(undefined);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+
+  // The rough clamp only prevents a first-paint overflow; the layout effect
+  // below corrects the position using the tooltip's real width.
+  useLayoutEffect(() => {
+    if (!tip) return;
+    const element = tipRef.current;
+    if (!element) return;
+    const half = element.offsetWidth / 2;
+    const left = Math.min(Math.max(tip.anchor, half + 8), window.innerWidth - half - 8);
+    if (Math.abs(left - tip.left) > 0.5) setTip((current) => (current ? { ...current, left } : current));
+  }, [tip]);
 
   useEffect(() => {
     let timer: number | undefined;
@@ -29,9 +42,10 @@ export function Tooltip() {
     const place = (element: HTMLElement, text: string): void => {
       const rect = element.getBoundingClientRect();
       const below = rect.top < 120;
-      const half = Math.min(160, window.innerWidth / 2);
-      const left = Math.min(Math.max(rect.left + rect.width / 2, half), window.innerWidth - half);
-      setTip({ text, left, top: below ? rect.bottom + 8 : rect.top - 8, below });
+      const anchor = rect.left + rect.width / 2;
+      const roughHalf = Math.min(160, window.innerWidth / 2);
+      const left = Math.min(Math.max(anchor, roughHalf), window.innerWidth - roughHalf);
+      setTip({ text, anchor, left, top: below ? rect.bottom + 8 : rect.top - 8, below });
     };
     const onOver = (event: PointerEvent): void => {
       const found = findTip(event.target);
@@ -69,6 +83,7 @@ export function Tooltip() {
   if (!tip) return null;
   return createPortal(
     <div
+      ref={tipRef}
       className={`hover-tip${tip.below ? " is-below" : ""}`}
       role="tooltip"
       style={{ left: tip.left, top: tip.top }}
