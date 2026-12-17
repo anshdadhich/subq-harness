@@ -17,7 +17,7 @@ export const UserMessage = memo(function UserMessage({ message }: { message: UiM
     );
   }
   return (
-    <div className="message message--user">
+    <div className="message message--user" data-mid={message.id}>
       <div className="message__bubble">{message.text}</div>
       {message.attachments && message.attachments.length > 0 ? (
         <div className="message__attachments">

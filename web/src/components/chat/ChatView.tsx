@@ -53,6 +53,7 @@ export function ChatView({ view, actions }: ViewProps) {
   const [activeSubagent, setActiveSubagent] = useState<string | undefined>(undefined);
   const [visibleCount, setVisibleCount] = useState(HISTORY_WINDOW);
   const prependHeightRef = useRef<number | undefined>(undefined);
+  const pendingJumpRef = useRef<string | undefined>(undefined);
 
   const messages = view.projection?.messages ?? [];
   const projectionSeq = view.projection?.lastSeq;
@@ -369,8 +370,42 @@ export function ChatView({ view, actions }: ViewProps) {
     return () => observer.disconnect();
   }, []);
 
-  const jumpToLatest = () => {
+  const userAnchors = useMemo(
+    () =>
+      segments.flatMap((segment) => {
+        if (!segment.user) return [];
+        const label = segment.user.text.replace(/\s+/g, " ").trim();
+        return [{ id: segment.user.id, label: label.length > 90 ? `${label.slice(0, 90)}…` : label || "Message" }];
+      }),
+    [segments],
+  );
+
+  const jumpToMessage = (id: string): void => {
     const element = scrollRef.current;
+    if (!element) return;
+    const target = element.querySelector<HTMLElement>(`[data-mid="${id}"]`);
+    if (target) {
+      releaseStick();
+      target.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    const segmentIndex = segments.findIndex((segment) => segment.user?.id === id);
+    if (segmentIndex < 0) return;
+    pendingJumpRef.current = id;
+    setVisibleCount((count) => Math.max(count, segments.length - segmentIndex + 2));
+  };
+
+  useEffect(() => {
+    const id = pendingJumpRef.current;
+    if (!id) return;
+    const target = scrollRef.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`);
+    if (!target) return;
+    pendingJumpRef.current = undefined;
+    releaseStick();
+    target.scrollIntoView({ block: "start" });
+  }, [visibleCount, releaseStick]);
+
+  const jumpToLatest = () => {    const element = scrollRef.current;
     if (!element) return;
     stickRef.current = true;
     releasedRef.current = false;
@@ -489,6 +524,20 @@ export function ChatView({ view, actions }: ViewProps) {
               <span>Jump to latest</span>
             </button>
           </div>
+        )}
+        {userAnchors.length > 1 && (
+          <nav className="chat__rail" aria-label="Jump to a message">
+            {userAnchors.slice(-50).map((anchor, index) => (
+              <button
+                key={anchor.id}
+                type="button"
+                className="chat__rail-dot"
+                data-tip={anchor.label}
+                aria-label={`Jump to message ${index + 1}: ${anchor.label}`}
+                onClick={() => jumpToMessage(anchor.id)}
+              />
+            ))}
+          </nav>
         )}
       </div>
       {inspecting.length > 0 ? (

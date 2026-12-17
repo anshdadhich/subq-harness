@@ -1,5 +1,6 @@
 import type { AppActions, AppView } from "../../lib/contracts";
 import { moveQueuedMessage, removeQueuedMessage, steerQueuedMessage } from "../../lib/api";
+import { prefillComposer } from "./Composer";
 
 export function QueueDock({ view, actions }: { view: AppView; actions: AppActions }) {
   const queued = view.queue.filter((item) => item.status === "queued");
@@ -42,6 +43,25 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
     if (!sessionId) return;
     void moveQueuedMessage(sessionId, messageId, offset).then((result) => {
       if (!result.ok) actions.toast(result.error ?? "Failed to reorder message");
+    });
+  };
+
+  const edit = (messageId: string): void => {
+    const item = queued.find((entry) => entry.id === messageId);
+    if (!item || !sessionId) return;
+    void removeQueuedMessage(sessionId, messageId).then((result) => {
+      if (!result.ok) {
+        actions.toast(result.error ?? "Failed to take the message back");
+        return;
+      }
+      if (!result.data?.removed) {
+        actions.toast("That message is already running.");
+        return;
+      }
+      prefillComposer(item.text);
+      if (item.attachments && item.attachments.length > 0) {
+        actions.toast("The attachments were not restored; add them again before sending.");
+      }
     });
   };
 
@@ -94,6 +114,15 @@ export function QueueDock({ view, actions }: { view: AppView; actions: AppAction
                 onClick={() => move(item.id, 1)}
               >
                 <svg className="icon" aria-hidden="true"><use href="#i-right" /></svg>
+              </button>
+              <button
+                type="button"
+                className="chat__queue-move"
+                aria-label={`Take back and edit queued message: ${item.text}`}
+                title="Take back and edit"
+                onClick={() => edit(item.id)}
+              >
+                <svg className="icon" aria-hidden="true"><use href="#i-pencil" /></svg>
               </button>
               <button
                 type="button"
